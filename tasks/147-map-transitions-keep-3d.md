@@ -451,8 +451,33 @@ between the click and the first 3D frame.
 | 4 | save made on KLAMALL loaded from the in-game options menu (boot on KLADWTWN) | real save UI + scripted keys ESC/L/RETURN/Y | one 2D present, then 3D first (arrival hero 29089) | save-on-klamall/load-h-194154 |
 | 5 | same-map floor change: KLATOXCV e0 -> e1 (ladder-down 20879 -> 15348) | stairs probe use click | 3D NEVER leaves: the scene key flips in one frame, no 2D on e1, hero at the destination tile | klatoxcv-stairs/use1, use2 |
 | 6 | world map -> another map (gate 25666 -> world map -> walk -> encounter) | exit probe dest=world + scripted world-map walk | MOUNTN1: one 2D present, then 3D first (hero 18688). DESERT1 (no 3D scene): the silent 2D fallback, arrival stays 2D | worldmap-row/use1, use2 |
-| - | same-map floor routes on KLAMALL / KLADWTWN / ARTEMPLE e0 | probe scans | route-less: 0 stairs/ladderUp/elevators; klamall ladder-downs travel by script to another map | klamall-stairs, kladwtwn-stairs, artemple-stairs |
+| - | same-map floor routes on KLAMALL / KLADWTWN / ARTEMPLE e0 | probe scans | route-less: 0 stairs/ladderUp/elevators; KLAMALL's two ladder-downs are cross-map floor changes to KLARATCV (map 11), skipped by the same-map probe by design | klamall-stairs, kladwtwn-stairs, artemple-stairs |
 
 Rows 1-4 were proven on the earlier heads (d553b31df), rows 5-6 on this
 head. The regression pairing runs separately (see the next Log entry).
+Status stays `doing`.
+
+2026-11-29 (GLM, Windows): corrections after the independent evidence
+review of 2026-11-28 (main f6250de0, #625). The route-less row misread
+the KLAMALL ladder destinations: the two ladder-downs encode valid
+cross-map destinations - map 11 is KLARATCV per the review, and both
+built tiles decode cleanly with the encoding the klatoxcv ladder proves
+(10690 -> e0/16948, 13469 -> e1/13678). They are cross-map floor
+changes, skipped by the same-map stairs probe by design - that is why
+KLAMALL could not serve the same-map floor row.
+
+Presented frames for the rows proven after the review, in the review's
+format (consecutive 2D presents after the destination load serial
+advanced, up to the first 3D present; times include capture overhead):
+
+| Destination | Recorded runs | 2D presents | Time to 3D |
+| --- | ---: | ---: | ---: |
+| KLATOXCV e0 -> e1, ladder-down 20879 -> tile 15348 | 2 (use1, use2) | 0 - 3D never leaves, the scene key flips in one frame | 148 ms between the last e0 present and the first e1 present (use1) |
+| World map -> MOUNTN1 (encounter during the scripted walk) | 1 (use1) | 15 | 301 ms (31353 -> 31654) |
+| World map -> DESERT1 (encounter on a scene-less map) | 1 (use2) | never resolves - the arrival stays 2D, the silent fallback (scene_view=off) | no 3D present |
+
+Remaining from the review: the wrong-destination failure proof for the
+stairs/exit pending machinery, and the matched pixel regression (the
+branch run ended 125 red / 29 green against the stale references; the
+merge-base control run is in flight).
 Status stays `doing`.
