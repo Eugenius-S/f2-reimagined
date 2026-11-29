@@ -451,6 +451,7 @@ between the click and the first 3D frame.
 | 4 | save made on KLAMALL loaded from the in-game options menu (boot on KLADWTWN) | real save UI + scripted keys ESC/L/RETURN/Y | one 2D present, then 3D first (arrival hero 29089) | save-on-klamall/load-h-194154 |
 | 5 | same-map floor change: KLATOXCV e0 -> e1 (ladder-down 20879 -> 15348) | stairs probe use click | 3D NEVER leaves: the scene key flips in one frame, no 2D on e1, hero at the destination tile | klatoxcv-stairs/use1, use2 |
 | 6 | world map -> another map (gate 25666 -> world map -> walk -> encounter) | exit probe dest=world + scripted world-map walk | MOUNTN1: one 2D present, then 3D first (hero 18688). DESERT1 (no 3D scene): the silent 2D fallback, arrival stays 2D | worldmap-row/use1, use2 |
+| 7 | cross-map floor change: KLAMALL e0 -> KLARATCV e1 (ladder-down 13469 -> 13678) | stairs probe use click with dest=klaratcv | 2D presents on the scene-less e0 landing (hero 20100, "tunnels beneath Trapper Town" in the log): two in use1, three in use2, then 3D first on e1/13678; the pending validated map 11 = KLARATCV.MAP after 164 frames in both boots | klamall-klaratcv/use1, use2 |
 | - | same-map floor routes on KLAMALL / KLADWTWN / ARTEMPLE e0 | probe scans | route-less: 0 stairs/ladderUp/elevators; KLAMALL's two ladder-downs are cross-map floor changes to KLARATCV (map 11), skipped by the same-map probe by design | klamall-stairs, kladwtwn-stairs, artemple-stairs |
 
 Rows 1-4 were proven on the earlier heads (d553b31df), rows 5-6 on this
@@ -504,4 +505,15 @@ ladder-downs (klamall-stairs) and the e2a35160 expectedExit that checks
 map+tile+elevation against the authored destination, the machinery
 refuses to fabricate a success on every mismatch reachable with standard
 input, and the KLADWTWN fallback no longer governs the result.
+
+The remaining Klamath exit from the review is walked too: the stairs
+probe gained an optional destination name
+(`--dev-stairs-probe=klaratcv`) that also takes cross-map stairs and
+ladders - the KLAMALL ladder-down 13469 lands on KLARATCV.MAP e1 tile
+13678, the pending checks the authored map+tile+elevation and passed
+after 164 frames; the arrival shows two 2D presents on the scene-less
+e0 landing (hero 20100, the Trapper Town tunnels message in the log),
+then 3D first on e1. Map 11 = KLARATCV is now proven by the game's own
+transition, not only by the review's reading of worldmap.txt. Bare
+`--dev-stairs-probe` keeps the same-map behavior; ctest 34/34.
 Status stays `doing`.

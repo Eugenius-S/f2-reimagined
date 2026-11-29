@@ -300,6 +300,9 @@ int gPickProbeExitWaitFrames = 0;
 // --dev-stairs-probe: the nearest stairs to another elevation of this map,
 // clicked through the normal use path.
 bool gStairsProbe = false;
+// Requested destination map for --dev-stairs-probe=<name>; empty for the
+// bare flag (same-map elevation change only).
+char gStairsProbeDestination[16] = {};
 // The stairs tile the boot probe picked; -1 until stage 500 teleports the
 // hero next to it, so stage 501 can project the click a frame later.
 static int gStairsProbeTile = -1;
@@ -1523,6 +1526,16 @@ bool parseOption(const char* arg)
     }
     if (strcmp(arg, "--dev-stairs-probe") == 0) {
         gStairsProbe = true;
+        gPickProbeStage = 500;
+        return true;
+    }
+    if (strncmp(arg, "--dev-stairs-probe=", 19) == 0) {
+        // With a destination map name the probe also takes cross-map stairs
+        // and ladders that land on that map (e.g. the KLAMALL -> KLARATCV
+        // ladders); the bare flag keeps the same-map elevation change only.
+        gStairsProbe = true;
+        strncpy(gStairsProbeDestination, arg + 19, sizeof(gStairsProbeDestination) - 1);
+        gStairsProbeDestination[sizeof(gStairsProbeDestination) - 1] = '\0';
         gPickProbeStage = 500;
         return true;
     }
@@ -3506,6 +3519,8 @@ void runPickProbe()
         Object* chosen = nullptr;
         int approachTile = -1;
         int chosenDistance = 1 << 30;
+        int chosenBuiltTile = -1;
+        int chosenDestinationMap = -1;
         int stairsSeen = 0, ladderUpSeen = 0, ladderDownSeen = 0, elevatorSeen = 0, otherSeen = 0;
         for (Object* object = objectFindFirstAtElevation(gElevation); object != nullptr;
              object = objectFindNextAtElevation()) {
@@ -3543,8 +3558,19 @@ void runPickProbe()
             }
             if (builtTile == -1) continue;
             const MapElevation destinationElevation = builtTileGetElevation(builtTile);
-            if (destinationElevation == gElevation) continue;
-            if (destinationMap > 0 && destinationMap != gMapHeader.index) continue;
+            if (gStairsProbeDestination[0] != '\0') {
+                // Cross-map mode: any elevation, the destination map must be
+                // the requested one (a Mall ladder lands on KLARATCV e0).
+                if (destinationMap <= 0) continue;
+                char destName[64];
+                char stripped[64];
+                if (wmMapIdxToName(static_cast<Map>(destinationMap), destName, sizeof(destName)) != 0) continue;
+                stripMapExtension(destName, stripped, sizeof(stripped));
+                if (compat_stricmp(stripped, gStairsProbeDestination) != 0) continue;
+            } else {
+                if (destinationElevation == gElevation) continue;
+                if (destinationMap > 0 && destinationMap != gMapHeader.index) continue;
+            }
             int nearTile = -1;
             for (int direction = ROTATION_FIRST; direction <= ROTATION_LAST; direction++) {
                 const int candidate = tileGetTileInDirection(object->tile, static_cast<Rotation>(direction), 1);
@@ -3560,18 +3586,20 @@ void runPickProbe()
                 chosen = object;
                 approachTile = nearTile;
                 chosenDistance = distance;
+                chosenBuiltTile = builtTile;
+                chosenDestinationMap = destinationMap;
             }
         }
         if (chosen == nullptr || approachTile < 0) {
-            note("stairs probe failed: no reachable elevation-change stairs on %s e%d (stairs=%d ladderUp=%d ladderDown=%d elevator=%d otherScenery=%d)\n",
-                gMapHeader.name, static_cast<int>(gElevation), stairsSeen, ladderUpSeen, ladderDownSeen,
-                elevatorSeen, otherSeen);
+            note("stairs probe failed: no reachable stairs on %s e%d dest=%s (stairs=%d ladderUp=%d ladderDown=%d elevator=%d otherScenery=%d)\n",
+                gMapHeader.name, static_cast<int>(gElevation),
+                gStairsProbeDestination[0] != '\0' ? gStairsProbeDestination : "(same-map elevation)",
+                stairsSeen, ladderUpSeen, ladderDownSeen, elevatorSeen, otherSeen);
             finishPickProbe();
         } else {
-            const int builtTile = chosen->data.scenery.stairs.destinationBuiltTile;
-            gExitProbeMap = gMapHeader.index;
-            gExitProbeTile = builtTileGetTile(builtTile);
-            gExitProbeElevation = builtTileGetElevation(builtTile);
+            gExitProbeMap = gStairsProbeDestination[0] != '\0' ? chosenDestinationMap : gMapHeader.index;
+            gExitProbeTile = builtTileGetTile(chosenBuiltTile);
+            gExitProbeElevation = builtTileGetElevation(chosenBuiltTile);
             gExitProbeSourceMap = gMapHeader.index;
             gStairsProbeTile = chosen->tile;
             stripMapExtension(gMapHeader.name, gExitProbeSource, sizeof(gExitProbeSource));
@@ -3620,9 +3648,9 @@ void runPickProbe()
             gPickProbeClick[1] = my;
             gPickProbeExitPending = true;
             gPickProbeExitWaitFrames = 0;
-            note("stairs probe queued: source=%s/%d stairs=%d dest=e%d/%d at (%d,%d)\n",
+            note("stairs probe queued: source=%s/%d stairs=%d dest=map%d/e%d/%d at (%d,%d)\n",
                 gExitProbeSource, gExitProbeSourceMap, gStairsProbeTile,
-                static_cast<int>(gExitProbeElevation), gExitProbeTile, mx, my);
+                gExitProbeMap, static_cast<int>(gExitProbeElevation), gExitProbeTile, mx, my);
         }
     } else if (stage == 500) {
         if (strcmp(gMapHeader.name, "KLAMALL.MAP") == 0) {
