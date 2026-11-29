@@ -358,3 +358,39 @@ Check: `ctest --test-dir build --output-on-failure` 34/34.
 Status stays `doing`.
 Next: pick the map for the floor-change row, then the world-map-into-
 another-map row, then the full arrival table and the regression pairing.
+
+2026-11-29 (GLM, Windows, continued): the floor-change row is proven on
+KLATOXCV, and it is the strongest arrival pattern of the set: a same-map
+elevation change NEVER leaves 3D. Two independent boots: the probe picks
+the e0 ladder-down at 20879 (destMap=0, built tile decodes to e1/15348),
+teleports the hero to the approach hex 21079, re-centres the camera, and
+on the next tick projects the click (464,208); the engine's own use path
+walks the hero up and uses the ladder. The watch journal shows the scene
+key flipping `klatoxcv/e0/gm0#2 -> klatoxcv/e1/gm0#2` in a single frame
+while the mode stays 3D: frame 647 is `mode=3d e0` with the hero at 21079,
+frame 648 is `mode=3d e1` with the hero already at the destination tile
+15348, and not one 2D frame exists on e1 in either journal (all 23
+`mode=2d` lines are boot frames). The destination frame carries the
+e1 entrance log line ("You have entered the toxic caves."). Probe pass
+lines: `stairs transition passed: source=KLATOXCV/12 exit=20879
+target=KLATOXCV ... elevation=1 tile=15348 after=165 frames` (boot 1) and
+the boot-2 witness (an earlier run whose probe wait timed out on the old
+hardcoded arrival check but whose watch captured the same e1-first-3D
+arrival). Three driver fixes were needed and are part of this commit: the
+stairs branch now re-centres the camera after the teleport (the exit
+probe's `tileSetCenter` + `setStaticCameraCenterTile(-1)` pair), the
+projection and click moved to their own stage-501 tick so the scene
+rebuilds around the new centre before the hex scan, and the pending
+arrival check treats the stairs probe like the destination branch instead
+of falling into the legacy hardcoded KLADWTWN check (which could never
+match and only produced a 1800-frame timeout after the evidence landed).
+KLADWTWN e0 also scanned: `stairs=0 ladderUp=0 ladderDown=0 elevator=0`
+of 2480 scenery - no floor route there either. Evidence:
+`runs/147-map-transitions-keep-3d/klatoxcv-stairs/use1/` (journal, probe
+log, e0+e1 arrival frames, sidecars), `.../klatoxcv-stairs/use2/`
+(independent journal, probe log, e1 arrival frame),
+`.../kladwtwn-stairs/scan-e0-devprobe.log`.
+Check: `ctest --test-dir build --output-on-failure` 34/34.
+Status stays `doing`.
+Next: the world-map-into-another-map row (town-map path on a visited
+location first), then the full arrival table and the regression pairing.
