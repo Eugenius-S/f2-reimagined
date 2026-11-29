@@ -394,3 +394,44 @@ Check: `ctest --test-dir build --output-on-failure` 34/34.
 Status stays `doing`.
 Next: the world-map-into-another-map row (town-map path on a visited
 location first), then the full arrival table and the regression pairing.
+
+2026-11-29 (GLM, Windows, continued): the world-map-into-another-map row
+is proven on two independent boots, all standard input. The exit probe
+gained dest=world: it scans the town gates (KLADWTWN has 44 world exits -
+misc.map 0 and -2 both become MAP_TRANSITION, the big world map; -1, the
+town map, does not exist on this map), teleports the hero to the nearest
+gate, and clicks it; the big world map opens and the probe's pending
+check treats the arrival as "any map but the source", because the
+destination is picked by the scripted route afterwards. The route clicks
+Arroyo's circle on the world map: the party walks there on the world map
+itself, and the travel's own encounter mechanic loads an encounter map
+mid-journey. Boot 1 arrived on MOUNTN1 with the full hand-off pattern
+(journal: `change kladwtwn -> mountn1`, one 2D boot frame present, then
+`first-3d-capture result=pass map=mountn1 hero=18688` in view=full; the
+probe logged `exit transition passed ... map=MOUNTN1.MAP`). Boot 2
+arrived on DESERT1, which has no 3D scene: the arrival stayed in the
+silent 2D fallback (`scene_view=off`), the 2D-only arrival of a
+scene-less map - recorded as the second face of the same row.
+
+Tooling notes the commit carries: the scripted mouse state now applies
+directly in the pump - a down+up pair pushed back to back was polled
+within one input batch, so the sampled button state never flipped and
+the world map loop saw no clicks at all (the event observer keeps
+feeding only the external bench, which has no pump). The world map and
+town map loops already pump scene scripts through vanillaPresented, so
+no loop-local pump was added (a second pump would consume two route
+actions per frame). Script mouse coordinates are ENGINE pixels (screen/2
+at scale 2): Arroyo's circle is screen (715,348) = engine (357,174). The
+town-map entrance path cannot serve a fresh-boot destination arrival:
+the sfall town-map hotkeys fix and the entrance-button state filter both
+skip unvisited entrances. The chosen-destination arrival (the first-
+entry path sets Visited and loads the city's first map) needs an
+encounter-free walk on this stretch - both boots rolled an encounter
+first, so that variant stays the follow-up. Evidence:
+`runs/147-map-transitions-keep-3d/worldmap-row/use1/` (mountn1 journal,
+probe log, arrival frame, sidecar), `.../worldmap-row/use2/` (desert1
+journal, probe log, 2D-fallback arrival frame, sidecar).
+Check: `ctest --test-dir build --output-on-failure` 34/34.
+Status stays `doing`.
+Next: the full arrival table and the regression pairing; optionally the
+encounter-free first-entry arrival.

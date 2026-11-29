@@ -2744,26 +2744,34 @@ void update()
     }
     if (gPickProbeExitPending) {
         gPickProbeExitWaitFrames++;
+        // dest=world succeeds when the party lands anywhere but the source
+        // map: the gate only opens the world map, and the scripted route
+        // (T, then the entrance number) picks the arrival map afterwards.
+        const bool worldDest = compat_stricmp(gExitProbeDestination, "world") == 0;
         // The stairs probe tracks a same-map elevation change through the
         // same recorded fields, so it shares the destination branch; the
         // else branch stays the legacy hardcoded mall return.
-        const bool tracksDestination = gExitProbeDestination[0] != '\0' || gStairsProbe;
-        const bool expectedExit = tracksDestination
-            ? gMapHeader.index == gExitProbeMap && gDude->tile == gExitProbeTile
-                && gDude->elevation == gExitProbeElevation
-            : strncmp(gMapHeader.name, "KLADWTWN.MAP", sizeof(gMapHeader.name)) == 0
-                && gMapHeader.index == 9 && gDude->tile == 25142 && gDude->elevation == ELEVATION_FIRST;
-        const bool wrongExit = tracksDestination
-            ? gMapHeader.index != gExitProbeSourceMap && gMapHeader.index != gExitProbeMap
-            : strcmp(gMapHeader.name, "KLADWTWN.MAP") == 0 && !expectedExit;
+        const bool tracksDestination = (gExitProbeDestination[0] != '\0' && !worldDest) || gStairsProbe;
+        const bool expectedExit = worldDest
+            ? gMapHeader.index != gExitProbeSourceMap
+            : tracksDestination
+                ? gMapHeader.index == gExitProbeMap && gDude->tile == gExitProbeTile
+                    && gDude->elevation == gExitProbeElevation
+                : strncmp(gMapHeader.name, "KLADWTWN.MAP", sizeof(gMapHeader.name)) == 0
+                    && gMapHeader.index == 9 && gDude->tile == 25142 && gDude->elevation == ELEVATION_FIRST;
+        const bool wrongExit = worldDest
+            ? false
+            : tracksDestination
+                ? gMapHeader.index != gExitProbeSourceMap && gMapHeader.index != gExitProbeMap
+                : strcmp(gMapHeader.name, "KLADWTWN.MAP") == 0 && !expectedExit;
         if (expectedExit) {
             if (FILE* log = fopen(devLogPath("devprobe.log").c_str(), "a")) {
                 fprintf(log, "%s transition passed: source=%s/%d exit=%d target=%s map=%s index=%d elevation=%d tile=%d after=%d frames\n",
                     gStairsProbe ? "stairs" : "exit",
-                    tracksDestination ? gExitProbeSource : "KLAMALL",
-                    tracksDestination ? gExitProbeSourceMap : 10,
-                    tracksDestination ? (gStairsProbe ? gStairsProbeTile : gExitProbeSourceTile) : 28078,
-                    tracksDestination ? gExitProbeSource : "kladwtwn",
+                    gExitProbeDestination[0] != '\0' || gStairsProbe ? gExitProbeSource : "KLAMALL",
+                    gExitProbeDestination[0] != '\0' || gStairsProbe ? gExitProbeSourceMap : 10,
+                    gExitProbeDestination[0] != '\0' || gStairsProbe ? (gStairsProbe ? gStairsProbeTile : gExitProbeSourceTile) : 28078,
+                    gExitProbeDestination[0] != '\0' || gStairsProbe ? gExitProbeSource : "kladwtwn",
                     gMapHeader.name, gMapHeader.index, gDude->elevation, gDude->tile, gPickProbeExitWaitFrames);
                 fclose(log);
             }
@@ -3342,16 +3350,27 @@ void runPickProbe()
         Object* chosen = nullptr;
         int approachTile = -1;
         int chosenDistance = 1 << 30;
+        // dest=world aims at the town gate: an exit grid whose misc.map is
+        // not a real map. 0 becomes MAP_TRANSITION (the big world map) and
+        // -1 MAP_INVALID (the town map of the current area).
+        const bool worldDest = compat_stricmp(gExitProbeDestination, "world") == 0;
         for (Object* object = objectFindFirstAtElevation(gElevation); object != nullptr;
              object = objectFindNextAtElevation()) {
             if (!isExitGridProtoId(ProtoId(object->pid))) continue;
-            char destination[64];
-            if (wmMapIdxToName(static_cast<Map>(object->data.misc.map), destination, sizeof(destination)) != 0) {
-                continue;
+            if (worldDest) {
+                if (object->data.misc.map > 0) continue;
+                note("exit probe scan: world exit at %d miscMap=%d miscTile=%d miscElev=%d\n",
+                    object->tile, object->data.misc.map, object->data.misc.tile,
+                    static_cast<int>(object->data.misc.elevation));
+            } else {
+                char destination[64];
+                if (wmMapIdxToName(static_cast<Map>(object->data.misc.map), destination, sizeof(destination)) != 0) {
+                    continue;
+                }
+                char base[64];
+                stripMapExtension(destination, base, sizeof(base));
+                if (compat_stricmp(base, gExitProbeDestination) != 0) continue;
             }
-            char base[64];
-            stripMapExtension(destination, base, sizeof(base));
-            if (compat_stricmp(base, gExitProbeDestination) != 0) continue;
 
             int nearTile = -1;
             for (int direction = ROTATION_FIRST; direction <= ROTATION_LAST; direction++) {
