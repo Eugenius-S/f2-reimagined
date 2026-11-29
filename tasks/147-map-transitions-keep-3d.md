@@ -481,3 +481,16 @@ stairs/exit pending machinery, and the matched pixel regression (the
 branch run ended 125 red / 29 green against the stale references; the
 merge-base control run is in flight).
 Status stays `doing`.
+
+2026-11-29 (GLM, Windows): the regression pairing, done. The branch run
+(code at 0a974f1c, exe sha256 abbf0e93...) covered all 154 spots against
+the stale references (last retaken 2026-11-08 at 1db5a143 - known red on
+main since 2026-11-24) and ended 125 red / 29 green. The merge-base
+control ran in an isolated worktree detached exactly at the merge base
+1c893f5af with its own Release build (exe sha256 511f6f12...), its own
+exporter run over the same 104 maps, and the same reference set. The
+per-spot results are identical: every red spot is red on both sides with
+the same changed-pixel count, every green spot is green on both. The
+sets are committed as regression-pair/branch-20261129.txt and
+base-20261129.txt. The branch does not move a single regression spot.
+Status stays `doing`.
