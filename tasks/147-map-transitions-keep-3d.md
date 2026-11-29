@@ -493,4 +493,15 @@ per-spot results are identical: every red spot is red on both sides with
 the same changed-pixel count, every green spot is green on both. The
 sets are committed as regression-pair/branch-20261129.txt and
 base-20261129.txt. The branch does not move a single regression spot.
+
+The wrong-destination failure is proven: the exit probe asked for a
+KLATOXCV exit on KLAMALL e0 (the mall door really leads to KLADWTWN).
+The scan rejected it - "exit probe failed: no reachable klatoxcv exit
+grid on KLAMALL.MAP e0" - queued no click, and the transition journal
+shows no transition after the rejection (wrong-dest/wrongdest-131028).
+Together with the recorded stairs-probe rejection of KLAMALL's cross-map
+ladder-downs (klamall-stairs) and the e2a35160 expectedExit that checks
+map+tile+elevation against the authored destination, the machinery
+refuses to fabricate a success on every mismatch reachable with standard
+input, and the KLADWTWN fallback no longer governs the result.
 Status stays `doing`.
