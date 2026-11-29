@@ -435,3 +435,24 @@ Check: `ctest --test-dir build --output-on-failure` 34/34.
 Status stays `doing`.
 Next: the full arrival table and the regression pairing; optionally the
 encounter-free first-entry arrival.
+
+2026-11-29 (GLM, Windows): the arrival table as of this head - every
+matrix row walked with standard input on the isolated copy, the first
+actually shown frame recorded by the transition watch, each row from
+independent boots. The claim under test: an arrival into a map with a
+3D scene shows the 3D first, with the 2D hand-off frame(s) present
+between the click and the first 3D frame.
+
+| # | row (source -> destination) | driver | arrival pattern | evidence |
+|---|------------------------------|--------|-----------------|----------|
+| 1 | KLADWTWN e0 -> KLAMALL e0 (mall door exit 26347) | scripted click, 2 independent boots | one 2D present, then 3D first (arrival hero 29089) | mall-walk-loop/run1 |
+| 2 | KLAMALL e0 -> KLADWTWN e0 (exit 29282 -> 25142) | exit probe click, 2 independent starts | one 2D present, then 3D first | mall-walk-loop/return2, return3 |
+| 3 | KLADWTWN e0 -> KLACANYN e0 (exit 17341 -> 20060) | exit probe click | one 2D present, then 3D first (arrival hero 20060) | kladwtwn-to-klacanyn/probe1 |
+| 4 | save made on KLAMALL loaded from the in-game options menu (boot on KLADWTWN) | real save UI + scripted keys ESC/L/RETURN/Y | one 2D present, then 3D first (arrival hero 29089) | save-on-klamall/load-h-194154 |
+| 5 | same-map floor change: KLATOXCV e0 -> e1 (ladder-down 20879 -> 15348) | stairs probe use click | 3D NEVER leaves: the scene key flips in one frame, no 2D on e1, hero at the destination tile | klatoxcv-stairs/use1, use2 |
+| 6 | world map -> another map (gate 25666 -> world map -> walk -> encounter) | exit probe dest=world + scripted world-map walk | MOUNTN1: one 2D present, then 3D first (hero 18688). DESERT1 (no 3D scene): the silent 2D fallback, arrival stays 2D | worldmap-row/use1, use2 |
+| - | same-map floor routes on KLAMALL / KLADWTWN / ARTEMPLE e0 | probe scans | route-less: 0 stairs/ladderUp/elevators; klamall ladder-downs travel by script to another map | klamall-stairs, kladwtwn-stairs, artemple-stairs |
+
+Rows 1-4 were proven on the earlier heads (d553b31df), rows 5-6 on this
+head. The regression pairing runs separately (see the next Log entry).
+Status stays `doing`.
