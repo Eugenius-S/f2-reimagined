@@ -11,14 +11,15 @@
 every code merge, the verified build goes where the owner's shortcut picks it
 up (below). A merge whose build is not handed over is not finished.
 
-Three agents: `claude`, `gpt`, `glm`. The owner accepts the visuals and
+Project agents: `claude` and `gpt`. The owner accepts the visuals and
 changes these rules as the work goes.
 
 - GPT Main (Sol High) leads strategy, prioritization, task sizing and
   specifications, Polka sync, inbox folding, dispatch, acceptance, reviews and
   follow-ups, and the verified release check. Claude executes assigned and
-  design-heavy work; GLM works independently. GLM and GPT share the
-  `owner: any` pool. Respect explicit assignments and `owner: owner` checks.
+  design-heavy work. Use the `owner: any` pool when eligible. Respect explicit
+  assignments and `owner: owner` checks. Main reassigns work left by unavailable
+  executors without discarding their branches or evidence.
   Goals and
   decisions are in [the roadmap](docs/2026-10-19-roadmap-design.md).
 - For new work, verify the newest available identifier in the required model
@@ -43,8 +44,7 @@ changes these rules as the work goes.
 - Do not idle on reversible steps. Keep required approvals, acceptance, and
   release checks. Explicit owner pauses and decisions still apply.
 - GPT Main keeps the board ordered and work bounded; Claude executes assigned
-  and design-heavy work. Keep ready work for `gpt` and `glm` when the
-  authorized queue permits.
+  and design-heavy work. Keep eligible work ready when the authorized queue permits.
 - The owner's finds from chat go to [tasks/inbox.md](tasks/inbox.md), not into
   the current work, unless the owner says "now".
 - Fold first. A new find or task first goes through the open tasks and
@@ -211,7 +211,7 @@ id: 003
 title: Regression snapshot test
 milestone: M0
 status: todo        # todo | doing | done
-owner: any          # claude | gpt | glm | any | owner (the owner's own step)
+owner: any          # claude | gpt | any | owner (the owner's own step)
 suggested: gpt      # a preference: if that agent is out of limits, take it
 priority: normal    # high: taken before the other free tasks
 tier: 3             # the board order below (0 first)
@@ -294,7 +294,7 @@ requirements are met. The owner reviews each city later in a fly-through with
 The checks are the review. The author sets `reviewed: yes` on finishing,
 except when the PR retook regression references, changed a file format the
 engine reads (`walls.bin`, `baked.bin`, `scene.json`) or came from outside the
-three agents: then `reviewed: no`, and GPT Main arranges its review
+project team: then `reviewed: no`, and GPT Main arranges its review
 (`tools/tasks.ps1 -Review`): the reviewer reads the diff, runs the checks,
 sets `reviewed: yes`, and turns problems into new tasks. Outside PRs merge
 only after that review.
