@@ -1,0 +1,46 @@
+# F2R: December 2 Windows stability handoff
+
+Execution window: December 2, 2026, Novosibirsk local time. This is an ordered queue for the remaining already-paid GLM capacity, not a request to renew, buy credits, or use a reset. End on completion, exhausted capacity, the end of the local day, or an owner stop, whichever comes first. On stop, push only coherent, scoped work and leave an exact resumption note. Do not create busywork to spend tokens.
+
+## Start here
+
+1. Use the existing Fallout Windows checkout and existing authorized Z Code session only. Confirm the account still has usable paid capacity and the project points to Eugenius-S/f2-reimagined. Do not start a second worker. The checkout and test game must be disposable or isolated. Do not touch the owner's game process, focus, real saves, settings, working tree, or installed release.
+2. Read AGENTS.md, refresh origin/main, check the dist marker separately, and run tools/tasks.ps1 -Next glm. Check open/stale PRs, owners, dependencies, and newer Polka edits. Main folds and syncs Polka, GLM does not take over GPT/Claude/owner cards. At drafting, main was f6250de05af1f7be13307431a118fe7d75fccdb3 and dist was 903621f8b5db65bfb01833f1f1f54c6cfb713d05. Never call these the current live states without rechecking.
+3. Take only one bounded unit below. Resume task 147's existing branch/PR if still owned by GLM and no other executor is active. Do not open a duplicate. Checkpoint in the existing task Log and PR after the unit. Start a fresh task context for a different card; never expand a running worker's brief. A newly reproduced crash or progression blocker takes precedence; give Main exact reproduction rather than claiming another agent's card.
+
+## A. Existing tier 0: task 147, PR #588 (GLM)
+
+[Card](../tasks/147-map-transitions-keep-3d.md) and [PR #588](https://github.com/Eugenius-S/f2-reimagined/pull/588). Recheck PR head. The merged evidence note in #625 is not a merge of the gameplay/tooling branch. The prior measurements of several Klamath exits and a load-game route do not cover ladders or world-map arrival in another location. Do not re-run all artifacts by default.
+
+- **A1: Prove one authored ladder.** Start with one real KLAMALL ladder into KLARATCV on the disposable Windows install. Read the authored destination before running. Make route success require map, elevation and hero tile, with no KLADWTWN fallback. Run a negative test with a deliberately wrong expected destination; it must fail even if a transition occurs. This is a harness correction only unless the real game independently fails.
+- **A2: Show what actually reached the screen.** For that same route record the load serial, last handoff, first local 3D present, first unobscured destination frame, the expected/observed camera and hero tile, 2D-present count and duration. Label static preview and real framebuffer separately. On the existing load row, frame 4330 still contains the modal. Don't count that as an unobscured view. If a scripted step fires before the relevant modal is ready, first prove the sequence in logs and fix the input driver in this slice, not product gameplay.
+- **A3: Check one cross-location world-map arrival**, not KLADWTWN back to itself. Use the normal controls supported by the test harness. Verify travel/entry to a different actual map, world map remains 2D, local arrival returns to 3D, no stale source scene or lost input. Record why any capture could not be automated. Other missing transitions stay explicitly unverified; one sample does not close task 147.
+- Compare baseline and candidate with the same executable configuration, stock inputs, scene cache, route and camera. Check PNG/sidecar metadata matches the exact run. Keep existing references unchanged if baseline already differs. If two background captures fail for the same reason, stop repeating them and name the missing fixture or interactive evidence. Run the targeted route checks, Windows Release CTest and applicable matched pixel regression before asking for acceptance. Leave the PR draft or task in progress if any required row is missing.
+
+## B. Stability and display: one shared fixture, two separate verdicts
+
+[315: ultrawide launcher](../tasks/315-windows-ultrawide-launch-crash.md) and [324: live display](../tasks/324-live-display-resolution.md) are GPT-owned and blocked on visible Windows acceptance. This is a Main handoff, not permission for GLM to take the cards or touch the owner's desktop. No authorized isolated interactive session means wait on B and take the next eligible GLM unit.
+
+- **315, tier 0:** install the exact released build in a disposable copy; set 3440x1440 at 2x inside the game, quit normally, and relaunch through the packaged launcher Play. Verify actual rendered menu and keyboard/mouse operation, not just the MAINMENU diagnostic or presence of a window. Include 1920x1080 control. Record exit code/log if it dies. Earlier manual config and offscreen launches are useful controls, not acceptance.
+- **324:** in that same setup check borderless, supported exclusive and one unavailable exclusive selection if safely reachable. Record selected resolution, actual SDL display/drawable and logical canvas. Verify local 3D, world map 2D, pointer-to-hex mapping/letterbox rejection, Cancel unchanged and persistence after restart. Borderless is desktop-sized by design. The SDL return-value lead is not a proven bug; fix only a reproducible software-path failure. If monitor mode cannot safely be exercised, mark that row unverified.
+
+## C. Performance: baseline before optimization
+
+Use the existing linked perf gate, not a feature or broad cleanup. Run the shipped/reference and current candidate on the same idle Windows machine, map/save/camera, resolution, build configuration and cache state. Start with A/A and then interleave A/B; capture at least three clean pairs before asserting an improvement or regression. Record median/p95/p99 frame times, warm load time, and max settings stall. Repo targets: 60 FPS, warm map change in 2 s, no settings stall over 100 ms. Busy/noisy runs are not verdicts. Do not interpret mean FPS alone.
+
+- The [#536 analysis](https://github.com/Eugenius-S/f2-reimagined/pull/536) says the old Klamath run used shadows off, so it did not exercise the changed static-shadow path. CPU variance is a hypothesis, not a conclusion. If Main clears that lane and the relevant current PR is still valid, run an A/A control and paired shadows-on/off measurement against the matched baseline. Only propose a narrow patch for a reproduced hot spot; do not edit renderer code in parallel with another worker.
+- If no representative Windows performance slot is available, don't simulate an improvement. Use the eligible fallback below; keep perf rows unverified.
+
+## D. Bounded fallback for productive remaining time
+
+First read the live board again. The existing [task 297](../tasks/297-standalone-exports-minimal-fixture.md) (owner any, suggested GLM at snapshot) has [open PR #534](https://github.com/Eugenius-S/f2-reimagined/pull/534). Treat it as locked until Main confirms it is your branch or explicitly transfers it. If eligible, check its workflow overlaps before continuing; prove one source-vs-packaged synthetic export outside the repo, decodable outputs with matching path-independent bytes, and a negative run with one missing resource. Do not duplicate the finished task 298 or work on both workflow patches. Otherwise take a genuinely free eligible board card by existing tier and priority; if none, report the blocker, don't invent a new feature.
+
+Out of scope today: new graphics, HUD redesign, 2x gameplay timing, broad refactors, checksum/reference rewrites, new dependencies, installer rewrite, or resetting the subscription. Existing launcher lifecycle #533 is historical draft work; do not merge, cherry-pick blindly, or collide with it. Preserve independent text and voice selection in any authorized future launcher work.
+
+## Handoff and release
+
+One worktree, one task, one draft PR. Preserve existing artifacts; do not upload game data or private material. For each unit log task/PR, exact source and executable hashes, commands, expected/actual result, PASS/FAIL/NOT VERIFIED by row, evidence link and one next action. A CI pass is not visible Windows acceptance. Main reviews the exact head. Don't merge a code change unless the required review, regression and release steps can be completed: fresh-main Release build, offscreen smoke, clean perf gate, verified binary and version marker with rollback, publishing the exact tested SHA and verifying the result. Don't publish a partial candidate or mark an untested feature done.
+
+### First prompt for the existing GLM session
+
+Read this handoff and AGENTS.md. Start with preflight and **A1 only** on existing task 147 / PR #588 if still assigned and free. Do not implement A2, A3, or another card in this turn. Return exact tested SHA, one real ladder result plus the wrong-destination negative control, current PR link, and the next actionable step. Do not renew or purchase anything. If A1 is blocked, leave its exact blocker and evidence in the existing Log and return to Main for the next bounded unit.
