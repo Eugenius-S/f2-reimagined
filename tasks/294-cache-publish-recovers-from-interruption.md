@@ -4,7 +4,6 @@ title: An interrupted export preserves a recoverable complete scene cache
 milestone: M1
 status: todo
 owner: any
-suggested: glm
 priority: high
 tier: 1
 claude-only: no

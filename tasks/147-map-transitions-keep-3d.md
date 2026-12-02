@@ -3,7 +3,7 @@ id: 147
 title: Map exits, elevations and the world map come back in 3D
 milestone: M1
 status: doing
-owner: glm
+owner: gpt
 suggested: gpt
 priority: high
 tier: 0
@@ -58,7 +58,7 @@ Remaining work in #588:
 
 - Check stairs against the selected map, floor and tile. The current success condition falls back to KLADWTWN/e0/25142. Prove an authored floor change and a wrong-destination failure. The two KLAMALL ladders encode valid KLARATCV destinations.
 - Replace static previews with actual presented frames for each row. Record the last hand-off, first 3D present and first unobscured scene separately. Correct the table and check scripted input starts at the intended step in modal windows.
-- Finish the remaining Klamath exits, world-map entry to another location, player input checks and matched pixel regression. GLM retains the task and its existing PR.
+- Finish the remaining Klamath exits, world-map entry to another location, player input checks and matched pixel regression. GPT Main owns the next decision. Preserve the existing branch and draft PR; do not start a duplicate.
 
 - 2026-11-01 Cut with the 146 pool.
 - 2026-11-02 Added opt-in `--dev-transition-watch` instrumentation to record
