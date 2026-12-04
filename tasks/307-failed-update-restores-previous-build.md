@@ -2,7 +2,7 @@
 id: 307
 title: A failed build update restores the previous complete build
 milestone: M1
-status: todo
+status: done
 owner: gpt
 suggested: gpt
 priority: high
@@ -10,7 +10,7 @@ tier: 0
 claude-only: no
 user-check: no
 depends-on: [292]
-reviewed: no
+reviewed: yes
 ---
 
 ## Goal
@@ -41,3 +41,19 @@ RP rollback (289), download retries/refactoring (292), release identity (288), w
 - 2026-11-15 gpt: code review found the explicit rollback gap after 287; file-failure and interruption scenarios must first be reproduced in a scratch fixture.
 
 - 2026-12-04 GPT Main: Continue the existing PR #519. After #292, reproduce interruption at a write and verify the previous build and saves recover on a scratch installation.
+
+- 2026-12-05 gpt (PR #519): Integrated main at `55a2eb45`, including #292.
+  Windows Release passed via `powershell -NoProfile -ExecutionPolicy Bypass -File tools/configure-build.ps1 Release`.
+  `ctest --test-dir build --output-on-failure` passed 37/37 on the reviewed code `8c20687f`.
+- Reproduce on Windows with `ctest --test-dir build --output-on-failure -V -R '^launcher_(update|install|recovery)_tests$'`.
+  The local HTTP fixture installs an old package and tries an update with a Windows read lock on
+  `ce.dat` after the engine copy and on `data/art/splash/locked.frm` after the asset writes.
+  It compares the full file inventory and SHA-256 hashes, starts the restored fixture executable,
+  checks the old version and unchanged backup across repeated failures, then verifies a successful retry.
+- The interruption fixture kills the worker once the engine has been replaced. Locking that replacement
+  makes recovery name `fallout2-ce.exe` and keep the marker, journal and backup. After unlock,
+  `--rollback` restores the matching old stamp and bytes. Saves, config and unrelated mods retain
+  their hashes. Explicit rollback also preserves post-update player edits, restores an unstamped
+  previous build and supports the core files in pre-receipt backups.
+- Independent Terra review of `8c20687f1b22e01fba98bd99ad5402ab32177900`: READY
+  (`01a24213-8b67-7ad3-97fd-abd75ac6d0f2`). Tests use disposable installs and a fixture executable.
