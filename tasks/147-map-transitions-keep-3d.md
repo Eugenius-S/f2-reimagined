@@ -538,3 +538,38 @@ transition, not only by the review's reading of worldmap.txt. Bare
 Status stays `doing`.
 
 - 2026-12-04 GPT Main: Resume PR #588 at dbb74ef4. The KLATOXCV floor change and KLAMALL to KLARATCV ladder have evidence. Reach the selected town from the world map, verify the actual landing against an intentionally wrong target, then pair the presented-frame trace and pixel regression on the final SHA. Keep the remaining exits open.
+
+### 2026-12-04 GPT Main: selected-town arrival from the world map
+
+A clean Windows Release of `c40bc6385978af159ebd03fa124085ff7a8320e5`
+(executable SHA-256 `364505ddf05439e220b43fbaf16b8cd8a70532d59cb7c37f21362618ce8bd011`)
+walked through KLADWTWN gate 25666, travelled west on the world map,
+selected Arroyo and loaded **ARBRIDGE/e0/16686**. The clean English test
+install used the stock DAT files, a private profile and locally exported
+scenes. Run `c6ce5836a3fa` contains the first-arrival evidence.
+
+| Arrival | 2D presents after load serial advanced | First 3D present |
+| --- | ---: | --- |
+| World map to Arroyo, ARBRIDGE/e0/16686 | 17, all in world-map mode. The captured first hand-off still shows the world map. | 1627, Full, hero and view on 16686. 204 ms after the first 2D present of this serial, including capture overhead. |
+
+[Frame sheet](../runs/147-map-transitions-keep-3d/worldmap-row/arroyo-20261204/arroyo-arrival.jpg),
+[transition journal](../runs/147-map-transitions-keep-3d/worldmap-row/arroyo-20261204/devtransitions.log),
+[actual arrival and exit probe](../runs/147-map-transitions-keep-3d/worldmap-row/arroyo-20261204/devprobe.log),
+[readback metadata](../runs/147-map-transitions-keep-3d/worldmap-row/arroyo-20261204/first-3d-presented.json).
+The wrong-tile control compares the captured arrival with e0/16687 and
+fails. It exercises the evidence comparison. A wrong actual destination
+still needs to be exercised inside the native exit or stairs verifier.
+
+The route uses `dev-snapshot.ps1 -Map kladwtwn -ExitProbeDestination world
+-TransitionWatch -SceneInput <route.txt> -DevInputShots 3 -GameRoot
+<isolated game> -SceneCache <private cache> -CaptureConsole -KeepRunFolder
+-HoldSeconds 10 -Language english`. The current runner's named-map check
+expects WORLD.MAP and can end the run as soon as the real local map lands.
+The hold keeps the process alive for the back-buffer readback and the
+script's PASS line. The runner still exits nonzero because its script
+snapshot count includes transition captures. The journal and sidecars are
+from the retained run folder.
+
+Check: clean Release, ctest 35/35. Remaining acceptance includes the
+other Klamath exits, a native wrong-arrival control, the hand-off checks
+for the remaining rows, and the final paired pixel regression.
