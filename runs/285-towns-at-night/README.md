@@ -73,14 +73,12 @@ level as the 3D night ambient floor. Renderer lane, not cut here.
 - depolva 0.43 / depolvb 0.49: the Sierra surface at night (script night
   level 40); the 3D reads darker than the classic.
 
-## Missing rows, still open
+## Missing controls in the first sweep
 
 ardead and vctycocl: the classic capture stalls at the live-check watchdog
 step (30 s without progress) on four attempts each, including the walk's own
 tiles and the 2026-11-25 build. Their 3D sides are measured (48.08 and 60.21
-in the first-pass table). The classic sides stay missing and the rows stay
-open - they are not counted as resolved; a live-window capture is the next
-thing to try if anyone picks this up.
+in the first-pass table). Both Classic frames were missing in that sweep. The December 5 follow-up below records their recovery.
 
 ## Gates
 
@@ -106,9 +104,9 @@ a796ff2e558a97543ad36c0c62c607705e25ffc7931dddb8bb8941a4e1e35164.
 ## December 5 follow-up after #609 and #617
 
 The 68-map sweep above remains the baseline. The five rows below use a fresh
-English RPU fixture and exporter **1.14.0**. Both sides entered the target map
-at 22:00 from Klamath with a frozen simulation, so the original map-entry
-scripts ran at the requested time. The same five positions also completed
+English RPU fixture and exporter **1.14.0**. The entry tour started in Klamath.
+Both sides reached each target at 22:00 with a frozen simulation, so the
+original map-entry scripts ran at the requested time. The same five positions also completed
 the four-step Classic and 3D clock ladder. Map, elevation, view tile, zero
 camera turn, 1920x1080 physical size, 960x540 logical size, engine ambient and
 the actual clock were verified from each sidecar. The entry sidecars report
