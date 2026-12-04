@@ -724,3 +724,26 @@ and [both capture attempts](../runs/147-map-transitions-keep-3d/authored-2026120
 The open acceptance rows are the seven ladder directions above and the
 three untaken regression views. Release, CTest 35/35, and snapshot-output
 56 checks are recorded above for the candidate code.
+
+### 2026-12-04 gpt: presented snapshots requested inside dialogs
+
+The [ARTEMPLE input route](../runs/147-map-transitions-keep-3d/modal-snapshot-review/pipboy-input.txt)
+opens the Pip-Boy warning and requests one snapshot before dismissing it.
+With `f8fc847e`, the sidecar identifies a static preview. The warning is
+visible in that image. With `7a3b4196c1ccf184dc90c506d8df8068e4f59402`,
+the snapshot comes from the live buffer after the interface is drawn.
+Its sidecar records `vanilla-framebuffer`, `scene_view=full`, and
+`scripted_input=true`. The runner exits 0 with one scripted snapshot.
+See the [two crops and sidecars](../runs/147-map-transitions-keep-3d/modal-snapshot-review/).
+
+Use `-Map artemple -SceneInput <route> -DevInputShots 1 -TransitionWatch`
+with the private game and cache and `-CaptureConsole -OutputDirectory <run>`.
+The [Load Game control](../runs/147-map-transitions-keep-3d/modal-snapshot-review/load-input.txt)
+uses KLADWTWN. It still captures the visible load window through the
+2D path while the local map is disabled. It also exits 0.
+
+Clean Windows Release for `7a3b4196` has executable SHA-256
+`ce9e3baa885ae2e53904ef236189bcda3d2ef86d20df96cdb5575a6bb7cc620c`.
+CTest passed 35/35 and snapshot-output passed 56 checks. The fixed-view
+`entrance` control on that executable matched clean main at zero
+pixel tolerance. The 154-row paired record above remains on `f8fc847e`.
