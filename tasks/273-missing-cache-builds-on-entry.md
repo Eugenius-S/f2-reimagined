@@ -2,7 +2,7 @@
 id: 273
 title: A map with no scene cache still opens in 3D
 milestone: M1
-status: doing
+status: done
 owner: gpt
 suggested: gpt
 priority: high
@@ -10,7 +10,7 @@ tier: 1
 claude-only: no
 user-check: no
 depends-on: []
-reviewed: no
+reviewed: yes
 ---
 
 ## Goal
@@ -91,3 +91,32 @@ Making the export itself faster.
   [Native before and after](../runs/273-stock-cache-boundaries/README.md).
 
 - 2026-12-04 GPT Main: Continue PR #540. Preserve its three cold loads. Verify the presented waiting frame, stale exporter-cache rebuild and second entry on the same isolated installation before accepting full cache recovery.
+
+### 2026-12-05 gpt
+
+- Windows Release from `37977c7b7b8ab4e7b6573596e865910435b66080`,
+  with main `d2ebaa07c18961d271a6b9a510830af7a65050e4` integrated.
+  Empty-cache main controls KLADWTWN and GAMMOVIE (outside the launcher
+  set) both logged `stays 2D: floor preview unavailable: floor.bin is
+  missing or unreadable`. The fresh local cache builds took KLADWTWN
+  26.670 s, DENBUS1 17.337 s and ARVILLAG 6.611 s. Each first local
+  gameplay frame showed the live indexed map art on the 3D plane, and
+  each switched to full 3D after export. The traces contain no 2D fallback.
+- A genuine exporter 1.13.0 KLADWTWN cache was rebuilt by 1.14.0 in
+  25.407 s. The same process went to ARVILLAG and back to KLADWTWN
+  (.SAV), with full 3D and one exporter invocation total. Stock new game
+  (ARTEMPLE, normal cache path) and loading a generated test save
+  (KLADWTWN) started on the waiting plane and reached full 3D in the same
+  runs. Their exporter waits were 3.313 s and 25.718 s respectively.
+  Corrupting the provenance document now makes the cache stale, and an
+  interrupted export leaves no prior completion marker.
+- With the current ARVILLAG cache's roof fringe bitmap removed, the map
+  stayed full 3D with the flat roof diagnostic. The disabled-3D control
+  left its empty cache untouched and the isolated installation's config
+  hash stood unchanged. Warm Klamath entrance: 0 of 2,073,600 pixels
+  changed against main. Automated warm fly tour: 0 of 19 spots changed.
+  Windows Release CTest 39/39, exporter Python tests 184/184, regression
+  tool Python tests 12/12, exporter-version sync tests 4/4. Terra XHigh
+  independently reviewed the runtime source.
+- [Reproduction, first presented frames, timing and SHA-256 receipts](../runs/273-missing-cache-builds-on-entry/windows-20261205.md).
+  Live checks used stock Windows assets and the packaged exporter.
