@@ -54,7 +54,7 @@ constexpr int ID_VOICE_LABEL = 1019;
 constexpr int ID_VOICE_WARNING = 1020;
 constexpr WORD IDB_LAUNCHER_LOGO = 201;
 
-enum class Operation { Install, Uninstall, RemoveRussian, RemoveRp, ChangeText, ChangeVoice, RecoverText };
+enum class Operation { Install, Uninstall, RemoveRussian, RemoveRp, ChangeText, ChangeVoice, RecoverText, RecoverBuild };
 
 struct UiArgs {
     std::wstring gameRoot;
@@ -545,6 +545,8 @@ std::wstring doneStatus(Operation operation)
     case Operation::ChangeText:
     case Operation::ChangeVoice:
         return tr(L"Translation selection applied.", L"Выбор перевода применён.");
+    case Operation::RecoverBuild:
+        return tr(L"Previous build restored.", L"Прежняя сборка восстановлена.");
     case Operation::RecoverText:
         return tr(L"Text recovery complete. Press Play.", L"Восстановление текста завершено. Нажмите «Играть».");
     default:
@@ -559,6 +561,8 @@ std::wstring doneStatus(Operation operation)
 std::wstring failedStatus(Operation operation)
 {
     switch (operation) {
+    case Operation::RecoverBuild:
+        return updatePendingStatus();
     case Operation::Uninstall:
         return tr(L"The mod could not be fully removed. Close the game and try again; the details are in the log below.",
             L"Мод удалён не полностью. Закройте игру и попробуйте снова; подробности в журнале ниже.");
@@ -760,6 +764,8 @@ std::vector<std::wstring> workerArguments(Operation operation)
         if (installedTextChoice() != g_textChoice) { args.push_back(L"--text-translation"); args.push_back(g_textChoice); }
     } else if (operation == Operation::ChangeVoice) {
         args = {L"--game-root", g_args.gameRoot, L"--voice-translation", g_voiceChoice, L"--ui-language", g_uiLanguage};
+    } else if (operation == Operation::RecoverBuild) {
+        args = {L"--game-root", g_args.gameRoot, L"--recover-update", L"--ui-language", g_uiLanguage};
     } else if (operation == Operation::RecoverText) {
         args = {L"--game-root", g_args.gameRoot, L"--recover-text", L"--ui-language", g_uiLanguage};
     } else {
@@ -879,7 +885,7 @@ void launchGame()
         return;
     }
     if (updatePending()) {
-        setStatus(updatePendingStatus());
+        startOperation(Operation::RecoverBuild);
         return;
     }
     if (textRecoveryPending()) {
@@ -1288,7 +1294,7 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
             // As the translation: an installed game gets it at once, a fresh one with Install.
             if (g_rpInstall && g_installed) startOperation(Operation::Install);
         } else if (LOWORD(wParam) == ID_INSTALL && HIWORD(wParam) == BN_CLICKED) {
-            startOperation(Operation::Install);
+            startOperation(updatePending() ? Operation::RecoverBuild : Operation::Install);
         } else if (LOWORD(wParam) == ID_REMOVE && HIWORD(wParam) == BN_CLICKED) {
             if (!g_busy && confirm(tr(L"Remove the mod?", L"Удалить мод?"),
                     tr(L"This takes Fallout 2: Reimagined off your computer: the new game program, the 3D data, "
@@ -1479,6 +1485,7 @@ int runLauncherUi(int argc, char** argv)
         syncRpFromDisk();
     }
     saveSettings();
+    if (updatePending()) startOperation(Operation::RecoverBuild);
     checkReleaseAsync();
 
     MSG message = {};

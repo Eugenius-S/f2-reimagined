@@ -57,8 +57,8 @@ int main()
 {
     // The marker names the backup an interrupted update restores from; its
     // file's existence is the pending state, whatever the file says.
-    fs::path root = fs::temp_directory_path() / "f2r-update-test";
-    fs::remove_all(root);
+    fs::path root = fs::temp_directory_path() /
+        ("f2r-update-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(root);
     check(!markerExists(root) && !hasPendingUpdate(root), "no marker, no pending update");
     check(writeMarker(root, "v1"), "the marker is written");
@@ -115,14 +115,14 @@ int main()
     std::vector<std::string> trees = {"user-assets"};
     check(writeBackupReceipt(backup, files, stubHash, nullptr), "the receipt is written");
     put(root / "fallout2-ce.exe", "new-exe");                                     // replaced (Y)
-    put(root / "Fallout 2 Reimagined.exe", "old-launcher");                       // replaced (Y)
+    put(root / "Fallout 2 Reimagined.exe", "new-launcher");                       // replaced (Y)
     put(root / "ce.dat", "old-dat");                                              // not reached yet
     put(root / "version.txt", "v2\n");                                            // not written yet
     put(root / "user-assets/fullscreen-20261028/wallpapers/art.png", "new-art");  // replaced (Y)
     put(root / "user-assets/fullscreen-20261028/wallpapers/introduced.png", "new"); // introduced (N)
     put(root / "user-assets/fullscreen-20261028/wallpapers/player.png", "mine");  // the player's own file
     writeMarker(root, "v1");
-    writeIntendedSet(root, {{"fallout2-ce.exe", true}, {"Fallout 2 Reimagined.exe", true},
+    writeIntendedSet(root, {{"fallout2-ce.exe", true}, {"Fallout 2 Reimagined.exe", true}, {"version.txt", true},
         {"user-assets/fullscreen-20261028/wallpapers/art.png", true},
         {"user-assets/fullscreen-20261028/wallpapers/introduced.png", false}});
 
@@ -132,7 +132,7 @@ int main()
         "the fresh backup validates against its receipt");
 
     std::string blocked;
-    check(restoreSavedBuild(root, backup, files, trees, &blocked), "the restore succeeds");
+    check(restoreSavedBuild(root, backup, files, trees, stubHash, &blocked), "the restore succeeds");
     check(blocked.empty(), "nothing is blocked");
     // restoreSavedBuild repairs the files only: the caller decides when the
     // interrupted state (marker and journal) may go, so a failed caller can
@@ -158,11 +158,12 @@ int main()
     std::error_code error;
     fs::remove(root / "ce.dat", error);
     fs::create_directories(root / "ce.dat");  // a directory where a file must stand
-    check(!restoreSavedBuild(root, backup, files, trees, &blocked), "the restore fails on the blocked path");
+    writeIntendedSet(root, {{"ce.dat", true}});
+    check(!restoreSavedBuild(root, backup, files, trees, stubHash, &blocked), "the restore fails on the blocked path");
     check(blocked == "ce.dat", "the blocked file is named");
     check(readMarker(root) == "v1", "the marker stays so the next start retries");
     fs::remove_all(root / "ce.dat", error);
-    check(restoreSavedBuild(root, backup, files, trees, &blocked), "the retry finishes the restore");
+    check(restoreSavedBuild(root, backup, files, trees, stubHash, &blocked), "the retry finishes the restore");
     clearMarker(root);  // the repair is done; the selection tests below start clean
 
     // A corrupted backup is refused before any destructive step: the receipt

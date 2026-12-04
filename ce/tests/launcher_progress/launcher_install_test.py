@@ -3,6 +3,7 @@
 import contextlib
 import ctypes
 from ctypes import wintypes
+import hashlib
 import functools
 import http.server
 import os
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import zipfile
 
@@ -65,6 +67,9 @@ class LauncherFixture(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix="f2r-install-test-")
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)
+        temp = self.base / "tmp"
+        temp.mkdir()
+        self.env = dict(os.environ, TMP=str(temp), TEMP=str(temp))
         self.root = self.base / "game"
         self.root.mkdir()
         for name in ("master.dat", "critter.dat", *REQUIRED, "version.txt", "fallout2.cfg"):
@@ -91,10 +96,13 @@ class LauncherFixture(unittest.TestCase):
             for name, content in self.payload.items():
                 package.writestr(name, content)
 
+    def command(self, language, *args):
+        return [str(LAUNCHER), "--game-root", str(self.root), "--update-url", self.url,
+                "--mirror-url", self.url, "--ui-language", language, "--no-start", *args]
+
     def run_launcher(self, language="en", *args):
-        result = subprocess.run([str(LAUNCHER), "--game-root", str(self.root),
-            "--update-url", self.url, "--mirror-url", self.url, "--ui-language", language,
-            "--no-start", *args], capture_output=True, timeout=90)
+        result = subprocess.run(self.command(language, *args), env=self.env,
+                                capture_output=True, timeout=90)
         output = result.stdout.decode("utf-8", errors="replace") + result.stderr.decode("utf-8", errors="replace")
         print(f"\n{self.id()}: exit {result.returncode}\n{output}", flush=True)
         return result.returncode, output
@@ -203,11 +211,7 @@ class InstallTests(LauncherFixture):
         code, output = self.run_launcher()
         self.assertEqual(code, 0, output)
         self.assertEqual((self.root / "version.txt").read_bytes(), b"old-build")
-        # The wide-art refill at the same version journals for its recovery:
-        # its fresh manual snapshot of the current state joins the folder, and
-        # the older rollback point stays (307).
-        self.assertEqual({p.name for p in previous.parent.iterdir()}, {"manual", "previous-build"})
-        self.assertIn("backed up build manual to f2reimagined-backups", output)
+        self.assertEqual({p.name for p in previous.parent.iterdir()}, {"old-build", "previous-build"})
         self.assertIn("user-assets: installed", output)
 
     def test_invalid_zip_version_changes_nothing(self):
@@ -354,6 +358,135 @@ class InstallTests(LauncherFixture):
         self.assertEqual((self.root / "version.txt").read_bytes(), b"new-build")
         self.assertEqual((self.root / REQUIRED[0]).read_bytes(), b"new-build")
         self.assertEqual((self.root / "fallout2.cfg").read_bytes(), b"old-build")
+
+
+class UpdateRecoveryTests(LauncherFixture):
+    OLD = b"53667eb-old"
+    NEW = b"2988fa7-new"
+    SPLASH = "data/art/splash/locked.frm"
+    INTRODUCED = "user-assets/introduced.dat"
+    ZIP_LAUNCHER = "fallout2-ce-3d-launcher.exe"
+    ROOT_LAUNCHER = "Fallout 2 Reimagined.exe"
+    PLAYER = {
+        "fallout2.cfg": b"[system]\r\nlanguage=english\r\n",
+        "data/SAVEGAME/SLOT01/SAVE.DAT": b"saved game",
+        "mods/my-mod.dat": b"unrelated mod",
+        "mods/mods_order.txt": b"my-mod.dat\r\n",
+        "user-assets/player-wallpaper.png": b"custom wallpaper",
+    }
+
+    def put(self, name, contents):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(contents)
+
+    def serve_build(self, stamp, payload):
+        self.payload.update(payload)
+        self.payload["version.txt"] = stamp
+        (self.release / "version.txt").write_bytes(stamp)
+        self.package()
+
+    def install_previous(self):
+        for name in (*REQUIRED, "version.txt", "fallout2.cfg"):
+            (self.root / name).unlink()
+        for name, data in self.PLAYER.items():
+            self.put(name, data)
+        self.serve_build(self.OLD, {
+            REQUIRED[0]: self.payload[REQUIRED[2]], "ce.dat": b"old engine data",
+            ART: b"old art", self.SPLASH: b"old splash", self.ZIP_LAUNCHER: b"old launcher",
+        })
+        code, output = self.run_launcher()
+        self.assertEqual(code, 0, output)
+        baseline = self.snapshot(self.root)
+        self.serve_build(self.NEW, {
+            REQUIRED[0]: b"new engine", "ce.dat": b"new engine data",
+            ART: b"new art", self.SPLASH: b"new splash", self.INTRODUCED: b"new file",
+            self.ZIP_LAUNCHER: b"new launcher",
+        })
+        return baseline
+
+    def snapshot(self, root):
+        return {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                for path in root.rglob("*") if path.is_file()
+                and "f2reimagined-backups" not in path.relative_to(root).parts}
+
+    def assert_restored(self, baseline):
+        self.assertEqual(self.snapshot(self.root), baseline)
+        self.assertFalse((self.root / "f2reimagined-backups/update-in-progress.txt").exists())
+        launch = subprocess.run([str(self.root / REQUIRED[0])], cwd=self.root,
+                                creationflags=subprocess.CREATE_NO_WINDOW, capture_output=True, timeout=10)
+        self.assertEqual(launch.returncode, 0, launch.stderr)
+        self.assertIn(b"launcher_routes_tests: ok", launch.stdout)
+
+    def test_late_failures_restore_and_keep_backup_until_success(self):
+        baseline = self.install_previous()
+        backup = self.root / "f2reimagined-backups" / self.OLD.decode()
+        original_backup = None
+        for target, already_written in (("ce.dat", REQUIRED[0]), (self.SPLASH, "user-assets"), (self.SPLASH, "user-assets")):
+            with self.subTest(target=target, retry=original_backup is not None), read_lock(self.root / target):
+                code, output = self.run_launcher()
+                self.assertNotEqual(code, 0, output)
+                self.assertIn(f"{already_written}: installed", output)
+                self.assertIn("previous build was restored in full", output)
+                self.assert_restored(baseline)
+                saved = self.snapshot(backup), (backup / "f2r-backup-receipt.txt").stat().st_mtime_ns
+                if original_backup is None:
+                    original_backup = saved
+                else:
+                    self.assertEqual(saved, original_backup)
+        code, output = self.run_launcher()
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.root / "version.txt").read_bytes(), self.NEW)
+        for name in (*REQUIRED, ART, self.SPLASH, self.INTRODUCED):
+            self.assertEqual((self.root / name).read_bytes(), self.payload[name])
+        self.assertEqual((self.root / self.ROOT_LAUNCHER).read_bytes(), self.payload[self.ZIP_LAUNCHER])
+        for name, data in self.PLAYER.items():
+            self.assertEqual((self.root / name).read_bytes(), data)
+        code, output = self.run_launcher()
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("installing into the game folder", output)
+
+    def test_killed_worker_is_repaired_before_rollback_returns(self):
+        baseline = self.install_previous()
+        # Give the observer a bounded window between the first replacement and commit.
+        self.serve_build(self.NEW, {"ce.dat": b"x" * (128 * 1024 * 1024)})
+        worker_log = self.base / "killed-worker.log"
+        with worker_log.open("wb") as out:
+            with subprocess.Popen(self.command("en"), env=self.env, stdout=out, stderr=subprocess.STDOUT) as worker:
+                deadline = time.monotonic() + 45
+                try:
+                    exe = self.root / REQUIRED[0]
+                    while worker.poll() is None and time.monotonic() < deadline:
+                        try:
+                            if exe.stat().st_size == len(self.payload[REQUIRED[0]]):
+                                worker.kill()
+                                break
+                        except FileNotFoundError:
+                            pass
+                        time.sleep(0.001)
+                    else:
+                        self.fail("worker did not reach its first replacement in time")
+                    worker.wait(timeout=10)
+                finally:
+                    if worker.poll() is None:
+                        worker.kill()
+        self.assertEqual((self.root / REQUIRED[0]).read_bytes(), self.payload[REQUIRED[0]])
+        self.assertEqual((self.root / "version.txt").read_bytes(), self.OLD)
+        marker = self.root / "f2reimagined-backups/update-in-progress.txt"
+        self.assertTrue(marker.is_file(), worker_log.read_bytes())
+        backup = marker.parent / self.OLD.decode()
+        saved = self.snapshot(backup)
+        with read_lock(self.root / REQUIRED[0]):
+            code, output = self.run_launcher("en", "--recover-update")
+            self.assertNotEqual(code, 0, output)
+            self.assertIn(f"recovery blocked: {REQUIRED[0]}", output)
+            self.assertTrue(marker.is_file())
+            self.assertTrue((marker.parent / "update-manifest.txt").is_file())
+            self.assertEqual(self.snapshot(backup), saved)
+        code, output = self.run_launcher("en", "--rollback")
+        self.assertEqual(code, 0, output)
+        self.assertIn("the interrupted update was rolled back", output)
+        self.assert_restored(baseline)
 
 
 if __name__ == "__main__":

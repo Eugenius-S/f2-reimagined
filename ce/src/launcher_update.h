@@ -7,31 +7,18 @@
 // windows: tests/launcher_progress/launcher_update_test.cc checks this part
 // with a pluggable hash, and the worker plugs its sha256File in.
 //
-// The safety contract, in the order the update runs:
-//   1. The backup is taken and finished with a receipt: one sha256 and size
-//      per file it carries.  A version-named backup with a valid receipt is
-//      never rebuilt, so a retry can never capture a mixed state over it.
-//   2. The marker names that backup and goes through temp+rename; its file's
-//      mere existence means an update is pending, whatever it says, so the
-//      UI refuses to launch on a corrupt marker too.
-//   3. The journal is the intended touched set, written and flushed before
-//      the first copy: one relative path per line, prefixed with Y (the file
-//      stood in the game folder and will be replaced) or N (the update
-//      introduces it).  A crash between a copy and any bookkeeping cannot
-//      lose a path any more, and a replaced file is restored rather than
-//      removed, so the running launcher survives its own restore.
-//   4. The restore validates the receipt before any destructive step, then
-//      removes exactly the N paths, then copies the backup's files and trees
-//      back.  A blocked restore names the file and keeps the marker and the
-//      backup; removing the obstruction and retrying finishes it.
-//   5. The marker clears first, with its removal checked; the journal is
-//      deleted only after a successful marker transition.
+// Save and check the backup, write the complete journal, then publish the
+// marker before replacing anything. The journal lists every package path
+// as replaced (Y) or introduced (N). Recovery copies back Y paths, removes
+// N paths and keeps the marker on error. Removing the marker commits the
+// operation. The journal can be discarded after that point.
 
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -49,6 +36,7 @@ constexpr const char* kManifestName = "update-manifest.txt";
 // One sha256 and size per file of a finished backup; its presence and match
 // is what makes a backup known-good (4 above).
 constexpr const char* kReceiptName = "f2r-backup-receipt.txt";
+constexpr const char* kPendingVersionName = "pending-version.tmp";
 
 inline fs::path backupsRoot(const fs::path& gameRoot) { return gameRoot / kBackupsFolder; }
 inline fs::path markerPath(const fs::path& gameRoot) { return backupsRoot(gameRoot) / kMarkerName; }
@@ -59,7 +47,7 @@ inline fs::path markerPath(const fs::path& gameRoot) { return backupsRoot(gameRo
 inline bool markerExists(const fs::path& gameRoot)
 {
     std::error_code error;
-    return fs::exists(markerPath(gameRoot), error) && !error;
+    return fs::exists(markerPath(gameRoot), error) || bool(error);
 }
 
 inline bool hasPendingUpdate(const fs::path& gameRoot) { return markerExists(gameRoot); }
@@ -76,6 +64,10 @@ inline std::string readMarker(const fs::path& gameRoot)
     std::getline(in, line);
     while (!line.empty() && (line.back() == '\r' || line.back() == '\n'
         || line.back() == ' ' || line.back() == '\t')) line.pop_back();
+    if (line.empty() || line == "." || line == ".." || in.peek() != std::char_traits<char>::eof()
+        || line.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != std::string::npos) {
+        return {};
+    }
     return line;
 }
 
@@ -121,7 +113,8 @@ inline bool clearMarker(const fs::path& gameRoot)
     fs::remove(markerPath(gameRoot), error);
     if (error) return false;
     fs::remove(backupsRoot(gameRoot) / kManifestName, error);
-    return !error;
+    fs::remove(backupsRoot(gameRoot) / kPendingVersionName, error);
+    return true;
 }
 
 // One path the update intends to touch: replaced (the file stood in the game
@@ -180,13 +173,7 @@ inline std::vector<PendingPath> readIntendedSet(const fs::path& gameRoot)
     return paths;
 }
 
-// True when the intended set cannot be established: the manifest is missing,
-// unreadable, malformed, carries no END count, or its count disagrees with
-// the entries it lists.  While the marker stands, a missing manifest is an
-// unknown touched set (the update died somewhere between the marker and its
-// journal, or the journal was lost), and recovery must block instead of
-// guessing.  The worker journals at least one path, so an entry-less
-// manifest is corruption too.
+// A marker without a complete journal has no trustworthy list of paths.
 inline bool intendedSetCorrupt(const fs::path& gameRoot)
 {
     if (!markerExists(gameRoot)) return false;  // nothing pending, nothing to establish
@@ -212,8 +199,9 @@ inline bool intendedSetCorrupt(const fs::path& gameRoot)
         if (line.rfind("END ", 0) == 0) {
             endSeen = true;
             try {
-                endCount = static_cast<size_t>(std::stoull(line.substr(4)));
-                endCountOk = true;
+                size_t parsed = 0;
+                endCount = static_cast<size_t>(std::stoull(line.substr(4), &parsed));
+                endCountOk = parsed == line.size() - 4;
             } catch (...) {
                 endCountOk = false;
             }
@@ -225,7 +213,7 @@ inline bool intendedSetCorrupt(const fs::path& gameRoot)
         }
         entries++;
     }
-    if (!endSeen || !endCountOk || trailing || entries != endCount || entries == 0) return true;
+    if (!in.eof() || !endSeen || !endCountOk || trailing || entries != endCount || entries == 0) return true;
     return false;
 }
 
@@ -234,55 +222,47 @@ inline bool intendedSetCorrupt(const fs::path& gameRoot)
 inline bool copyLauncherFile(const fs::path& source, const fs::path& target)
 {
     std::error_code error;
+    if (fs::copy_file(source, target, fs::copy_options::overwrite_existing, error)) return true;
+
     fs::path aside = target;
     aside += ".old";
     fs::remove(aside, error);
-    bool moved = false;
-    if (fs::exists(target, error)) {
-        fs::rename(target, aside, error);
-        moved = !error;
-    }
+    if (error) return false;
+    fs::rename(target, aside, error);
+    if (error) return false;
     fs::copy_file(source, target, fs::copy_options::overwrite_existing, error);
-    if (error && moved) {
-        std::error_code ignored;
+    std::error_code ignored;
+    if (error) {
         fs::rename(aside, target, ignored);
+        return false;
     }
-    return !error;
+    // A running launcher keeps this file open until its next start.
+    fs::remove(aside, ignored);
+    return true;
 }
+
+using HashFn = std::function<bool(const fs::path&, std::string*)>;
 
 // Copy one regular file of the saved build back into the game folder.  The
 // launcher takes the rename-aside path (kRootLauncher in launcher_main.cc;
 // the name is ASCII, and the backup folder names are sanitized ASCII too).
 inline bool restoreBuildFile(const fs::path& backupFolder, const fs::path& gameRoot,
-    const std::string& name, std::string* blockedFile)
+    const std::string& name, const HashFn& hash, std::string* blockedFile)
 {
     fs::path source = backupFolder / fs::u8path(name);
     std::error_code error;
     if (!fs::is_regular_file(source, error)) return true;  // the caller's receipt check names this
     fs::path target = gameRoot / fs::u8path(name);
+    auto sourceSize = fs::file_size(source, error);
+    if (!error && fs::file_size(target, error) == sourceSize && !error) {
+        std::string saved, current;
+        if (hash(source, &saved) && hash(target, &current) && saved == current) return true;
+    }
     bool ok = name == "Fallout 2 Reimagined.exe"
         ? copyLauncherFile(source, target)
         : (fs::copy_file(source, target, fs::copy_options::overwrite_existing, error), !error);
     if (!ok && blockedFile != nullptr) *blockedFile = name;
     return ok;
-}
-
-// Copy the saved build's asset tree back over the game's.  Files the backup
-// does not carry stay alone: only the intended set's introduced paths are
-// removed, and the caller did that before this pass.
-inline bool restoreBuildTree(const fs::path& backupFolder, const fs::path& gameRoot,
-    const std::string& name, std::string* blockedFile)
-{
-    fs::path source = backupFolder / fs::u8path(name);
-    std::error_code error;
-    if (!fs::is_directory(source, error)) return true;  // the caller's receipt check names this
-    fs::copy(source, gameRoot / fs::u8path(name),
-        fs::copy_options::recursive | fs::copy_options::overwrite_existing, error);
-    if (error) {
-        if (blockedFile != nullptr) *blockedFile = name;
-        return false;
-    }
-    return true;
 }
 
 // The receipt: the backup's checked inventory.  One "sha256 size path" line
@@ -292,18 +272,15 @@ inline bool restoreBuildTree(const fs::path& backupFolder, const fs::path& gameR
 // completeness check is what makes a restore refuse a truncated or
 // hand-made backup instead of restoring "what little exists".
 // `hash` is the worker's whole-file sha256 (or a test stub).
-using HashFn = std::function<bool(const fs::path&, std::string*)>;
-
 inline bool writeBackupReceipt(const fs::path& backupFolder, const std::vector<std::string>& requiredFiles,
     const HashFn& hash, std::string* blockedFile)
 {
     std::vector<fs::path> files;
     std::error_code error;
-    for (fs::recursive_directory_iterator it(backupFolder, fs::directory_options::skip_permission_denied, error), end;
+    for (fs::recursive_directory_iterator it(backupFolder, error), end;
          !error && it != end; it.increment(error)) {
-        if (!it->is_regular_file(error) && error) break;
         if (it->is_regular_file(error)) {
-            if (it->path().filename().string() == kReceiptName) continue;
+            if (it->path() == backupFolder / kReceiptName) continue;
             files.push_back(it->path());
         }
     }
@@ -321,20 +298,25 @@ inline bool writeBackupReceipt(const fs::path& backupFolder, const std::vector<s
         for (const fs::path& file : files) {
             std::string hex;
             if (!hash(file, &hex)) {
-                if (blockedFile != nullptr) *blockedFile = fs::relative(file, backupFolder).generic_string();
+                if (blockedFile != nullptr) *blockedFile = file.lexically_relative(backupFolder).generic_u8string();
                 std::error_code ignored;
                 fs::remove(temp, ignored);
                 return false;
             }
-            out << hex << " " << static_cast<unsigned long long>(fs::file_size(file)) << " "
-                << fs::relative(file, backupFolder).generic_string() << "\n";
+            auto size = fs::file_size(file, error);
+            if (error) {
+                if (blockedFile != nullptr) *blockedFile = file.lexically_relative(backupFolder).generic_u8string();
+                return false;
+            }
+            out << hex << " " << size << " "
+                << file.lexically_relative(backupFolder).generic_u8string() << "\n";
         }
         // The required inventory: a build file the machine did not have is
         // recorded absent, so validation can tell a whole snapshot from a
         // truncated one.
         std::vector<std::string> listed;
         for (const fs::path& file : files) {
-            listed.push_back(fs::relative(file, backupFolder).generic_string());
+            listed.push_back(file.lexically_relative(backupFolder).generic_u8string());
         }
         std::sort(listed.begin(), listed.end());
         for (const std::string& required : requiredFiles) {
@@ -428,11 +410,11 @@ inline bool validateBackup(const fs::path& backupFolder, const std::vector<std::
     // A receipt that misses files promises less than the folder holds, so a
     // restore could copy unvalidated bytes.
     std::sort(listed.begin(), listed.end());
-    for (fs::recursive_directory_iterator it(backupFolder, fs::directory_options::skip_permission_denied, error), end;
+    for (fs::recursive_directory_iterator it(backupFolder, error), end;
          !error && it != end; it.increment(error)) {
         if (!it->is_regular_file(error)) continue;
-        if (it->path().filename().string() == kReceiptName) continue;
-        std::string relative = fs::relative(it->path(), backupFolder).generic_string();
+        if (it->path() == backupFolder / kReceiptName) continue;
+        std::string relative = it->path().lexically_relative(backupFolder).generic_u8string();
         if (!std::binary_search(listed.begin(), listed.end(), relative)) {
             if (blockedFile != nullptr) *blockedFile = relative;
             return false;
@@ -503,33 +485,74 @@ inline fs::path repairBackup(const fs::path& gameRoot, const std::string& curren
     return selected;
 }
 
-// The restore itself: introduced paths (N in the intended set) removed first,
-// replaced paths never removed (the running launcher survives its own
-// restore through the rename-aside path), then every saved build file and
-// asset tree copies back.  The caller validated the receipt before calling;
-// false carries the first blocked path in *blockedFile and leaves the marker
-// and the backup so removing the obstruction and retrying finishes it.
+// A pending restore only touches the paths listed before replacement.
 inline bool restoreSavedBuild(const fs::path& gameRoot, const fs::path& backupFolder,
     const std::vector<std::string>& buildFiles, const std::vector<std::string>& buildTrees,
-    std::string* blockedFile)
+    const HashFn& hash, std::string* blockedFile)
 {
-    for (const PendingPath& path : readIntendedSet(gameRoot)) {
-        if (path.existed) continue;
-        fs::path target = gameRoot / fs::u8path(path.relative);
-        std::error_code error;
-        if (fs::exists(target, error)) {
-            fs::remove(target, error);
+    auto paths = readIntendedSet(gameRoot);
+    if (!markerExists(gameRoot)) {
+        paths.clear();
+        for (const std::string& name : buildFiles) paths.push_back({name, true});
+        for (const std::string& tree : buildTrees) {
+            std::error_code error;
+            auto source = backupFolder / fs::u8path(tree);
+            if (!fs::exists(source, error) && !error) continue;
+            for (fs::recursive_directory_iterator it(source, error), end; !error && it != end; it.increment(error)) {
+                if (it->is_regular_file(error))
+                    paths.push_back({it->path().lexically_relative(backupFolder).generic_u8string(), true});
+                if (error) break;
+            }
             if (error) {
-                if (blockedFile != nullptr) *blockedFile = path.relative;
+                *blockedFile = tree;
                 return false;
             }
         }
+    } else {
+        std::set<std::string> seen;
+        for (const PendingPath& entry : paths) {
+            const std::string& name = entry.relative;
+            *blockedFile = name;
+            bool owned = std::find(buildFiles.begin(), buildFiles.end(), name) != buildFiles.end()
+                || (name == "fallout2.cfg" && !entry.existed)
+                || std::any_of(buildTrees.begin(), buildTrees.end(), [&](const std::string& tree) {
+                    return name.rfind(tree + "/", 0) == 0;
+                });
+            auto path = fs::u8path(name);
+            if (!owned || name.find_first_of("\\:") != std::string::npos
+                || path != path.lexically_normal() || !path.has_filename() || !seen.insert(name).second) return false;
+            std::error_code error;
+            if (entry.existed != fs::is_regular_file(backupFolder / path, error) || (entry.existed && error))
+                return false;
+        }
+        blockedFile->clear();
     }
-    for (const std::string& name : buildFiles) {
-        if (!restoreBuildFile(backupFolder, gameRoot, name, blockedFile)) return false;
-    }
-    for (const std::string& name : buildTrees) {
-        if (!restoreBuildTree(backupFolder, gameRoot, name, blockedFile)) return false;
+    // Keep the old stamp until the files it describes have been restored.
+    std::stable_partition(paths.begin(), paths.end(), [](const PendingPath& path) {
+        return path.relative != "version.txt";
+    });
+    for (const PendingPath& entry : paths) {
+        auto target = gameRoot / fs::u8path(entry.relative);
+        std::error_code error;
+        if (entry.existed) {
+            auto source = backupFolder / fs::u8path(entry.relative);
+            if (!fs::is_regular_file(source, error)) {
+                if (!markerExists(gameRoot)) continue;
+                *blockedFile = entry.relative;
+                return false;
+            }
+            fs::create_directories(target.parent_path(), error);
+            if (!error && restoreBuildFile(backupFolder, gameRoot, entry.relative, hash, blockedFile)) continue;
+        } else {
+            // A directory at a file target is an obstruction, not a file we introduced.
+            if (!fs::is_directory(target, error)) {
+                error.clear();
+                fs::remove(target, error);
+                if (!error) continue;
+            }
+        }
+        *blockedFile = entry.relative;
+        return false;
     }
     return true;
 }

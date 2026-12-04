@@ -106,7 +106,7 @@ class RecoveryTests(RecoveryFixture):
         before = {p.name: p.read_bytes() for p in self.root.iterdir() if p.is_file()}
         code, output = self.run_rollback()
         self.assertNotEqual(code, 0, output)
-        self.assertIn("marker", output)
+        self.assertIn(MARKER, output)
         self.assertEqual({p.name: p.read_bytes() for p in self.root.iterdir() if p.is_file()}, before)
         self.assertTrue((self.root / BACKUPS / MARKER).exists())
 
@@ -128,7 +128,7 @@ class RecoveryTests(RecoveryFixture):
         before = {p.name: p.read_bytes() for p in self.root.iterdir() if p.is_file()}
         code, output = self.run_rollback()
         self.assertNotEqual(code, 0, output)
-        self.assertIn("journal", output)
+        self.assertIn(MANIFEST, output)
         self.assertEqual({p.name: p.read_bytes() for p in self.root.iterdir() if p.is_file()}, before)
         self.assertTrue((self.root / BACKUPS / MARKER).exists())
 
@@ -140,7 +140,7 @@ class RecoveryTests(RecoveryFixture):
         before = {p.name: p.read_bytes() for p in self.root.iterdir() if p.is_file()}
         code, output = self.run_rollback()
         self.assertNotEqual(code, 0, output)
-        self.assertIn("journal", output)
+        self.assertIn(MANIFEST, output)
         self.assertEqual({p.name: p.read_bytes() for p in self.root.iterdir() if p.is_file()}, before)
         self.assertTrue((self.root / BACKUPS / MARKER).exists())
 
