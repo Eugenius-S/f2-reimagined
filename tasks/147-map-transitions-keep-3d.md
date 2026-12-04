@@ -603,3 +603,28 @@ and regression-tool 12 tests. A direct pixel pair against clean
 `8e43b362` used the same private resources, scene cache and four fixed
 views (entrance, klagraz-e0, klamall-e0 and arroyo-bridge). All four were
 pixel-identical at zero tolerance. See [the comparison](../runs/147-map-transitions-keep-3d/native-exit-20261204/focused-pair.csv).
+
+### 2026-12-04 GPT Main: completion waits for the correct displayed frame
+
+Release `f8fc847e473e8ff72fc72896b0bfd314d58728c6` paired
+scripted input and transition watching in run `26b1b9633a49`. The runner
+exited 0, with output state `complete`. It counted one scripted snapshot
+out of nine snapshots in the run and accepted the actual live framebuffer
+for load 3. The startup on the same map has a different load serial and
+cannot substitute for the return.
+
+The world map returned to KLADWTWN.SAV/e0/25075 after gate 25666. Frame
+1042 is the first presented 3D frame for that load. See the
+[probe](../runs/147-map-transitions-keep-3d/native-exit-20261204/runner/probe.log),
+[transition](../runs/147-map-transitions-keep-3d/native-exit-20261204/runner/transition.log)
+and [snapshot types](../runs/147-map-transitions-keep-3d/native-exit-20261204/runner/snapshot-kinds.txt).
+Use `-ExitProbeDestination world -ExitExpected kladwtwn:0:25075
+-SceneInput <route> -DevInputShots 1 -TransitionWatch` with
+[the return input](../runs/147-map-transitions-keep-3d/native-exit-20261204/runner/route.txt)
+and the isolated game and cache.
+
+Check: Release, ctest 35/35, snapshot-output 56 checks.
+The [fresh pixel pair](../runs/147-map-transitions-keep-3d/native-exit-20261204/runner/focused-pair.csv)
+against clean `8e43b362` found zero changed pixels across the same four
+fixed views. The full paired regression and the remaining transition
+rows are still open.

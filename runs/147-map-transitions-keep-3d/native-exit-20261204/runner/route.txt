@@ -1,0 +1,8 @@
+# One script snapshot while the world map is open. The arrival watcher
+# writes its own screenshots. The script ends as soon as it clicks Klamath.
+waitms 9500
+snap
+move 557 176
+down 557 176
+waitms 150
+up 557 176
