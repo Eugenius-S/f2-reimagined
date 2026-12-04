@@ -2,7 +2,7 @@
 id: 285
 title: Every town at night: lamps and fires light the street, nothing is pitch black or full bright
 milestone: M1
-status: doing
+status: done
 owner: gpt
 suggested: gpt
 priority: normal
@@ -10,7 +10,7 @@ tier: 2
 claude-only: no
 user-check: no
 depends-on: []
-reviewed: no
+reviewed: yes
 ---
 
 ## Goal
@@ -44,3 +44,5 @@ Encounter maps (262, 263) and the glow's look (022).
 - 2026-11-27 glm: the 02:00 review round. Rebased on main (291's 2 MiB image budget applies); git keeps the seven pictures the README shows (about 0.9 MiB), the other 16 sheets moved to the evidence release: https://github.com/Eugenius-S/f2-reimagined/releases/download/evidence/285-towns-at-night-fa035bd8.zip, downloaded SHA-256 a796ff2e558a97543ad36c0c62c607705e25ffc7931dddb8bb8941a4e1e35164, link and integrity verified. ncr4's before number is now measured at midnight on both sides: the old-cache 3D at 00:00 draws 67.57 (2.75x the classic's 24.57 stands at the same hour), the after shot 37.53 (1.53x); the classic midnight comes through the 22:00 ladder because the night set_light_level is a state a direct 00:00 start never sets (that path stays full bright, 64.48). The tests now bind the real SceneBuilder.script_light_levels through __get__, a missing script file counts as no level, 6 cases, exporter suite 183 OK. The pair table in the README names map, tile and hour for every side. ardead and vctycocl classic sides remain open missing rows, not counted as resolved.
 
 - 2026-12-04 GPT Main: PRs #609 and #617 shipped the sky classification. Compare sfchina2, depolva and depolvb against Classic at the same tile and hour. Track the missing ardead and vctycocl Classic controls separately.
+
+- 2026-12-05 gpt: #628 follows #609/#617 with a fresh, isolated English RPU entry tour and two-mode clock ladder. The five e0 pairs match map, tile, 22:00 and unturned camera. Both missing Classic rows (ardead and vctycocl) were recovered. The three primary lamp crops, world frames, RGB/luma means and DAT/scene provenance are indexed in runs/285-towns-at-night/README.md. The default night model explains the over-one-third gaps. The same-hour Sun-off control isolates it, and the map scripts show floor-dependent Chinatown light and power-dependent Sierra light. Windows Release, 39 CTests, the cold-cache #273 control and the scoped pixel baseline were checked. The final head pixel comparison and CI are on #628.
