@@ -52,6 +52,7 @@ param(
     [ValidatePattern('\A[a-zA-Z0-9_]{1,15}:[0-2]:[0-9]{1,5}\z')]
     [string]$ExitExpected,
     [switch]$TransitionWatch,
+    [switch]$CacheBuildWatch,
     [switch]$Combat,
     [ValidateRange(0, 39999)]
     [int]$CombatTarget = -1,
@@ -747,6 +748,8 @@ $env:F2CE_DEV_BACKGROUND = '1'
 $previousAudio = $env:SDL_AUDIODRIVER
 $env:SDL_AUDIODRIVER = 'dummy'
 $previousSceneCache = $env:F2CE_SCENE_CACHE
+$previousCacheBuildWatch = $env:F2CE_DEV_CACHE_BUILD_WATCH
+if ($CacheBuildWatch) { $env:F2CE_DEV_CACHE_BUILD_WATCH = '1' }
 $previousOutput = $env:F2CE_DEV_OUT
 $env:F2CE_DEV_OUT = $runDirectory
 $worktreeCache = Join-Path $Root 'build\scene-cache'
@@ -1009,6 +1012,7 @@ try {
     $env:F2CE_DEV_BACKGROUND = $previousBackground
     $env:SDL_AUDIODRIVER = $previousAudio
     $env:F2CE_SCENE_CACHE = $previousSceneCache
+    $env:F2CE_DEV_CACHE_BUILD_WATCH = $previousCacheBuildWatch
     $env:F2CE_DEV_OUT = $previousOutput
     if ($null -ne $process) {
         if (-not $process.HasExited -and $HoldSeconds -gt 0) {
@@ -1417,6 +1421,12 @@ if ($OutputDirectory) {
     # -ShadowDebug 6 writes the depth map dump.
     $keptFiles = @($probeLog, (Join-Path $runDirectory 'shadowmap-dump.pgm'))
     if ($TransitionWatch) { $keptFiles += Join-Path $runDirectory 'logs\devtransitions.log' }
+    if ($CacheBuildWatch) {
+        $logs = Join-Path $runDirectory 'logs'
+        $keptFiles += (Join-Path $logs 'scene.log'), (Join-Path $logs 'cache-build-frames.log')
+        $keptFiles += @(Get-ChildItem -LiteralPath $logs -Filter 'first-*.png' -ErrorAction SilentlyContinue |
+            Select-Object -ExpandProperty FullName)
+    }
     foreach ($kept in $keptFiles) {
         if (Test-Path -LiteralPath $kept) { Copy-Item -LiteralPath $kept -Destination $OutputDirectory }
     }

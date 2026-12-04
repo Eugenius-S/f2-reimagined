@@ -64,6 +64,7 @@
 #include "../scene/scene_objects.h"
 #include "../scene/scene_settings.h"
 #include "../scene/scene_view.h"
+#include "../scene_renderer/build_wait.h"
 #include "../scene_renderer/perf.h"
 #include "../scene_renderer/game_view.h"
 #include "../scene_renderer/camera.h"
@@ -3026,7 +3027,8 @@ void update()
 
     // --dev-map-tour: a snapshot where the startup landed, then one on each
     // listed map elevation in turn, all in this process.
-    if (gTourStep >= 0 && gStartupFloorPreviewAttempted && !gPendingElevation) {
+    if (gTourStep >= 0 && gStartupFloorPreviewAttempted && !gPendingElevation
+        && !scene_renderer::waitPlaneActive()) {
         bool arrived = gTourStep == 0;
         if (!arrived) {
             char base[64];
@@ -3111,7 +3113,8 @@ bool suppressInitialSceneEnable()
 
 bool sceneStartupReady()
 {
-    return !gEnabled || (gStartupTargetSettled && !gPendingElevation && !gStartupTargetAwaitingFinal);
+    return !gEnabled || ((gStartupMap[0] == '\0' || gStartupApplied)
+        && gStartupTargetSettled && !gPendingElevation && !gStartupTargetAwaitingFinal);
 }
 
 void applyStartupTarget()
@@ -3847,6 +3850,10 @@ void runPickProbe()
 
 void scenePresented(const scene::RefreshResult& refreshed)
 {
+    if (scene_renderer::waitPlaneActive()) {
+        observeTransitionFrame("3d-wait");
+        return;
+    }
     observeTransitionFrame("3d");
     if (!sceneStartupReady() && !(gCombatFixtureRequested && gStartupFloorPreviewAttempted && !gPendingElevation)) return;
     if (scene::activeView() != scene::View::Full) return;
@@ -4622,8 +4629,46 @@ static void runDialogFixtureFrame()
     }
 }
 
+// Read the completed back buffer on the same path that swaps it to the window.
+static void observeCacheBuildFrame(const char* mode)
+{
+    static const bool watch = SDL_getenv("F2CE_DEV_CACHE_BUILD_WATCH") != nullptr;
+    if (!watch || !gEnabled || !sceneStartupReady() || mapIsTransitioning() || isoIsDisabled()
+        || gameGetState() != GameState::Normal || GameMode::getCurrentGameMode() != GameMode::kNone
+        || gMapHeader.name[0] == '\0') return;
+    Rect mapWindow;
+    if (windowGetRect(gIsoWindow, &mapWindow) != 0
+        || windowGetAtPoint((mapWindow.left + mapWindow.right) / 2, (mapWindow.top + mapWindow.bottom) / 2) != gIsoWindow) {
+        return;
+    }
+
+    static int lastLoad = -1;
+    static int lastElevation = -1;
+    static const char* lastMode = "";
+    const int load = mapGetLoadSerial();
+    const int elevation = static_cast<int>(gElevation);
+    if (lastLoad == load && lastElevation == elevation && strcmp(lastMode, mode) == 0) return;
+    lastLoad = load;
+    lastElevation = elevation;
+    lastMode = mode;
+
+    char name[64] = "-";
+    std::string error;
+    bool captured = true;
+    if (strcmp(mode, "2d") != 0) {
+        snprintf(name, sizeof(name), "first-%s-%d-e%d.png", mode, load, elevation);
+        captured = scene_renderer::capturePresentedFramePng(devLogPath(name), nullptr, nullptr, &error);
+    }
+    if (FILE* log = fopen(devLogPath("cache-build-frames.log").c_str(), "a")) {
+        fprintf(log, "local-present mode=%s result=%s map=%s load=%d elevation=%d ticks=%u image=%s %s\n",
+            mode, captured ? "pass" : "fail", gMapHeader.name, load, elevation, SDL_GetTicks(), name, error.c_str());
+        fclose(log);
+    }
+}
+
 void vanillaPresented()
 {
+    observeCacheBuildFrame("2d");
     observeTransitionFrame("2d");
     // The world map loops inside mapHandleTransition, where the main loop's
     // update() never runs: its presented frames pump a scene script instead.
@@ -4673,6 +4718,11 @@ void dialogFixtureBeforePresent()
 
 void sceneLiveFrameReady()
 {
+    if (scene_renderer::waitPlaneActive()) {
+        observeCacheBuildFrame("wait");
+        return;
+    }
+    observeCacheBuildFrame("3d");
     if (gTransitionLiveCapturePending) {
         // The back buffer holds the frame about to be shown: read it back.
         gTransitionLiveCapturePending = false;

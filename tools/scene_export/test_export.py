@@ -566,6 +566,17 @@ class CacheCheckTests(unittest.TestCase):
 
 
 class OutputSafetyTests(unittest.TestCase):
+    def test_interrupted_export_invalidates_previous_provenance(self):
+        with TemporaryDirectory() as temp:
+            out = Path(temp)
+            (out / "provenance.json").write_text("old export", encoding="utf-8")
+            game = SimpleNamespace()
+            with (mock.patch.object(export, "reset_caches"),
+                  mock.patch.object(export, "SceneBuilder", side_effect=OSError("interrupted"))):
+                with self.assertRaisesRegex(OSError, "interrupted"):
+                    export.export_scene(game, out, "kladwtwn", 0, out)
+            self.assertFalse((out / "provenance.json").exists())
+
     def test_accepts_only_known_export_artifact_names(self):
         with TemporaryDirectory() as temp:
             out = Path(temp)

@@ -7,6 +7,7 @@
 #include <lodepng.h>
 
 #include "context.h"
+#include "build_wait.h"
 #include "gl_api.h"
 #include "perf.h"
 #include "post.h"
@@ -87,7 +88,13 @@ bool ensureGroundBake(int width, int height)
 
 void drawStaticPreview(bool withWalls, bool withHero)
 {
-    if (!gInitialized || !gFloorLoaded || (withWalls && !gWallsLoaded)) return;
+    if (!gInitialized) return;
+    if (waitPlaneActive()) {
+        drawWaitPlane();
+        return;
+    }
+    if (!gFloorLoaded) return;
+    if (withWalls && !gWallsLoaded) return;
     SDL_GL_GetDrawableSize(gWindow, &gWindowWidth, &gWindowHeight);
     glViewport(0, 0, gWindowWidth, gWindowHeight);
     // The engine shows black where there is no floor and beyond the map.

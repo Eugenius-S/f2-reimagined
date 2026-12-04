@@ -337,8 +337,12 @@ set(FALLOUT_PLATFORM_SOURCES
     "src/scene/scene_objects.h"
     "src/scene/scene_overlay.cc"
     "src/scene/scene_overlay.h"
+    "src/scene/scene_build.cc"
+    "src/scene/scene_build.h"
     "src/scene/scene_view.cc"
     "src/scene/scene_view.h"
+    "src/scene_renderer/build_wait.cc"
+    "src/scene_renderer/build_wait.h"
     "src/scene/camera_turn.h"
     "src/scene/scene_settings.cc"
     "src/scene/menu_text.cc"
@@ -536,6 +540,7 @@ if(BUILD_TESTING)
     add_subdirectory(tests/map_clip)
     add_subdirectory(tests/fixed_screen_options)
     add_subdirectory(tests/snapshot_rows)
+    add_subdirectory(tests/scene_build)
     add_subdirectory(tests/dev_output)
     add_subdirectory(tests/embedded_fonts)
     add_subdirectory(tests/clean_edges_boundary_mask)
