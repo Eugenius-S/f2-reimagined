@@ -130,7 +130,7 @@ class InstallTests(LauncherFixture):
 
     def test_config_replace_keeps_old_bytes_on_failure(self):
         path = self.root / "fallout2.cfg"
-        before = b" [SYSTEM] ; comment\r\nlanguage=russian\r\nmaster_patches=D:\\Custom Path\\data\n [other]\nlanguage=keep"
+        before = b" [SYSTEM] ; comment\r\nlanguage=russian\r\nmaster_patches=profiles\\Custom Path\\data\n [other]\nlanguage=keep"
         path.write_bytes(before)
         mods = self.root / "mods"
         mods.mkdir()
@@ -150,7 +150,7 @@ class InstallTests(LauncherFixture):
 
     def test_uninstall_restores_language_in_formatted_config(self):
         path = self.root / "fallout2.cfg"
-        before = b" [SYSTEM] ; comment\r\nlanguage=russian\r\nmaster_patches=D:\\Player\\data\n"
+        before = b" [SYSTEM] ; comment\r\nlanguage=russian\r\nmaster_patches=profiles\\Player Game\\data\n"
         path.write_bytes(before)
         with read_lock(path):
             code, output = self.run_launcher("en", "--uninstall")
