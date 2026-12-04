@@ -294,13 +294,6 @@ function Get-TestConfigValue([string]$Path, [string]$Section, [string]$Key) {
     }
     throw "Missing [$Section].$Key in $Path"
 }
-# Scene captures live beside the sidecar; classic framebuffer PNGs use the run
-# folder's shots/game even though their sidecars are under shots/dev.
-function Get-SnapshotImage($Snapshot, $Metadata) {
-    $image = Join-Path $Snapshot.Directory $Metadata.image
-    if (Test-Path -LiteralPath $image -PathType Leaf) { return $image }
-    return Join-Path (Join-Path $runDirectory 'shots\game') $Metadata.image
-}
 # Once the results are copied out the run folder goes; without
 # -OutputDirectory it holds them. A failed run's folder stays for a look.
 function Complete-RunFolder {
@@ -764,6 +757,7 @@ if ($SceneCache) {
 $process = $null
 $probeHarnessStoppedProcess = $false
 $snapshots = @()
+$scriptSnapshotCount = 0
 $arrivalSnapshot = $null
 $dialogFixtureFailed = $false
 $watchdogExpired = $false
@@ -832,12 +826,21 @@ try {
             # The exe writes into shots\dev\<date>\; the root scan also catches a
             # writer that could not make the folder. Both are filtered by the run
             # id below.
+            $scriptSnapshotCount = 0
             $snapshots = @(
                 @(Get-ChildItem $runDirectory -Filter 'devshot-*.json' -File -ErrorAction SilentlyContinue) +
                 @(Get-ChildItem (Join-Path $runDirectory 'shots\dev') -Recurse -Filter 'devshot-*.json' -File -ErrorAction SilentlyContinue)
             ) | Where-Object {
                 if ($_.LastWriteTime -le $started) { return $false }
-                try { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).snapshot_run -eq $runId }
+                try {
+                    $metadata = Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json
+                    if ($metadata.snapshot_run -ne $runId) { return $false }
+                    if (($DevInput -or $SceneInput) -and ($metadata.scripted_input -eq $true -or
+                        ($null -eq $metadata.scripted_input -and -not $TransitionWatch))) {
+                        $scriptSnapshotCount += 1
+                    }
+                    return $true
+                }
                 catch { $false } # The writer may still be completing this file.
             }
             $log = Join-Path $runDirectory 'logs\devprobe.log'
@@ -856,7 +859,7 @@ try {
                 $probed = $exitStatus -eq 'passed'
                 if ($TransitionWatch -and $probed) {
                     $transitionLog = Join-Path $runDirectory 'logs\devtransitions.log'
-                    $arrivalSnapshot = Find-SnapshotExitArrival $log $transitionLog $exitArrivalMap $snapshots
+                    $arrivalSnapshot = Find-SnapshotExitArrival $log $transitionLog $exitArrivalMap $snapshots $runDirectory
                     $probed = $null -ne $arrivalSnapshot
                 }
             }
@@ -871,7 +874,8 @@ try {
             } elseif ($DevInput -or $SceneInput) {
                 $inputLog = Join-Path $OutputDirectory 'process.stdout.log'
                 if ((Test-Path -LiteralPath $inputLog) -and (Select-String -LiteralPath $inputLog -Pattern '^DEV_INPUT FAIL' -Quiet)) { break }
-                if ($snapshots.Count -ge $shots -and (Test-Path -LiteralPath $inputLog) -and (Select-String -LiteralPath $inputLog -Pattern '^DEV_INPUT PASS script complete' -Quiet)) { break }
+                if ($probed -and $scriptSnapshotCount -ge $DevInputShots -and (Test-Path -LiteralPath $inputLog) -and
+                    (Select-String -LiteralPath $inputLog -Pattern '^DEV_INPUT PASS script complete' -Quiet)) { break }
             } elseif ($UiFixture) {                $fixtureLog = Join-Path $OutputDirectory 'process.stdout.log'
                 if ((Test-Path -LiteralPath $fixtureLog) -and
                     ((Select-String -LiteralPath $fixtureLog -Pattern '^UI_FIXTURE FAIL ' -Quiet) -or
@@ -1023,7 +1027,7 @@ try {
 if ($DevInput -or $SceneInput) {
     $inputLog = Get-Content -Raw -LiteralPath (Join-Path $OutputDirectory 'process.stdout.log')
     $inputErrors = Get-Content -Raw -LiteralPath (Join-Path $OutputDirectory 'process.stderr.log')
-    if ($inputLog -notmatch '(?m)^DEV_INPUT PASS script complete' -or $inputErrors -match 'DEV_INPUT FAIL' -or $snapshots.Count -ne $DevInputShots) {
+    if ($inputLog -notmatch '(?m)^DEV_INPUT PASS script complete' -or $inputErrors -match 'DEV_INPUT FAIL' -or $scriptSnapshotCount -ne $DevInputShots) {
         throw "Scripted input did not complete with exactly $DevInputShots snapshots."
     }
     if ($DevInput -and $Preferences -and $ConfiguredDisplay) {
@@ -1036,7 +1040,7 @@ if ($DevInput -or $SceneInput) {
             throw 'Scripted input did not save both a different resolution and scale.'
         }
         [ordered]@{
-            coordinate_space = 'logical'; snapshots = $snapshots.Count
+            coordinate_space = 'logical'; snapshots = $scriptSnapshotCount
             initial = @{ resolution_x = $initialDisplayWidth; resolution_y = $initialDisplayHeight; scale_factor = $initialDisplayScale }
             saved = @{ resolution_x = $afterWidth; resolution_y = $afterHeight; scale_factor = $afterScale }
             config_sha256 = Get-Sha256FileHash $configPath
@@ -1380,7 +1384,7 @@ if ($DialogCursorCheck) {
         $cursorMetadata.sharp_text.runs -le 0 -or $cursorMetadata.sharp_text.glyphs -le 0) {
         throw 'Dialog cursor snapshot does not prove an active drawn sharp-text pass.'
     }
-    $cursorImagePath = Get-SnapshotImage $cursorSnapshot $cursorMetadata
+    $cursorImagePath = Get-SnapshotImage $cursorSnapshot $cursorMetadata $runDirectory
     & py -3 (Join-Path $PSScriptRoot 'check_png_pixel.py') $cursorImagePath $cursorPass.Groups[1].Value $cursorPass.Groups[2].Value `
         $cursorPass.Groups[5].Value $cursorPass.Groups[6].Value $cursorPass.Groups[7].Value
     if ($LASTEXITCODE -ne 0) { throw 'Dialog cursor pixel in the decoded PNG does not match the engine cursor palette color.' }
@@ -1400,7 +1404,7 @@ foreach ($snapshot in $snapshots) {
         $metadata = Get-Content -Raw -LiteralPath $snapshot.FullName | ConvertFrom-Json
         Copy-Item -LiteralPath $snapshot.FullName -Destination $OutputDirectory
         Add-SnapshotOutput $OutputDirectory $snapshot.Name
-        $image = Get-SnapshotImage $snapshot $metadata
+        $image = Get-SnapshotImage $snapshot $metadata $runDirectory
         Copy-Item -LiteralPath $image -Destination $OutputDirectory
         Add-SnapshotOutput $OutputDirectory $image
         $shown = Join-Path $OutputDirectory $snapshot.Name

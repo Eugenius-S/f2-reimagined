@@ -625,7 +625,7 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
         devtools::scriptedInputPump();
         if (devtools::scriptedInputTakeSnapshotRequest()) {
             renderPresent();
-            devtools::takeSnapshot();
+            devtools::takeSnapshot(true);
         }
 
         int keyCode = inputGetInput();

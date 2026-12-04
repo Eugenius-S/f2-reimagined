@@ -145,7 +145,7 @@ int showOptions()
         devtools::scriptedInputPump();
         if (devtools::scriptedInputTakeSnapshotRequest()) {
             renderPresent();
-            devtools::takeSnapshot();
+            devtools::takeSnapshot(true);
         }
 
         int keyCode = inputGetInput();

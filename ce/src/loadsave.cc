@@ -682,7 +682,7 @@ int lsgSaveGame(int mode)
         devtools::scriptedInputPump();
         if (devtools::scriptedInputTakeSnapshotRequest()) {
             renderPresent();
-            devtools::takeSnapshot();
+            devtools::takeSnapshot(true);
         }
 
         unsigned int tick = getTicks();
@@ -1397,7 +1397,7 @@ int lsgLoadGame(int mode)
         devtools::scriptedInputPump();
         if (devtools::scriptedInputTakeSnapshotRequest()) {
             renderPresent();
-            devtools::takeSnapshot();
+            devtools::takeSnapshot(true);
         }
 
         unsigned int time = getTicks();

@@ -93,8 +93,6 @@
 namespace fallout {
 namespace devtools {
 
-bool takeSnapshot();
-
 namespace {
 
 // Our log files live in logs/, not next to the exe.
@@ -2408,7 +2406,7 @@ void update()
         }
         if (scriptedInputStarted()) {
             scriptedInputPump();
-            if (scriptedInputTakeSnapshotRequest()) { renderPresent(); takeSnapshot(); }
+            if (scriptedInputTakeSnapshotRequest()) { renderPresent(); takeSnapshot(true); }
         }
     }
     // The startup --dev-map travel retries here until the opening movie is
@@ -2815,12 +2813,13 @@ void update()
                 : strcmp(gMapHeader.name, "KLADWTWN.MAP") == 0 && !expectedExit;
         if (expectedExit) {
             if (FILE* log = fopen(devLogPath("devprobe.log").c_str(), "a")) {
-                fprintf(log, "%s transition passed: source=%s/%d exit=%d target=%s map=%s index=%d elevation=%d tile=%d after=%d frames\n",
+                fprintf(log, "%s transition passed: source=%s/%d exit=%d target=%s map=%s index=%d elevation=%d tile=%d after=%d frames load=%d\n",
                     gStairsProbe ? "stairs" : "exit",
                     gExitProbeDestination[0] != '\0' || gStairsProbe ? gExitProbeSource : "KLAMALL",
                     gExitProbeDestination[0] != '\0' || gStairsProbe ? gExitProbeSourceMap : 10,
                     gExitProbeDestination[0] != '\0' || gStairsProbe ? (gStairsProbe ? gStairsProbeTile : gExitProbeSourceTile) : 28078,
-                    target, gMapHeader.name, gMapHeader.index, gDude->elevation, gDude->tile, gPickProbeExitWaitFrames);
+                    target, gMapHeader.name, gMapHeader.index, gDude->elevation, gDude->tile, gPickProbeExitWaitFrames,
+                    mapGetLoadSerial());
                 fclose(log);
             }
             finishPickProbe();
@@ -4550,7 +4549,7 @@ void vanillaPresented()
     if (scriptedInputActive() && scriptedInputStarted()
         && (GameMode::getCurrentGameMode() & GameMode::kWorldmap) != GameMode::kNone) {
         scriptedInputPump();
-        if (scriptedInputTakeSnapshotRequest()) takeSnapshot();
+        if (scriptedInputTakeSnapshotRequest()) takeSnapshot(true);
     }
     if (gClockLadder && gClassic) classicClockLadderFrame();
     if (gDialogCursorCheckCursorMoveInProgress) return;
@@ -4600,7 +4599,8 @@ void sceneLiveFrameReady()
         const bool captured = takeSnapshot();
         gForceLiveSnapshot = false;
         if (FILE* log = fopen(devLogPath("devtransitions.log").c_str(), "a")) {
-            fprintf(log, "first-3d-frame-capture result=%s status=%s\n", captured ? "pass" : "fail", gStatus);
+            fprintf(log, "first-3d-frame-capture result=%s status=%s load=%d\n",
+                captured ? "pass" : "fail", gStatus, mapGetLoadSerial());
             fclose(log);
         }
     }
@@ -5075,7 +5075,7 @@ const char* activeRendererName()
 bool menuSnapshotRequested() { return gMenuSnapshot; }
 bool menuWithoutWideArt() { return gMenuWithoutWideArt; }
 
-bool takeSnapshot()
+bool takeSnapshot(bool scriptedInput)
 {
     // 157: the capture (a draw, a readback, a PNG) is the test game's own work;
     // on newr1 it put 400 ms into the load time before the first frame.
@@ -5349,6 +5349,7 @@ bool takeSnapshot()
         "  \"still_snapshot\": %s,\n"
         "  \"combat_fixture\": {\"phase\":\"%s\",\"in_combat\":%s,\"player_turn\":%s,\"enemy_turn\":%s,\"scene_availability\":\"%s\"},\n"
         "  \"snapshot_run\": \"%s\",\n"
+        "  \"scripted_input\": %s,\n"
         "  \"view_tile\": %d,\n"
         "  \"preview_requested\": %s,\n"
         "  \"scene_3d_enabled\": %s,\n"
@@ -5398,6 +5399,7 @@ bool takeSnapshot()
         isInCombat() && _combat_whose_turn() != gDude ? "true" : "false",
         scene::availability(),
         gSnapshotRun,
+        scriptedInput ? "true" : "false",
         gCenterTile,
         previewRequested ? "true" : "false",
         scene::enabled() ? "true" : "false",
