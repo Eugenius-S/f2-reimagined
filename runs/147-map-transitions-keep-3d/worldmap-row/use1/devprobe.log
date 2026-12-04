@@ -1,0 +1,51 @@
+exit probe scan: world exit at 23454 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 23456 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 23458 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 23655 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 23657 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 23659 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 23854 miscMap=0 miscTile=0 miscElev=0
+exit probe scan: world exit at 23859 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 23860 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 24060 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 24254 miscMap=0 miscTile=0 miscElev=0
+exit probe scan: world exit at 24257 miscMap=0 miscTile=0 miscElev=0
+exit probe scan: world exit at 24261 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 24455 miscMap=0 miscTile=0 miscElev=0
+exit probe scan: world exit at 24456 miscMap=0 miscTile=0 miscElev=0
+exit probe scan: world exit at 24458 miscMap=0 miscTile=0 miscElev=0
+exit probe scan: world exit at 24461 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 24462 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 24654 miscMap=0 miscTile=0 miscElev=0
+exit probe scan: world exit at 24662 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 24859 miscMap=0 miscTile=0 miscElev=0
+exit probe scan: world exit at 24863 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 25063 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 25064 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 25261 miscMap=0 miscTile=0 miscElev=0
+exit probe scan: world exit at 25264 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 25458 miscMap=0 miscTile=0 miscElev=0
+exit probe scan: world exit at 25465 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 25657 miscMap=0 miscTile=0 miscElev=0
+exit probe scan: world exit at 25660 miscMap=0 miscTile=0 miscElev=0
+exit probe scan: world exit at 25662 miscMap=0 miscTile=0 miscElev=0
+exit probe scan: world exit at 25665 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 25666 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 25866 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 26060 miscMap=0 miscTile=0 miscElev=0
+exit probe scan: world exit at 26066 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 26266 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 26460 miscMap=0 miscTile=0 miscElev=0
+exit probe scan: world exit at 26466 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 26666 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 26866 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 27066 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 27266 miscMap=-2 miscTile=-1 miscElev=0
+exit probe scan: world exit at 27466 miscMap=-2 miscTile=-1 miscElev=0
+exit probe placed: source=KLADWTWN e0 from=-1 exit=25666 target=world/-1/e0 approach=25865 distance=10
+exit probe scan: offset=(16,8) point=(463,228) tile=25866
+exit probe queued: source=KLADWTWN/25666 dest=world/-1/e0 at (448,220)
+exit click dispatched: map=KLADWTWN.MAP hero=25865->25865 busy=0->1 at (448,220)
+probe click: hero busy=1 tile=25865
+exit transition passed: source=KLADWTWN/9 exit=25666 target=KLADWTWN map=MOUNTN1.MAP index=74 elevation=0 tile=18688 after=60 frames
+probe done: hero tile=18688 busy=0 scene=available

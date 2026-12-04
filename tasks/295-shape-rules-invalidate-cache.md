@@ -4,7 +4,6 @@ title: Changes to JSON shape rules invalidate the affected export cache
 milestone: M1
 status: todo
 owner: any
-suggested: glm
 priority: normal
 tier: 3
 claude-only: no

@@ -3,8 +3,8 @@ id: 274
 title: An upper floor shows the tall walls of the floor below, as the original does
 milestone: M1
 status: doing
-owner: glm
-suggested: glm
+owner: gpt
+suggested: gpt
 priority: normal
 tier: 2
 claude-only: no
@@ -35,6 +35,11 @@ Roofs (190) and the floors' own tiles.
 ## Log
 
 - 2026-11-13 claude: cut for glm's weekend queue (the owner: more tasks for glm).
+
+- 2026-12-04 GPT Main: Continue PR #541. Capture the same upper-floor view in Classic and 3D on two maps. Check where the lower-wall band stops and which floor supplies the light.
+
+### 2026-11-19 glm (historical branch log)
+
 - 2026-11-19 glm: the mechanism established with fresh classic-2D captures
   (dev-snapshot -Classic, DENBUS2.MAP elevation 1, verified in the sidecar):
   denbus2 e1's own data is 83 floor squares - a dirt strip at the map's

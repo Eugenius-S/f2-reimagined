@@ -1,17 +1,20 @@
 #include "scene_draw.h"
 
 #include <algorithm>
-#include <stdio.h>
+#include <cstdio>
 #include <vector>
 
 #include <lodepng.h>
 
 #include "context.h"
+#include "build_wait.h"
 #include "gl_api.h"
 #include "perf.h"
 #include "post.h"
+#include "../scene/scene_lights.h"
 #include "../scene/scene_overlay.h"
 #include "../scene/scene_view.h"
+#include "../settings.h"
 #include "text_present.h"
 #include "scene_internal.h"
 #include "shadow.h"
@@ -33,6 +36,7 @@ unsigned int gGroundBakeFbo = 0;
 unsigned int gGroundBakeTexture = 0;
 int gGroundBakeWidth = 0;
 int gGroundBakeHeight = 0;
+constexpr unsigned int kDrawFramebuffer = 0x8CA9;
 
 void destroyGroundBake()
 {
@@ -53,6 +57,12 @@ bool ensureGroundBake(int width, int height)
     destroyGroundBake();
     while (glGetError() != 0) {
     }
+    // Creation is mid-draw: keep the floor atlas on the current texture
+    // unit and the caller's draw target (including the glow framebuffer).
+    int previousTexture = 0;
+    int previousFbo = 0;
+    glGetIntegerv(0x8069 /* GL_TEXTURE_BINDING_2D */, &previousTexture);
+    glGetIntegerv(0x8CA6 /* GL_DRAW_FRAMEBUFFER_BINDING */, &previousFbo);
     glGenTextures(1, &gGroundBakeTexture);
     glBindTexture(kTexture2D, gGroundBakeTexture);
     glTexImage2D(kTexture2D, 0, kRgba8, width, height, 0, kRGBA, kUnsignedByte, nullptr);
@@ -61,11 +71,12 @@ bool ensureGroundBake(int width, int height)
     glTexParameteri(kTexture2D, kTextureWrapS, kClampToEdge);
     glTexParameteri(kTexture2D, kTextureWrapT, kClampToEdge);
     glGenFramebuffers(1, &gGroundBakeFbo);
-    glBindFramebuffer(0x8D40 /* GL_FRAMEBUFFER */, gGroundBakeFbo);
-    glFramebufferTexture2D(0x8D40 /* GL_FRAMEBUFFER */, 0x8CE0 /* GL_COLOR_ATTACHMENT0 */, kTexture2D, gGroundBakeTexture, 0);
+    glBindFramebuffer(kDrawFramebuffer, gGroundBakeFbo);
+    glFramebufferTexture2D(kDrawFramebuffer, 0x8CE0 /* GL_COLOR_ATTACHMENT0 */, kTexture2D, gGroundBakeTexture, 0);
     const bool complete = glGetError() == 0
-        && glCheckFramebufferStatus(0x8D40 /* GL_FRAMEBUFFER */) == 0x8CD5 /* GL_FRAMEBUFFER_COMPLETE */;
-    glBindFramebuffer(0x8D40 /* GL_FRAMEBUFFER */, 0);
+        && glCheckFramebufferStatus(kDrawFramebuffer) == 0x8CD5 /* GL_FRAMEBUFFER_COMPLETE */;
+    glBindFramebuffer(kDrawFramebuffer, previousFbo);
+    glBindTexture(kTexture2D, previousTexture);
     if (!complete) {
         destroyGroundBake();
         return false;
@@ -77,7 +88,13 @@ bool ensureGroundBake(int width, int height)
 
 void drawStaticPreview(bool withWalls, bool withHero)
 {
-    if (!gInitialized || !gFloorLoaded || (withWalls && !gWallsLoaded)) return;
+    if (!gInitialized) return;
+    if (waitPlaneActive()) {
+        drawWaitPlane();
+        return;
+    }
+    if (!gFloorLoaded) return;
+    if (withWalls && !gWallsLoaded) return;
     SDL_GL_GetDrawableSize(gWindow, &gWindowWidth, &gWindowHeight);
     glViewport(0, 0, gWindowWidth, gWindowHeight);
     // The engine shows black where there is no floor and beyond the map.
@@ -122,6 +139,18 @@ void drawStaticPreview(bool withWalls, bool withHero)
     // above their plane hides as the game's roof picture hides it.
     const bool roofsDrawn = withHero && staticSoloKeeps(-1);
     auto roofClip = [&]() { glUniform2f(gSceneRoofClipLocation, roofClipHeight(), roofsDrawn ? 1.0f : 0.0f); };
+    auto drawObjectCard = [&](const ObjectDraw& draw) {
+        // The exterior canopies of Desperado and Shark Club cross their
+        // own roof grids. Keep the normal depth test and the roof mesh;
+        // skip only the clip mask for these two fascia cards.
+        constexpr int kDesperadoMarquee = 0x020005D4; // CASENT06.FRM
+        constexpr int kSharkClubMarquee = 0x020005DC; // CASENT26.FRM
+        const bool fascia = roofsDrawn && !draw.flat
+            && (draw.artFile == kDesperadoMarquee || draw.artFile == kSharkClubMarquee);
+        if (fascia) glUniform2f(gSceneRoofClipLocation, 0.0f, 0.0f);
+        glDrawArrays(kTriangles, draw.firstVertex, 6);
+        if (fascia) roofClip();
+    };
     // The game shows the hero through the walls and scenery he stands behind,
     // inside its egg: they are drawn without the egg's part first, and that
     // part blended over the hero and what lies behind at the end.
@@ -172,30 +201,103 @@ void drawStaticPreview(bool withWalls, bool withHero)
 
     // 157: the ground's light and sun shadow bake at a quarter of the pixel
     // work; the tiles below sample it (uGroundBakeMode 2) instead of running
-    // the light loop and the 25-tap shadow disk per pixel. Same geometry,
-    // same uniforms, half-sized viewport with the same origin, so both passes
-    // share one normalized space.
+    // the light loop and the 25-tap shadow disk per pixel. Keep the same
+    // normalized space, but use the offscreen target's own zero-based origin.
     const bool bakeGround = lit && shadowed && gGroundBakeWidth >= 0
         && SDL_getenv("F2CE_NO_BAKE") == nullptr
         && ensureGroundBake(width / 2, height / 2);
     int unit7Texture = 0;
     if (bakeGround) {
-        int previousFbo = 0;
-        glGetIntegerv(0x8CA6 /* GL_DRAW_FRAMEBUFFER_BINDING */, &previousFbo);
-        glBindFramebuffer(0x8D40 /* GL_FRAMEBUFFER */, gGroundBakeFbo);
-        glViewport(x, y, width / 2, height / 2);
-        glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
-        glClear(kColorBufferBit);
-        glDepthMask(0);
-        glUniform1i(gSceneGroundBakeModeLocation, 1);
-        glUniform1f(gSceneCutoffLocation, -1.0f);
-        glUniform1i(gSceneTexturedLocation, 1);
-        glDrawArrays(kTriangles, 6,
-            (gFloorExtensionFirst > 0 ? gFloorExtensionFirst : gFloorVertexCount) - 6);
-        glBindFramebuffer(0x8D40 /* GL_FRAMEBUFFER */, previousFbo);
-        glViewport(x, y, width, height);
-        glDepthMask(1);
-        glUniform1f(gSceneCutoffLocation, 0.01f);
+        // 328: the bake's picture only changes when the camera, the sun, the
+        // shadow map, the light or the shadow knobs (the cloud mode, the
+        // density and the pixel size) did. Between those frames the tiles
+        // sample the last bake bit for bit and the quarter-of-the-pixels pass
+        // (most of the floor's cost at a standstill) is skipped.
+        struct GroundBakeKey {
+            float mvp[16];
+            int width, height;
+            int floorTexture;
+            int receiverGroup;
+            bool cloudShadows;
+            float shadowDensity;
+            float shadowPixelSize;
+            float sunDirection[3];
+            float sunStrength;
+            bool clipEnabled;
+            float clipPlanes[12];
+        };
+        static GroundBakeKey bakedKey = {};
+        static bool bakedValid = false;
+        GroundBakeKey key = {};
+        for (int i = 0; i < 16; i++) key.mvp[i] = mvp[i];
+        key.width = gGroundBakeWidth;
+        key.height = gGroundBakeHeight;
+        key.floorTexture = static_cast<int>(gFloorTexture);
+        // The bake renders before the floor draw binds the receiver, so it
+        // reads the group the previous frame set (the same one at a standstill).
+        key.receiverGroup = boundFloorReceiverGroup();
+        key.cloudShadows = settings.scene3d.cloud_shadows;
+        key.shadowDensity = static_cast<float>(settings.scene3d.shadow_density);
+        key.shadowPixelSize = static_cast<float>(settings.scene3d.shadow_pixel_size);
+        const scene::Sun& sun = scene::currentSun();
+        key.sunDirection[0] = sun.direction[0];
+        key.sunDirection[1] = sun.direction[1];
+        key.sunDirection[2] = sun.direction[2];
+        key.sunStrength = sun.strength;
+        const MapClip clip = staticMapClip();
+        key.clipEnabled = clip.enabled;
+        if (clip.enabled) {
+            for (int i = 0; i < 4; i++) {
+                key.clipPlanes[i * 3] = clip.planes[i].x;
+                key.clipPlanes[i * 3 + 1] = clip.planes[i].z;
+                key.clipPlanes[i * 3 + 2] = clip.planes[i].offset;
+            }
+        }
+        // The shadow-map redraw and the light change are pulses, not identity:
+        // a pulse forces this frame's bake even when the last one also forced
+        // one (two changes on consecutive frames would compare true to true
+        // inside the key and skip the second). Cloud shadows move every frame,
+        // so cloud frames keep the old every-frame bake, and the cloud flag in
+        // the key re-renders once when the mode goes off.
+        const bool shadowRedrawn = shadowMapRendered();
+        const bool lightChanged = bakeLightInputsChanged();
+        const bool reuse = bakedValid && !shadowRedrawn && !lightChanged
+            && !key.cloudShadows
+            && std::equal(key.mvp, key.mvp + 16, bakedKey.mvp)
+            && key.width == bakedKey.width && key.height == bakedKey.height
+            && key.floorTexture == bakedKey.floorTexture && key.receiverGroup == bakedKey.receiverGroup
+            && key.cloudShadows == bakedKey.cloudShadows && key.shadowDensity == bakedKey.shadowDensity
+            && key.shadowPixelSize == bakedKey.shadowPixelSize
+            && std::equal(key.sunDirection, key.sunDirection + 3, bakedKey.sunDirection)
+            && key.sunStrength == bakedKey.sunStrength && key.clipEnabled == bakedKey.clipEnabled
+            && std::equal(key.clipPlanes, key.clipPlanes + 12, bakedKey.clipPlanes);
+        if (!reuse) {
+            int previousFbo = 0;
+            glGetIntegerv(0x8CA6 /* GL_DRAW_FRAMEBUFFER_BINDING */, &previousFbo);
+            glBindFramebuffer(kDrawFramebuffer, gGroundBakeFbo);
+            glViewport(0, 0, width / 2, height / 2);
+            glUniform4f(gSceneViewportLocation, 0.0f, 0.0f,
+                static_cast<float>(width / 2), static_cast<float>(height / 2));
+            glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
+            glClear(kColorBufferBit);
+            glDepthMask(0);
+            glUniform1i(gSceneGroundBakeModeLocation, 1);
+            // Use the same floor lighting as the direct draw: mode 0 bakes
+            // full white and never queries the ambient light or local lights.
+            glUniform1i(gSceneLightModeLocation, 1);
+            glUniform1f(gSceneCutoffLocation, -1.0f);
+            glUniform1i(gSceneTexturedLocation, 1);
+            glDrawArrays(kTriangles, 6,
+                (gFloorExtensionFirst > 0 ? gFloorExtensionFirst : gFloorVertexCount) - 6);
+            glBindFramebuffer(kDrawFramebuffer, previousFbo);
+            glViewport(x, y, width, height);
+            glUniform4f(gSceneViewportLocation, static_cast<float>(x), static_cast<float>(y),
+                static_cast<float>(width), static_cast<float>(height));
+            glDepthMask(1);
+            glUniform1f(gSceneCutoffLocation, 0.01f);
+            bakedKey = key;
+            bakedValid = true;
+        }
         // The bake map rides unit 7 for this frame's floor draw; the binding
         // restores right after the tiles (the roof grid owns the unit later in
         // the frame, and the next frame's shadow pass must not see the bake).
@@ -225,11 +327,13 @@ void drawStaticPreview(bool withWalls, bool withHero)
     glUniform1f(gSceneCutoffLocation, 0.01f);
     glUniform1i(gSceneLightModeLocation, lit ? 1 : 0);
     if (bakeGround) glUniform1i(gSceneGroundBakeModeLocation, 2);
+    bindFloorReceiver(lit && shadowed);
     // The sea extensions sit past the tiles in the buffer; an older sidecar
     // without them ends the buffer at the tiles (the count falls back so a
     // version 6 floor.bin keeps its whole draw).
     glDrawArrays(kTriangles, 6,
         (gFloorExtensionFirst > 0 ? gFloorExtensionFirst : gFloorVertexCount) - 6);
+    bindFloorReceiver(false);
     if (bakeGround) {
         glUniform1i(gSceneGroundBakeModeLocation, 0);
         glActiveTexture(kTexture0 + 7);
@@ -309,7 +413,7 @@ void drawStaticPreview(bool withWalls, bool withHero)
             lightSprite(draw.tile);
             shadowAtFeet(draw.anchorX, draw.anchorZ, draw.groundShadow, draw.groundY, draw.wallNormalX, draw.wallNormalZ, draw.feetShadow, draw.shadowGroup);
             glBindTexture(kTexture2D, draw.texture);
-            glDrawArrays(kTriangles, draw.firstVertex, 6);
+            drawObjectCard(draw);
         }
     }
     perfMark("objects");
@@ -361,7 +465,7 @@ void drawStaticPreview(bool withWalls, bool withHero)
                 shadowAtFeet(draw.anchorX, draw.anchorZ, draw.groundShadow, draw.groundY, draw.wallNormalX,
                     draw.wallNormalZ, draw.feetShadow, draw.shadowGroup);
                 glBindTexture(kTexture2D, draw.texture);
-                glDrawArrays(kTriangles, draw.firstVertex, 6);
+                drawObjectCard(draw);
             }
         }
         glDisable(kScissorTest);
@@ -387,7 +491,7 @@ void drawStaticPreview(bool withWalls, bool withHero)
             glUniform3f(gSceneTintLocation, draw.tint[0], draw.tint[1], draw.tint[2]);
             glUniform1i(gSceneGlassGrayLocation, draw.glassGray ? 1 : 0);
             glBindTexture(kTexture2D, draw.texture);
-            glDrawArrays(kTriangles, draw.firstVertex, 6);
+            drawObjectCard(draw);
         }
         glUniform1i(gSceneTranslucentLocation, 0);
         glDepthMask(1);
@@ -535,6 +639,19 @@ bool capturePresentedFramePng(const std::filesystem::path& path, int* width, int
     if (width != nullptr) *width = drawableWidth;
     if (height != nullptr) *height = drawableHeight;
     if (error != nullptr) error->clear();
+    return true;
+}
+
+bool capturePresentedFrameBuffer(std::vector<unsigned char>& rgba, int* width, int* height, std::string* error)
+{
+    if (!gInitialized) return false;
+    int drawableWidth = 0;
+    int drawableHeight = 0;
+    SDL_GL_GetDrawableSize(gWindow, &drawableWidth, &drawableHeight);
+    if (drawableWidth <= 0 || drawableHeight <= 0) return false;
+    if (!readBackBuffer(rgba, drawableWidth, drawableHeight, error)) return false;
+    if (width != nullptr) *width = drawableWidth;
+    if (height != nullptr) *height = drawableHeight;
     return true;
 }
 

@@ -428,6 +428,7 @@ static int _main_load_new(char* mapFileName)
     paletteFadeTo(gPaletteWhite);
     windowDestroy(win);
     colorPaletteLoad("color.pal");
+    if (devtools::sceneStartupReady()) scene::syncSettings(devtools::suppressInitialSceneEnable());
     paletteFadeTo(_cmap);
     return 0;
 }

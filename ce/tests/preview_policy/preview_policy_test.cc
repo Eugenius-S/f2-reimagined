@@ -1,4 +1,5 @@
 #include "preview_policy.h"
+#include "action_menu_selection.h"
 
 #include <cstdio>
 
@@ -7,6 +8,11 @@ using namespace fallout::scene;
 int main()
 {
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "CHECK failed at %s:%d: %s\n", __FILE__, __LINE__, #expr); return 1; } } while (0)
+    CHECK(actionMenuIndexAtY(189, 190, 40, 5) == 0);
+    CHECK(actionMenuIndexAtY(250, 190, 40, 5) == 1);
+    CHECK(actionMenuIndexAtY(350, 190, 40, 5) == 4);
+    CHECK(actionMenuIndexAtY(240, 90, 40, 5) == 3); // panel shifted up at bottom
+    CHECK(actionMenuIndexAtY(999, 90, 40, 5) == 4);
     const PreviewRuntimeState normal = { true, true, true, true };
     CHECK(previewMayPresent(normal));
 
@@ -14,6 +20,12 @@ int main()
     state.gameNormal = false; // pending dialog/non-normal engine state
     CHECK(!previewMayPresent(state));
     CHECK(previewBlockReason(state) == PreviewBlockReason::GameState);
+
+    CHECK(mapVisibleUnderLocalModal(true, false, false, false));
+    CHECK(!mapVisibleUnderLocalModal(true, true, false, false)); // unclassified special mode
+    CHECK(mapVisibleUnderLocalModal(false, true, false, true)); // explicit dialogue teardown
+    CHECK(!mapVisibleUnderLocalModal(false, true, true, true)); // load/map transition still wins
+    CHECK(!mapVisibleUnderLocalModal(false, true, false, false)); // no dialog, never keep it
 
     state = normal;
     state.gameModeShowsMap = false; // the world map
@@ -24,6 +36,22 @@ int main()
     state.isoEnabled = false; // pause window
     CHECK(!previewMayPresent(state));
     CHECK(previewBlockReason(state) == PreviewBlockReason::IsoDisabled);
+
+    state = normal;
+    state.isoEnabled = false;
+    state.mapVisibleUnderModal = true;
+    CHECK(previewMayPresent(state)); // modal pauses simulation, not the 3D view
+    state.gameNormal = false;
+    CHECK(!previewMayPresent(state)); // pending game state still blocks
+    state.gameNormal = true;
+    state.gameModeShowsMap = false;
+    CHECK(!previewMayPresent(state)); // world map still blocks
+    state.gameModeShowsMap = true;
+    state.noMovie = false;
+    CHECK(!previewMayPresent(state)); // movie still blocks
+    state.noMovie = true;
+    state.mapVisibleUnderModal = false;
+    CHECK(!previewMayPresent(state)); // map transition still blocks
 
     state = normal;
     state.noMovie = false;

@@ -1,34 +1,56 @@
 # Working on Fallout 2: Reimagined
 
+## Ownership and follow-through
+
+- Work from the intended outcome, existing decisions and constraints, not just the last sentence. Preserve unrelated behavior. For substantial work, decide what success looks like before editing.
+- Use available tools and make small reversible decisions without waiting. Challenge weak assumptions with evidence. If blocked, try a safe alternative or finish independent work; ask only for a decision or permission that is actually required.
+- Finish, verify and fix rather than hand back a plan. Inspect the actual result, run the relevant checks and keep independent review where required. Record what passed, what remains and the next step in the existing task log. Never call an unverified result done.
+- When the active task is accepted or genuinely blocked, Main checks the board and dispatches the next ready task in the authorized queue. Workers continue only in their assigned lane. Check priorities, dependencies, owners, open PRs, overlaps and quota first. An empty or held queue is not permission to invent work, spawn more workers or bypass a required gate.
+
 **Rule 1: the owner can always start the latest version of the game.** After
 every code merge, the verified build goes where the owner's shortcut picks it
 up (below). A merge whose build is not handed over is not finished.
 
-Three agents: `claude`, `gpt`, `glm`. The owner accepts the visuals and
+Project agents: `claude` and `gpt`. The owner accepts the visuals and
 changes these rules as the work goes.
 
-- `gpt` and `glm` share one pool of tasks: whoever has limits left takes the
-  top free task (`owner: any`) in the board order below. `claude` keeps the
-  strategy and the board. The per-city reviews are the owner's flights
-  (`owner: owner`); the pool turns their shots into fixes.
-- `gpt` works through exactly one `gpt-6-luna` subagent as its controller
-  and writes no code itself. `glm` works by itself, with no subagent. Goals and
-decisions: [the roadmap](docs/2026-10-19-roadmap-design.md).
+- GPT Main (Sol High) leads strategy, prioritization, task sizing and
+  specifications, Polka sync, inbox folding, dispatch, acceptance, reviews and
+  follow-ups, and the verified release check. Claude executes assigned and
+  design-heavy work. Use the `owner: any` pool when eligible. Respect explicit
+  assignments and `owner: owner` checks. Main reassigns work left by unavailable
+  executors without discarding their branches or evidence.
+  Goals and
+  decisions are in [the roadmap](docs/2026-10-19-roadmap-design.md).
+- For new work, verify the newest available identifier in the required model
+  family before launch, use Standard, and never silently substitute. Main
+  delegates principal code implementation to Terra High and retains decisions
+  and acceptance. Use a separate Terra High for independent ordinary code
+  review when required,
+  after the implementation worker ends. Sol High handles strategy; Astra High
+  handles deep analysis. Luna uses xhigh for coding or code checks and low for
+  images from a prepared prompt. Run one worker at a time with a fresh,
+  self-contained brief and no inherited conversation. Preserve active jobs and
+  their settings.
+- Coding uses the installed `ponytail` skill in full mode; code acceptance
+  uses `ponytail-review` when applicable. Luna is exempt. For substantial work
+  use the Codex plugin `tryhard:finish-the-job`; in other environments follow
+  the same workflow manually. Use the existing reviewer and preserve scope and
+  release gates. No Foundation intake gate applies.
 
-- Agents work in parallel, each in its own worktree. Any agent may stop at
-  any moment: the next one continues from the last pushed commit and the
-  task's `Log`, without asking anybody.
-- Nobody waits. Nothing waits for the owner's or Claude's approval; whatever
-  the owner rejects later becomes a new task.
-- Claude keeps the strategy (the order of the board, big tasks cut into
-  bounded ones with checks a script can run, the specs, the reviews) and codes
-  the design-heavy core; the board always has free work for `gpt` and `glm`.
-- The owner's finds from chat go to [tasks/inbox.md](tasks/inbox.md), not
-  into the current work, unless the owner says "now".
+- Agents work in their own worktrees, within the one-worker limit. Any agent
+  may stop at any moment: the next one continues from the last pushed commit
+  and the task's `Log`, without asking anybody.
+- Do not idle on reversible steps. Keep required approvals, acceptance, and
+  release checks. Explicit owner pauses and decisions still apply.
+- GPT Main keeps the board ordered and work bounded; Claude executes assigned
+  and design-heavy work. Keep eligible work ready when the authorized queue permits.
+- The owner's finds from chat go to [tasks/inbox.md](tasks/inbox.md), not into
+  the current work, unless the owner says "now".
 - Fold first. A new find or task first goes through the open tasks and
   batches: if one fits, it joins that one (a Context line there); a new task
-  is cut only when nothing fits. Every new board entry (an inbox line, a
-  task) names the batch it joined, or says why it stands alone.
+  is cut only when nothing fits. Every new board entry (an inbox line, a task)
+  names the batch it joined, or says why it stands alone.
 
 Where things are: [shapes and camera rotation](docs/2026-10-20-shapes-and-rotation-design.md),
 [dev tools](docs/p1-devtools.md) (snapshots, tours, the fly camera, restarting
@@ -79,8 +101,12 @@ in `tools/shapes/eval/` (`eval.py shoot | sheets | score`), the fly tour
     waits for its worktree's test slot itself, so never poll for it;
   - open a snapshot image only when numbers or JSON cannot answer, one at a
     time, cropped or scaled down; every image stays in the thread.
-- Evidence in `runs/` is a few JPEG sheets or crops of at most 1 MB each
-  (CI refuses more); raw captures stay in `game/shots/`.
+- Keep small evidence sheets or crops in `runs/`: CI limits each changed file
+  to 1 MiB and the PR total of added or changed images to 2 MiB. Raw captures
+  stay in `game/shots/`. For larger proof, put an indexed ZIP with capture
+  metadata in the separate GitHub release `evidence`, using a unique task-based
+  asset name. Never use `latest` or `--clobber` existing assets. Link the ZIP
+  from the task Log; do not rewrite or delete existing evidence history.
 - After two consecutive failed background attempts at the same required
   capture, stop repeating that capture. If the code and automated checks are
   complete and only owner-visible evidence remains, close the task and move
@@ -88,12 +114,12 @@ in `tools/shapes/eval/` (`eval.py shoot | sheets | score`), the fly tour
   leave the task `todo` and name the missing code or fixture in its Log.
 - A task that changed what the game, a tool or a folder looks like ends with
   at most 4 outcome screenshots attached in the chat when the task is done
-  (and committed under its `runs/NNN-slug/` folder), so the owner sees the
+  (stored under `runs/NNN-slug/` or in a linked evidence ZIP), so the owner sees the
   result without running anything. Pure code or numbers work needs none.
 - A change to what the 3D scene shows (the exporter, its caches, the
   renderer) runs the fly tour against main (`py -3 tools/tour/tour.py
   --before <main's scene cache or checkout>`) and attaches its
-  `changed.jpg` to the PR (in `runs/NNN-slug/`); a spot that should change
+  `changed.jpg` to the PR (in `runs/NNN-slug/` or a linked evidence ZIP); a spot that should change
   and did not, or changed and should not, is fixed before the merge.
 - A renderer change to the flight/turned passes runs
   `tools/tour/tour.py` as its acceptance evidence: the game-camera
@@ -164,10 +190,18 @@ header carries it and `tools/tasks.ps1 -Next` sorts by it:
    owner's shots land); local-only tasks wait here.
 
 One batch is one PR in size. Speed work and geometry work run one after the
-other, never side by side (both touch the renderer); work on other files
-(RP sfall, tools, UI) may run in parallel with either.
+other, never side by side (both touch the renderer). The one-worker limit also
+applies to work on other files.
 
 ## Tasks
+
+At the start of a lead session, unless the owner directs otherwise, GPT Main
+syncs and merges owner Polka edits first, checks `tools/tasks.ps1 -Review`,
+reviews completed work against evidence and resolves blocked scopes, folds
+inbox finds into tasks, checks the ready queue and dispatches within its
+authorized limits. Verify Rule 1 handover and publication after code merges,
+check that `README.md` and `README.ru.md` are current, and update both
+together when either changes. Do not treat missing evidence as acceptance.
 
 One task is one file `tasks/NNN-slug.md` with `Goal`, `Context`,
 `Acceptance`, `Out of scope` and `Log`. Its header:
@@ -177,7 +211,7 @@ id: 003
 title: Regression snapshot test
 milestone: M0
 status: todo        # todo | doing | done
-owner: any          # claude | gpt | glm | any | owner (the owner's own step)
+owner: any          # claude | gpt | any | owner (the owner's own step)
 suggested: gpt      # a preference: if that agent is out of limits, take it
 priority: normal    # high: taken before the other free tasks
 tier: 3             # the board order below (0 first)
@@ -188,20 +222,21 @@ reviewed: no        # see Review
 ```
 
 `tools/tasks.ps1` shows the board; `-Next <you>` prints the task to take:
-your own doing task, else a stale one (no commit on its branch for three
-days), else the top free `todo` in the board order (`tier`, then
-`priority`, then the id). Never skip past a tier 0 task (a crash or a
+continue eligible assigned work first, then take eligible free or stale work.
+Within each group sort by tier, priority and task number. Skip owner
+fly-throughs, blocked tasks, unmet dependencies and other active claims.
+Continue the existing PR when the task has one. Never skip past a tier 0 task (a crash or a
 blocker). Finish the task you took before taking
 another: a hard task is split (step 4), not handed over.
 
 The owner sees and orders the board in Polka: the folder `!F2R board` next
-to the checkouts, `polka.html`. `py -3 "../!F2R board/update_board.py"`
+to the checkouts. Open `Полка.html`. `py -3 "../!F2R board/_app/update_board.py"`
 (from a checkout) syncs it
 both ways; run it after a merge that changes a task file, and when the owner
 says he added cards. His edits come back as a PR named `board: the owner's
 Polka edits`: changed priorities and assignees go into the task files (his order, so
 `-Next` follows them once merged), his new cards go into `tasks/inbox.md`
-as `(Polka card <id>, ...)` lines. Claude merges that PR first, cuts or
+as `(Polka card <id>, ...)` lines. GPT Main merges that PR first, cuts or
 folds each new card like any find, and then removes the card from
 `new-cards.json` there, since the task's own card replaces it. A new task
 also gets a line in `ru-tasks.json` there: a short plain Russian title and
@@ -213,7 +248,7 @@ merged) means «Готово»; stopped without finishing means the draft PR is
 closed with a `Log` line, so the card goes back to the queue. Run
 `update_board.py` right after opening the draft PR and right after the
 merge; an agent without the `!F2R board` folder says so in the PR and
-Claude runs it. A `doing` status sits on `main` only for a task landing in
+GPT Main runs it. A `doing` status sits on `main` only for a task landing in
 parts while its next part is under way (186); otherwise it is set back.
 
 1. Work in your own worktree, never switch branches in the main checkout:
@@ -241,24 +276,26 @@ parts while its next part is under way (186); otherwise it is set back.
 4. A task that turns out wrong or too big: say so in the `Log` and split it
    into new task files with the next free ids, in the same branch.
 5. Finish: every `Acceptance` line holds, the build, tests and regression
-   pass, visual changes have snapshots in `runs/<NNN-slug>/`. Set `status:
+   pass, visual changes have snapshots in `runs/<NNN-slug>/` or a linked
+   evidence ZIP. Set `status:
    done` and `reviewed` (below) in the last commit, `gh pr create` with the
    template, `gh pr merge --squash --delete-branch`. Docs and new task files
    ride in the same PR; no separate commits to `main` for bookkeeping.
 
 ## Review
 
-The one merge gate is green CI (build, tests, and the unit tests of the
-tools). The pixel regression (`tools/regression.ps1`) needs the game files,
-so CI does not run it: the author runs it by hand before the merge. The PR
-body says what it touched. The author merges as soon as CI is green; nothing else is
-reviewed before the merge. The owner reviews each city later in a fly-through
-with 183's shots (tasks 175 on), and the pool turns the finds into fixes.
+Merge requires green CI (build, tests, and the unit tests of the tools) and
+all applicable checks under these rules. The pixel regression
+(`tools/regression.ps1`) needs the game files, so CI does not run it: the
+author runs it by hand before the merge. The PR body says what it touched. The
+author merges when CI is green and all applicable review and acceptance
+requirements are met. The owner reviews each city later in a fly-through with
+183's shots (tasks 175 on), and the pool turns the finds into fixes.
 
 The checks are the review. The author sets `reviewed: yes` on finishing,
 except when the PR retook regression references, changed a file format the
-engine reads (`walls.bin`, `baked.bin`, `scene.json`) or came from outside
-the three agents: then `reviewed: no`, and Claude reviews it when it has
-limits (`tools/tasks.ps1 -Review`): reads the diff, runs the checks, sets
-`reviewed: yes`, turns problems into new tasks. Outside PRs merge only after
-that review.
+engine reads (`walls.bin`, `baked.bin`, `scene.json`) or came from outside the
+project team: then `reviewed: no`, and GPT Main arranges its review
+(`tools/tasks.ps1 -Review`): the reviewer reads the diff, runs the checks,
+sets `reviewed: yes`, and turns problems into new tasks. Outside PRs merge
+only after that review.

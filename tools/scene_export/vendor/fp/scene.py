@@ -83,6 +83,15 @@ def _round(values, digits=4):
     return [round(float(v), digits) for v in values]
 
 
+def mesh_face(rgba):
+    """276: a picture that is mostly see-through is a mesh (the Den's
+    chain-link: 42-58% of the texels are the wire, a solid wall's picture is
+    90%+ opaque). Its holes are the point - filling them turned the fence
+    into the black wall with specks the owner's find names - so a mesh face
+    keeps them and the alpha cut-out shows what is behind."""
+    return (rgba[..., 3] != 0).mean() < 0.7
+
+
 def renderable_map_objects(objects):
     """Return placed objects with prototypes; PID -1 records are engine-only script helpers."""
     return [obj for obj in sorted(objects, key=lambda item: item.tile)
@@ -285,7 +294,14 @@ class SceneBuilder:
             texture = sheet[y + TILE_MARGIN:y + TILE_MARGIN + TILE_RES, x + TILE_MARGIN:x + TILE_MARGIN + TILE_RES]
             colour = texture[texture[..., 3] > 0][:, :3].mean(axis=0) if texture[..., 3].any() else np.zeros(3)
             self.ground = {"cell": cell, "color": _round(colour / 255)}
-            self.indoor = bool(colour.mean() < DARK_TILE and not self.roof.any())
+            # A dark roofless floor is underground, unless the map's own script carries
+            # a day level and a night level: those literals are the game's own proof the
+            # map lies under the sky, whatever the ground's colour (285: NCR 4's dark
+            # desert, the slavers' camp and the Car out of gas lost their night to this
+            # heuristic, while the classic kept dimming them by the clock).
+            levels = self.script_light_levels()
+            under_the_sky = bool(levels) and max(levels) >= 70 and min(levels) <= 60
+            self.indoor = bool(colour.mean() < DARK_TILE and not self.roof.any() and not under_the_sky)
 
     def title(self):
         """The map's name in the game's own map table (data/maps.txt), else its file name."""
@@ -305,8 +321,8 @@ class SceneBuilder:
         return {key: text for key, number in (("nothing", 493), ("see", 490))
                 if (text := messages.text(number))}
 
-    def script_light(self):
-        """Ambient light 0.25..1 if the map script sets one fixed level, else None.
+    def script_light_levels(self):
+        """The set_light_level literals in the map's enter script, as a set.
 
         Maps under the sky call set_light_level with several literals (their day and
         night levels), caves and vaults with a single one. The script is not run:
@@ -316,13 +332,18 @@ class SceneBuilder:
         try:
             code = self.gf.read(f"scripts/{name}.int") if name else b""
         except (FileNotFoundError, KeyError):
-            return None
+            return set()
         levels = set()
         at = code.find(SET_LIGHT_LEVEL)
         while at >= 0:
             if at >= 6 and code[at - 6:at - 4] == PUSH_INT:
                 levels.add(int.from_bytes(code[at - 4:at], "big", signed=True))
             at = code.find(SET_LIGHT_LEVEL, at + 2)
+        return levels
+
+    def script_light(self):
+        """Ambient light 0.25..1 if the map script sets one fixed level, else None."""
+        levels = self.script_light_levels()
         if len(levels) != 1:
             return None
         level = min(max(levels.pop(), 0), 100)         # opSetLightLevel: 0 / 50 / 100 % = quarter / five eighths / full
@@ -476,8 +497,10 @@ class SceneBuilder:
                 # texels fill with the edge colours, so a wall does not sparkle
                 # with the room behind it (115). The backs and ends take their
                 # material from this picture, and the openings of doors stay:
-                # they open at the picture's border.
-                cut = cut and (props.fill_holes(cut[0]),) + cut[1:]
+                # they open at the picture's border. A mesh face (276) keeps
+                # its holes instead: filling them made the Den's chain-link a
+                # black wall with specks.
+                cut = cut and ((props.fill_holes(cut[0]) if not mesh_face(cut[0]) else cut[0]),) + cut[1:]
                 textures[key] = cut and (self.sprite(cut[0]),) + cut[1:]
             if textures[key] is not None:
                 sprite, x0, x1, y_top = textures[key]           # the floor line is un-sheared y = c
