@@ -29,6 +29,7 @@
 #include "loadsave.h"
 #include "map_defs.h"
 #include "map_edge.h"
+#include "map_scroll_step.h"
 #include "memory.h"
 #include "object.h"
 #include "party_member.h"
@@ -171,6 +172,8 @@ static char _scratchStr[40];
 
 static int mapLoadTimerDepth = 0;
 static unsigned int mapLoadStartTime = 0;
+// Counts maps whose view and hero are in place (mapLoad).
+static int gMapLoadSerial = 0;
 
 // CE: Basically the same problem described in |gMapLocalPointers|, but this
 // time Olympus folks use global map variables to store objects (looks like
@@ -374,6 +377,11 @@ bool isoDisable()
 bool isoIsDisabled()
 {
     return gIsoEnabled == false;
+}
+
+bool mapIsTransitioning()
+{
+    return mapLoadTimerDepth != 0 || gMapTransition.map != 0;
 }
 
 // 0x482158 map_set_elevation
@@ -631,10 +639,7 @@ int mapScroll(int dx, int dy)
 
     gIsoWindowScrollTimestamp = getTicks();
 
-    int screenDx = dx * 32;
-    int screenDy = dy * 24;
-
-    if (screenDx == 0 && screenDy == 0) {
+    if (dx == 0 && dy == 0) {
         return -1;
     }
 
@@ -643,17 +648,20 @@ int mapScroll(int dx, int dy)
     int centerScreenX;
     int centerScreenY;
     tileToScreenXY(gCenterTile, &centerScreenX, &centerScreenY);
-    centerScreenX += screenDx + 16;
-    centerScreenY += screenDy + 8;
-
-    int newCenterTile = tileFromScreenXY(centerScreenX, centerScreenY);
-    if (newCenterTile == -1) {
-        return -1;
-    }
-
-    if (tileSetCenter(newCenterTile, 0) == -1) {
-        return -1;
-    }
+    const MapScrollResult accepted = chooseMapScrollStep({ dx * 32, dy * 24 },
+        tileSceneOverlayActive() && !mapEdgeIsMapperMode(), [&](MapScrollStep step) {
+            const int tile = tileFromScreenXY(centerScreenX + step.x + 16,
+                centerScreenY + step.y + 8);
+            if (tile == -1) return MapScrollAttempt::Blocked;
+            bool redrawn = false;
+            const int status = tileSetCenter(tile, TILE_SET_CENTER_FLAG_MANUAL_SCROLL, &redrawn);
+            if (redrawn) return MapScrollAttempt::Redrawn;
+            return status == -1 ? MapScrollAttempt::Blocked : MapScrollAttempt::Blit;
+        });
+    // Preserve the edge cursor response when tileSetCenter redrew an EDG boundary.
+    if (accepted.attempt != MapScrollAttempt::Blit) return -1;
+    const int screenDx = accepted.step.x;
+    const int screenDy = accepted.step.y;
 
     Rect r1;
     rectCopy(&r1, &gIsoWindowRect);
@@ -803,6 +811,11 @@ void mapNewMap()
     _square_reset();
     _map_place_dude_and_mouse();
     tileWindowRefresh();
+}
+
+int mapGetLoadSerial()
+{
+    return gMapLoadSerial;
 }
 
 // 0x482A68 map_load
@@ -1038,6 +1051,8 @@ static int mapLoad(File* stream)
     objectSetLocation(gDude, gEnteringTile, gElevation, nullptr);
     objectSetRotation(gDude, gEnteringRotation, nullptr);
     gMapHeader.index = wmMapMatchNameToIdx(gMapHeader.name);
+    // The view and the hero are on the loaded map from here on.
+    gMapLoadSerial++;
 
     if ((gMapHeader.flags & MAP_HEADER_SAVED) == MAP_HEADER_NONE) {
         char path[COMPAT_MAX_PATH];

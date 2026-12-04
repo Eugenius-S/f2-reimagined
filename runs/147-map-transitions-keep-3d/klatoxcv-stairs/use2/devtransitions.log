@@ -1,0 +1,55 @@
+baseline frame=0 ms=2190 mode=2d key=/e0/gm0#0 state=0 iso=1 view=off available=not-requested hero=-1
+change /e0/gm0#0 -> artemple/e0/gm0#0 frames=16
+first-2d-capture result=pass status=snapshot: devshot-20261129-092237.json
+first-3d-capture result=none superseded=1
+change artemple/e0/gm0#0 -> klatoxcv/e0/gm0#1 frames=200
+first-2d-capture result=pass status=snapshot: devshot-20261129-092238.json
+first-3d-capture result=none superseded=1
+change klatoxcv/e0/gm0#1 -> klatoxcv/e0/gm0#2 frames=8
+before frame=467 ms=9712 mode=2d key=klatoxcv/e0/gm0#1 state=0 iso=1 view=off available=not-requested hero=17488
+before frame=468 ms=9719 mode=2d key=klatoxcv/e0/gm0#1 state=0 iso=1 view=off available=not-requested hero=17488
+before frame=469 ms=9726 mode=2d key=klatoxcv/e0/gm0#1 state=0 iso=1 view=off available=not-requested hero=17488
+before frame=470 ms=9734 mode=2d key=klatoxcv/e0/gm0#1 state=0 iso=1 view=off available=not-requested hero=17488
+before frame=471 ms=9741 mode=2d key=klatoxcv/e0/gm0#1 state=0 iso=1 view=off available=not-requested hero=17488
+before frame=472 ms=9748 mode=2d key=klatoxcv/e0/gm0#1 state=0 iso=1 view=off available=not-requested hero=17488
+before frame=473 ms=9755 mode=2d key=klatoxcv/e0/gm0#1 state=0 iso=1 view=off available=not-requested hero=17488
+before frame=474 ms=9865 mode=2d key=klatoxcv/e0/gm0#1 state=0 iso=1 view=off available=not-requested hero=17488
+before frame=475 ms=9892 mode=2d key=klatoxcv/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=18532
+before frame=476 ms=10032 mode=2d key=klatoxcv/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=18532
+before frame=477 ms=10036 mode=2d key=klatoxcv/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=18532
+before frame=478 ms=10040 mode=2d key=klatoxcv/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=18532
+before frame=479 ms=10047 mode=2d key=klatoxcv/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=18532
+before frame=480 ms=10054 mode=2d key=klatoxcv/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=18532
+before frame=481 ms=10061 mode=2d key=klatoxcv/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=18532
+before frame=482 ms=10203 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=18532
+frame=475 ms=9892 mode=2d key=klatoxcv/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=18532
+frame=476 ms=10032 mode=2d key=klatoxcv/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=18532
+frame=477 ms=10036 mode=2d key=klatoxcv/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=18532
+frame=478 ms=10040 mode=2d key=klatoxcv/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=18532
+frame=479 ms=10047 mode=2d key=klatoxcv/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=18532
+frame=480 ms=10054 mode=2d key=klatoxcv/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=18532
+frame=481 ms=10061 mode=2d key=klatoxcv/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=18532
+frame=482 ms=10203 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=18532
+first-2d-capture result=pass status=snapshot: devshot-20261129-092241.json
+first-3d-capture result=pass map=klatoxcv elevation=0 hero=18532 status=snapshot: devshot-20261129-092241-000.json
+first-3d-frame-capture result=pass status=snapshot: devshot-20261129-092241-001.json
+change klatoxcv/e0/gm0#2 -> klatoxcv/e1/gm0#2 frames=1
+before frame=632 ms=12047 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=21079
+before frame=633 ms=12054 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=21079
+before frame=634 ms=12061 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=21079
+before frame=635 ms=12068 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=21079
+before frame=636 ms=12075 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=21079
+before frame=637 ms=12082 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=21079
+before frame=638 ms=12089 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=21079
+before frame=639 ms=12096 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=21079
+before frame=640 ms=12103 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=21079
+before frame=641 ms=12110 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=21079
+before frame=642 ms=12117 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=21079
+before frame=643 ms=12125 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=21079
+before frame=644 ms=12132 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=21079
+before frame=645 ms=12139 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=21079
+before frame=646 ms=12146 mode=3d key=klatoxcv/e0/gm0#2 state=0 iso=0 view=full available=available hero=21079
+before frame=647 ms=12371 mode=3d key=klatoxcv/e1/gm0#2 state=0 iso=0 view=full available=available hero=15348
+frame=647 ms=12371 mode=3d key=klatoxcv/e1/gm0#2 state=0 iso=0 view=full available=available hero=15348
+first-3d-capture result=pass map=klatoxcv elevation=1 hero=15348 status=snapshot: devshot-20261129-092243-000.json
+first-3d-frame-capture result=pass status=snapshot: devshot-20261129-092244.json

@@ -23,6 +23,7 @@ struct Entry {
 };
 
 inline constexpr Entry kTable[] = {
+    { "Warning: voice lines may differ from the text.", "Внимание: озвучка может отличаться от текста." },
     { "RP restore: invalid or missing backup for %s; backup/rpu was kept", "Восстановление RP: резервная копия %s отсутствует или повреждена; backup/rpu сохранена" },
     { "RP restore: cannot read %s; backup/rpu was kept", "Восстановление RP: не удалось прочитать %s; backup/rpu сохранена" },
     { "RP restore: %s was changed by the player; backup/rpu was kept", "Восстановление RP: игрок изменил %s; backup/rpu сохранена" },
@@ -34,6 +35,9 @@ inline constexpr Entry kTable[] = {
     { "RP install: cannot save originals and installer manifest; nothing was changed", "Установка RP: не удалось сохранить исходные файлы и список установщика; ничего не изменено" },
     { "RP install failed; restoring the original game files", "Не удалось установить RP; восстанавливаем исходные файлы игры" },
     { "cannot resolve the game folder", "не удалось определить полный путь папки игры" },
+    { "game folder is busy: another launcher is already working there", "папка игры занята: с ней уже работает другой установщик" },
+    { "cannot lock the game folder (f2reimagined.lock, Windows error %lu)", "не удалось заблокировать папку игры (f2reimagined.lock, ошибка Windows %lu)" },
+    { "  cannot schedule removal of %s.old", "  не удалось отложить удаление %s.old" },
     { "RP cleanup: cannot remove %s (%s); the restore receipt was kept", "Очистка RP: не удалось удалить %s (%s); запись о восстановлении сохранена" },
     { "RP cleanup: cannot save the restore receipt; backup/rpu was kept", "Очистка RP: не удалось сохранить запись о восстановлении; backup/rpu сохранена" },
     { "refreshing the vanilla 3D scenes after removing Restoration Project", "обновляем 3D-сцены исходной игры после удаления Restoration Project" },
@@ -71,6 +75,10 @@ inline constexpr Entry kTable[] = {
     { "the update could not be installed (see the lines above); the build version was not changed",
         "обновление не установлено (см. строки выше); версия сборки не изменена" },
     { "  version.txt: write failed", "  version.txt: не удалось записать версию" },
+    { "version.txt cannot be replaced; no game files were changed",
+        "Не удалось подготовить замену version.txt. Файлы игры не изменены." },
+    { "optional art folder is unavailable (%s); no game files were changed",
+        "Папка оформления недоступна (%s). Файлы игры не изменены." },
     { "the downloaded package is damaged (the game is not in it); try the install again",
         "скачанный пакет повреждён (игры в нём нет); повторите установку" },
     { "could not save the current build before updating; nothing was changed",

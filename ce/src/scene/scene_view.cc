@@ -33,6 +33,8 @@
 #include "../scene_renderer/picking.h"
 #include "../combat.h"
 #include "../game.h"
+#include "../game_dialog.h"
+#include "../game_mouse.h"
 #include "../interface.h"
 #include "../map.h"
 #include "../movie.h"
@@ -327,7 +329,7 @@ bool loadScene(View view, const std::string& map, int elevation, std::string* me
     scene_renderer::PerfScope total("scene_total");
     {
         scene_renderer::PerfScope stage("floor");
-        if (!scene_renderer::loadStaticFloor(cacheDirectory, &error)) {
+        if (!scene_renderer::loadStaticFloor(cacheDirectory, view != View::Floor, &error)) {
             *message = "floor preview unavailable: " + error;
             return false;
         }
@@ -401,11 +403,21 @@ void updateRoofsFromGame()
 
 PreviewRuntimeState runtimeState()
 {
+    const unsigned int mode = static_cast<unsigned int>(GameMode::getCurrentGameMode());
+    const bool dialogueTransition = gameDialogWindowTransitionActive();
+    const bool dialog = (mode & GameMode::kDialog) != 0 || dialogueTransition;
+    const bool modal = (mode & (GameMode::kInventory | GameMode::kEditor | GameMode::kDialog | GameMode::kPipboy)) != 0;
+    const bool coveringTransition = (mode & (GameMode::kWorldmap | GameMode::kSaveGame | GameMode::kLoadGame)) != 0
+        || mapIsTransitioning();
+    // Scripted dialogue can remain finished through combat and the return to the map.
     return {
-        gameGetState() == GameState::Normal,
-        gameModeShowsMap(static_cast<unsigned int>(GameMode::getCurrentGameMode())),
+        gameGetState() == GameState::Normal || gameGetState() == GameState::DialogFinished
+            || (dialog && gameGetState() == GameState::DialogActive),
+        gameModeShowsMap(mode),
         !isoIsDisabled(),
         _moviePlaying() == 0,
+        mapVisibleUnderLocalModal(modal || gameMouseActionMenuIsOpen(), (mode & GameMode::kSpecial) != 0,
+            coveringTransition, dialogueTransition),
     };
 }
 
@@ -740,6 +752,7 @@ bool disable()
     if (gView == View::Off) return false;
     gView = View::Off;
     tileSetFreeScroll(false);
+    tileRestoreAfterManual3dScroll();
     resetHeroLog();
     scene_renderer::clearStaticHero();
     scene_renderer::clearStaticObjects();

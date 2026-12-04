@@ -9,17 +9,25 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "launcher_progress.h"
+#include "launcher_worker.h"
 #include "launcher_uninstall.h"
+#include "launcher_update.h"
+#include "launcher_voices.h"
+#include "launcher_translation_urls.h"
 
 namespace fs = std::filesystem;
 
 std::string findGameRootForUi();
 std::string ownGameRoot();
+bool supportedVoiceRp(const fs::path& root);
+bool translationRecoveryPending(const fs::path& root);
+bool knownActiveManualVoice(const fs::path& root);
 
 namespace {
 
@@ -42,9 +50,13 @@ constexpr int ID_REMOVE = 1013;
 constexpr int ID_PLAY = 1014;
 constexpr int ID_LOG_SCROLL = 1015;
 constexpr int ID_PATH_HINT = 1016;
+constexpr int ID_VOICE = 1017;
+constexpr int ID_TEXT_LABEL = 1018;
+constexpr int ID_VOICE_LABEL = 1019;
+constexpr int ID_VOICE_WARNING = 1020;
 constexpr WORD IDB_LAUNCHER_LOGO = 201;
 
-enum class Operation { Install, Uninstall, RemoveRussian, RemoveRp };
+enum class Operation { Install, Uninstall, RemoveRussian, RemoveRp, ChangeText, ChangeVoice, RecoverText, RecoverBuild };
 
 struct UiArgs {
     std::wstring gameRoot;
@@ -55,8 +67,11 @@ struct UiArgs {
 };
 
 struct ReleaseInfo {
+    unsigned request = 0;
     std::wstring version;
     std::wstring notes;
+    std::wstring launcherHash;
+    std::wstring installedLauncherHash;
     bool online = false;
     std::wstring error; // why every route failed
 };
@@ -66,6 +81,7 @@ HWND g_language = nullptr;
 HWND g_root = nullptr;
 HWND g_browse = nullptr;
 HWND g_russian = nullptr;
+HWND g_voice = nullptr;
 HWND g_rp = nullptr;
 HWND g_autoUpdate = nullptr;
 HWND g_progress = nullptr;
@@ -89,10 +105,17 @@ std::wstring g_settingsPath;
 std::wstring g_uiLanguage;
 std::wstring g_releaseVersion;
 std::wstring g_releaseNotes;
+std::wstring g_releaseLauncherHash;
+std::wstring g_installedLauncherHash;
 bool g_autoUpdates = false;
 bool g_russianInstall = false;
 // The player's own wish for the translation (task 238): -1 not chosen yet (the box follows the disk), 0 no, 1 yes.
 int g_russianWish = -1;
+std::wstring g_textChoice;
+std::wstring g_textWish;
+std::wstring g_voiceChoice;
+std::wstring g_voiceWish;
+bool g_voicePendingRp = false;
 // The Restoration Project box follows disk after removal, otherwise the player's wish.
 bool g_rpInstall = false;
 int g_rpWish = -1;
@@ -101,9 +124,13 @@ bool g_translationFailed = false;
 bool g_logDragging = false;
 bool g_busy = false;
 bool g_haveRelease = false;
+unsigned g_releaseRequest = 0;
 std::wstring g_releaseError;
 bool g_installed = false;
 bool g_operationCompleted = false;
+bool g_uninstalling = false;
+bool g_closeAfterUninstall = false;
+bool g_rootBusy = false;
 Operation g_lastOperation = Operation::Install;
 int g_progressValue = 0;
 launcher_progress::Tracker g_tracker;
@@ -231,16 +258,50 @@ std::wstring appDataSettingsPath()
     wchar_t path[MAX_PATH] = {};
     DWORD size = GetEnvironmentVariableW(L"APPDATA", path, MAX_PATH);
     if (size == 0 || size >= MAX_PATH) return L"launcher.ini";
-    fs::path dir = fs::path(path) / L"Fallout2Reimagined";
-    std::error_code error;
-    fs::create_directories(dir, error);
-    return (dir / L"launcher.ini").wstring();
+    return (fs::path(path) / L"Fallout2Reimagined" / L"launcher.ini").wstring();
+}
+
+bool validGameRoot(const fs::path& root);
+void setStatus(const std::wstring& text);
+
+std::wstring gameFolderBusyStatus()
+{
+    return tr(L"Game folder is busy. Try again when the other launcher finishes.",
+        L"Папка игры занята. Повторите, когда другой установщик закончит.");
 }
 
 void saveSettings()
 {
+    // The INI normally lives in AppData, but a redirected INI can live in
+    // an installation, even when the selected game path is elsewhere.
+    fs::path ini = g_settingsPath;
+    if (!ini.is_absolute()) {
+        wchar_t windowsDir[MAX_PATH] = {};
+        DWORD length = GetWindowsDirectoryW(windowsDir, MAX_PATH);
+        if (length == 0 || length >= MAX_PATH) return;
+        ini = fs::path(windowsDir) / ini.relative_path();
+    }
+    std::error_code error;
+    const fs::path resolved = fs::weakly_canonical(ini, error);
+    if (error) return;
+    std::optional<RootWriterLock> lock;
+    for (fs::path dir = resolved.parent_path(); !dir.empty(); dir = dir.parent_path()) {
+        if (validGameRoot(dir)) {
+            lock.emplace(dir);
+            if (lock->error() == ERROR_SHARING_VIOLATION) setStatus(gameFolderBusyStatus());
+            if (lock->error() != ERROR_SUCCESS) return;
+            break;
+        }
+        if (dir == dir.root_path()) break;
+    }
+    if (g_args.settingsFile.empty() && fs::path(g_settingsPath).is_absolute()) {
+        fs::create_directories(ini.parent_path(), error);
+        if (error) return;
+    }
     WritePrivateProfileStringW(L"launcher", L"language", g_uiLanguage.c_str(), g_settingsPath.c_str());
     WritePrivateProfileStringW(L"launcher", L"auto_updates", g_autoUpdates ? L"1" : L"0", g_settingsPath.c_str());
+    if (!g_textWish.empty()) WritePrivateProfileStringW(L"launcher", L"text_choice", g_textWish.c_str(), g_settingsPath.c_str());
+    if (!g_voiceWish.empty()) WritePrivateProfileStringW(L"launcher", L"voice_choice", g_voiceWish.c_str(), g_settingsPath.c_str());
     if (g_russianWish >= 0) {
         WritePrivateProfileStringW(L"launcher", L"russian_wish", g_russianWish != 0 ? L"1" : L"0", g_settingsPath.c_str());
     }
@@ -349,6 +410,18 @@ fs::path chosenRoot()
     return fs::path(root);
 }
 
+bool validGameRoot(const fs::path& root)
+{
+    std::error_code error;
+    return !root.empty() && fs::is_regular_file(root / L"master.dat", error)
+        && fs::is_regular_file(root / L"critter.dat", error) && !error;
+}
+
+bool textRecoveryPending()
+{
+    return translationRecoveryPending(chosenRoot());
+}
+
 // The translation counts as installed when its file is there and the game language is Russian.
 bool russianOnDisk()
 {
@@ -376,16 +449,109 @@ bool rpOnDisk()
     return !root.empty() && fs::exists(root / L"mods" / L"rpu.dat", error);
 }
 
+std::wstring installedTextChoice()
+{
+    std::ifstream in(chosenRoot() / L"mods" / L"f2r-text-choice.txt");
+    std::string choice;
+    std::getline(in, choice);
+    if (!choice.empty() && choice.back() == '\r') choice.pop_back();
+    if (!choice.empty()) return utf8ToWide(choice);
+    return russianOnDisk() ? L"official" : L"original";
+}
+
+std::wstring installedVoiceChoice()
+{
+    if (knownActiveManualVoice(chosenRoot())) return L"manual-bgforge";
+    std::ifstream in(chosenRoot() / L"mods" / L"f2r-voice-choice.txt");
+    std::string choice;
+    std::getline(in, choice);
+    if (!choice.empty() && choice.back() == '\r') choice.pop_back();
+    return choice.empty() ? L"original" : utf8ToWide(choice);
+}
+
+void updateVoiceWarning()
+{
+    bool adapted = (g_rpInstall || rpOnDisk()) && launcher_translations::find(wideToUtf8(g_textChoice));
+    bool voice = launcher_translations::voiceTextMayDiffer(wideToUtf8(g_textChoice), wideToUtf8(g_voiceChoice));
+    std::wstring warning = adapted ? tr(L"RP: new and changed lines use RPU. ", L"RP: новые и изменённые реплики от RPU. ") : L"";
+    if (voice) warning += tr(L"Voice lines may differ from the text.", L"Озвучка может отличаться от текста.");
+    SetWindowTextW(GetDlgItem(g_window, ID_VOICE_WARNING), warning.c_str());
+}
+
+void refreshTextChoices()
+{
+    using namespace launcher_translations;
+    if (!g_russian || !g_voice) return;
+    std::wstring wanted = g_installed ? installedTextChoice() : (g_textWish.empty() ? installedTextChoice() : g_textWish);
+    bool rp = g_rpInstall || rpOnDisk();
+    bool voiceRp = rp && (!rpOnDisk() || supportedVoiceRp(chosenRoot()));
+    std::string id = wideToUtf8(wanted);
+    const char* url = textUrl(id, rp);
+    if (!available(id, rp, url, urlFonts) || (rp && !voiceRp && find(id))) {
+        wanted = L"original";
+        g_textWish = wanted;
+        setStatus(tr(L"The saved text is unavailable with the current RP or download settings; original text selected.",
+            L"Сохранённый перевод недоступен с выбранным RP или ссылками; выбран оригинальный текст."));
+    }
+    g_textChoice = wanted;
+    g_russianInstall = wanted == L"official";
+    SendMessageW(g_russian, CB_RESETCONTENT, 0, 0);
+    auto add = [&](const wchar_t* name, const wchar_t* value) {
+        LRESULT index = SendMessageW(g_russian, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
+        SendMessageW(g_russian, CB_SETITEMDATA, index, reinterpret_cast<LPARAM>(value));
+        if (wanted == value) SendMessageW(g_russian, CB_SETCURSEL, index, 0);
+    };
+    add(tr(L"Original (English)", L"Оригинал (английский)").c_str(), L"original");
+    add(tr(L"Official RPU", L"Официальный RPU").c_str(), L"official");
+    if ((!rp || voiceRp) && available("1c", rp, textUrl("1c", rp), urlFonts)) add(L"1C", L"1c");
+    if ((!rp || voiceRp) && available("fargus", rp, textUrl("fargus", rp), urlFonts)) add(L"Fargus / Фаргус", L"fargus");
+    if ((!rp || voiceRp) && available("levy", rp, textUrl("levy", rp), urlFonts)) add(L"Levy / Левая Корпорация", L"levy");
+    SendMessageW(g_voice, CB_RESETCONTENT, 0, 0);
+    std::wstring voiceWanted = g_installed && !g_voicePendingRp ? installedVoiceChoice() : (g_voiceWish.empty() ? installedVoiceChoice() : g_voiceWish);
+    if (rp != rpOnDisk()) voiceWanted = utf8ToWide(voiceForMode(wideToUtf8(voiceWanted), rp));
+    if (voiceWanted != L"manual-bgforge" && (!voiceAvailable(wideToUtf8(voiceWanted), rp) || (rp && voiceWanted != L"original" && !voiceRp))) voiceWanted = L"original";
+    g_voiceChoice = voiceWanted;
+    auto addVoice = [&](const wchar_t* name, const wchar_t* value) {
+        LRESULT index = SendMessageW(g_voice, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(name));
+        SendMessageW(g_voice, CB_SETITEMDATA, index, reinterpret_cast<LPARAM>(value));
+        if (voiceWanted == value) SendMessageW(g_voice, CB_SETCURSEL, index, 0);
+    };
+    addVoice(tr(L"Original", L"Оригинал").c_str(), L"original");
+    if (voiceWanted == L"manual-bgforge") addVoice(tr(L"BGforge (manually installed)", L"BGforge (установлено вручную)").c_str(), L"manual-bgforge");
+    if (voiceAvailable("vanilla-1c", rp)) addVoice(L"1C", L"vanilla-1c");
+    if (voiceRp && voiceAvailable("rp-1c", rp)) addVoice(L"RP 1C", L"rp-1c");
+    if (voiceRp && voiceAvailable("rp-levy", rp)) addVoice(L"RP LeftCorp / Левая Корпорация", L"rp-levy");
+    if (voiceAvailable("vanilla-fargus", rp)) addVoice(L"Fargus / Фаргус", L"vanilla-fargus");
+    if (voiceAvailable("vanilla-levy", rp)) addVoice(L"LeftCorp / Левая Корпорация", L"vanilla-levy");
+    updateVoiceWarning();
+}
+
 bool rpRecoveryPending()
 {
     fs::path root = chosenRoot();
     if (root.empty()) return false;
     std::error_code error;
+    if (fs::exists(root / L".f2r-voice-rp-transition", error) || error) return true;
     fs::path receipt = root / L"backup/rpu/f2r-manifest.txt";
     if (!fs::exists(receipt, error)) return bool(error);
     std::ifstream in(receipt, std::ios::binary);
     std::string state;
     return !std::getline(in, state) || state != "F2R-RP-1 installed" || !rpOnDisk();
+}
+
+// 307: an interrupted build update waits for its restore; Play must not
+// start the half-installed state the same way it refuses a pending RP
+// recovery.
+bool updatePending()
+{
+    fs::path root = chosenRoot();
+    return !root.empty() && launcher_update::hasPendingUpdate(root);
+}
+
+std::wstring updatePendingStatus()
+{
+    return tr(L"Build recovery is pending. See the log, remove the obstruction, then click Install / Update.",
+        L"Восстановление сборки не завершено. Устраните причину из журнала и нажмите «Установить / Обновить».");
 }
 
 std::wstring rpRecoveryStatus()
@@ -403,14 +569,15 @@ void syncRpFromDisk()
         EnableWindow(g_rp, !g_busy);
         InvalidateRect(g_rp, nullptr, TRUE);
     }
+    refreshTextChoices();
 }
 
 std::wstring doneStatus(Operation operation)
 {
     switch (operation) {
     case Operation::Uninstall:
-        return tr(L"The mod is removed. The game is as it was before, your saves are kept.",
-            L"Мод удалён. Игра такая, как была до него, ваши сохранения целы.");
+        return tr(L"The mod files are removed. If the launcher is still running, its cleanup finishes after it closes.",
+            L"Файлы мода удалены. Если лаунчер ещё открыт, его удаление завершится после закрытия.");
     case Operation::RemoveRp:
         return rpOnDisk()
             ? tr(L"A manual Restoration Project install was left untouched.", L"Ручная установка Restoration Project оставлена без изменений.")
@@ -418,10 +585,17 @@ std::wstring doneStatus(Operation operation)
     case Operation::RemoveRussian:
         return tr(L"The Russian translation is removed. The game text is English again.",
             L"Русификатор удалён. Текст игры снова английский.");
+    case Operation::ChangeText:
+    case Operation::ChangeVoice:
+        return tr(L"Translation selection applied.", L"Выбор перевода применён.");
+    case Operation::RecoverBuild:
+        return tr(L"Previous build restored.", L"Прежняя сборка восстановлена.");
+    case Operation::RecoverText:
+        return tr(L"Text recovery complete. Press Play.", L"Восстановление текста завершено. Нажмите «Играть».");
     default:
         if (g_translationFailed) {
-            return tr(L"The game is installed, but the Russian translation did not download. It will be tried again on the next install or update.",
-                L"Игра установлена, но русификатор не скачался. Попробуем снова при следующей установке или обновлении.");
+            return tr(L"The game is installed, but the translation selection could not be applied. See the log and try again.",
+                L"Игра установлена, но не удалось применить выбранный перевод. Подробности в журнале; попробуйте снова.");
         }
         return tr(L"Installation complete. Press Play to start.", L"Установка завершена. Нажмите «Играть».");
     }
@@ -430,6 +604,8 @@ std::wstring doneStatus(Operation operation)
 std::wstring failedStatus(Operation operation)
 {
     switch (operation) {
+    case Operation::RecoverBuild:
+        return updatePendingStatus();
     case Operation::Uninstall:
         return tr(L"The mod could not be fully removed. Close the game and try again; the details are in the log below.",
             L"Мод удалён не полностью. Закройте игру и попробуйте снова; подробности в журнале ниже.");
@@ -470,7 +646,7 @@ std::wstring upToDateStatus()
 
 void refreshStatusFromRelease()
 {
-    if (g_busy) return;
+    if (g_busy || g_rootBusy) return;
     if (rpRecoveryPending()) { setStatus(rpRecoveryStatus()); return; }
     if (g_operationCompleted) {
         setStatus(doneStatus(g_lastOperation));
@@ -502,12 +678,14 @@ void setBusy(bool busy)
 {
     g_busy = busy;
     EnableWindow(g_install, !busy && GetWindowTextLengthW(g_root) != 0);
+    EnableWindow(g_root, !busy);
     EnableWindow(g_browse, !busy);
     EnableWindow(g_russian, !busy);
+    EnableWindow(g_voice, !busy);
     EnableWindow(g_rp, !busy);
     EnableWindow(g_autoUpdate, !busy);
     EnableWindow(g_remove, !busy && g_installed);
-    EnableWindow(g_play, !busy && g_installed && !rpRecoveryPending());
+    EnableWindow(g_play, !busy && g_installed && !rpRecoveryPending() && !updatePending());
     if (busy) {
         g_tracker = launcher_progress::Tracker();
         g_progressValue = 2;
@@ -555,7 +733,9 @@ void updateLabels()
     SetWindowTextW(g_pathHint, tr(L"Choose the folder that contains master.dat and critter.dat.",
         L"Выберите папку, где находятся master.dat и critter.dat.").c_str());
     SetWindowTextW(g_browse, tr(L"Browse...", L"Обзор...").c_str());
-    SetWindowTextW(g_russian, tr(L"Russian text (official RPU translation)", L"Русский текст (официальный перевод RPU)").c_str());
+    SetWindowTextW(GetDlgItem(g_window, ID_TEXT_LABEL), tr(L"Text", L"Текст").c_str());
+    SetWindowTextW(GetDlgItem(g_window, ID_VOICE_LABEL), tr(L"Voice", L"Озвучка").c_str());
+    refreshTextChoices();
     SetWindowTextW(g_rp, tr(L"Restoration Project (official RPU release, a 900 MB download)",
         L"Restoration Project (официальный релиз RPU, загрузка 900 МБ)").c_str());
     SetWindowTextW(g_autoUpdate, tr(L"Install updates automatically on launch", L"Устанавливать обновления при запуске").c_str());
@@ -586,6 +766,13 @@ void loadSettings()
     }
     g_autoUpdates = GetPrivateProfileIntW(L"launcher", L"auto_updates", 0, g_settingsPath.c_str()) != 0;
     g_russianWish = GetPrivateProfileIntW(L"launcher", L"russian_wish", -1, g_settingsPath.c_str());
+    wchar_t textChoice[64] = {};
+    GetPrivateProfileStringW(L"launcher", L"text_choice", L"", textChoice, static_cast<DWORD>(std::size(textChoice)), g_settingsPath.c_str());
+    g_textWish = textChoice;
+    wchar_t voiceChoice[128] = {};
+    GetPrivateProfileStringW(L"launcher", L"voice_choice", L"", voiceChoice, static_cast<DWORD>(std::size(voiceChoice)), g_settingsPath.c_str());
+    g_voiceWish = voiceChoice;
+    if (g_textWish.empty() && g_russianWish >= 0) g_textWish = g_russianWish ? L"official" : L"original";
     if (g_russianWish > 1) g_russianWish = 1;
     g_rpWish = GetPrivateProfileIntW(L"launcher", L"rp_wish", -1, g_settingsPath.c_str());
     if (g_rpWish > 1) g_rpWish = 1;
@@ -615,8 +802,26 @@ std::vector<std::wstring> workerArguments(Operation operation)
         args = {L"--game-root", g_args.gameRoot, L"--remove-restoration-project", L"--ui-language", g_uiLanguage};
     } else if (operation == Operation::RemoveRussian) {
         args = {L"--game-root", g_args.gameRoot, L"--remove-russian", L"--ui-language", g_uiLanguage};
+    } else if (operation == Operation::ChangeText) {
+        args = {L"--game-root", g_args.gameRoot, L"--ui-language", g_uiLanguage};
+        if (installedTextChoice() != g_textChoice) { args.push_back(L"--text-translation"); args.push_back(g_textChoice); }
+    } else if (operation == Operation::ChangeVoice) {
+        args = {L"--game-root", g_args.gameRoot, L"--voice-translation", g_voiceChoice, L"--ui-language", g_uiLanguage};
+    } else if (operation == Operation::RecoverBuild) {
+        args = {L"--game-root", g_args.gameRoot, L"--recover-update", L"--ui-language", g_uiLanguage};
+    } else if (operation == Operation::RecoverText) {
+        args = {L"--game-root", g_args.gameRoot, L"--recover-text", L"--ui-language", g_uiLanguage};
     } else {
-        if (g_russianInstall) args.push_back(L"--russian");
+        if (installedTextChoice() != g_textChoice || (g_rpInstall && !rpOnDisk() && launcher_translations::find(wideToUtf8(g_textChoice)))) {
+            args.push_back(L"--text-translation");
+            args.push_back(g_textChoice);
+            args.push_back(L"--text-with-install");
+        }
+        if (installedVoiceChoice() != g_voiceChoice) {
+            args.push_back(L"--voice-translation");
+            args.push_back(g_voiceChoice);
+            args.push_back(L"--text-with-install");
+        }
         if (g_rpInstall && !rpOnDisk()) args.push_back(L"--restoration-project");
     }
     return args;
@@ -628,17 +833,20 @@ void startOperation(Operation operation)
     wchar_t path[32768] = {};
     GetWindowTextW(g_root, path, static_cast<int>(std::size(path)));
     g_args.gameRoot = path;
-    if (g_args.gameRoot.empty()) {
+    if (!validGameRoot(g_args.gameRoot)) {
         setStatus(tr(L"Choose the folder containing master.dat and critter.dat.",
             L"Выберите папку с файлами master.dat и critter.dat."));
         return;
     }
     saveSettings();
+    g_uninstalling = operation == Operation::Uninstall;
     g_operationCompleted = false;
+    g_rootBusy = false;
     g_translationFailed = false;
     setBusy(true);
     setStatus(operation == Operation::Uninstall ? tr(L"Removing the mod...", L"Удаляем мод...")
                        : operation == Operation::RemoveRp ? tr(L"Removing Restoration Project...", L"Удаляем Restoration Project...")
+                       : operation == Operation::RecoverBuild ? tr(L"Restoring the previous build...", L"Восстанавливаем прежнюю сборку...")
                        : operation == Operation::RemoveRussian ? tr(L"Removing the Russian translation...", L"Удаляем русификатор...")
                        : g_installed ? tr(L"Installing or updating the game...", L"Устанавливаем или обновляем игру...")
                        : tr(L"Installing: building 3D for every map, about 20 minutes.",
@@ -653,6 +861,12 @@ void startOperation(Operation operation)
 void checkReleaseAsync()
 {
     std::vector<std::wstring> args = {L"--check-release"};
+    wchar_t root[32768] = {};
+    GetWindowTextW(g_root, root, static_cast<int>(std::size(root)));
+    if (root[0] != L'\0') {
+        args.push_back(L"--game-root");
+        args.push_back(root);
+    }
     if (!g_args.updateUrl.empty()) {
         args.push_back(L"--update-url");
         args.push_back(g_args.updateUrl);
@@ -661,11 +875,12 @@ void checkReleaseAsync()
         args.push_back(L"--release-info-url");
         args.push_back(g_args.releaseInfoUrl);
     }
-    std::thread([args = std::move(args)]() {
+    std::thread([args = std::move(args), request = ++g_releaseRequest]() {
         SECURITY_ATTRIBUTES security = {sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
         HANDLE readPipe = nullptr;
         HANDLE writePipe = nullptr;
         ReleaseInfo* info = new ReleaseInfo();
+        info->request = request;
         if (!CreatePipe(&readPipe, &writePipe, &security, 0)) {
             if (!PostMessageW(g_window, WM_RELEASE_INFO, 0, reinterpret_cast<LPARAM>(info))) delete info;
             return;
@@ -703,6 +918,8 @@ void checkReleaseAsync()
             };
             info->version = utf8ToWide(value("RELEASE_VERSION:"));
             info->notes = utf8ToWide(value("RELEASE_NOTES:"));
+            info->launcherHash = utf8ToWide(value("RELEASE_LAUNCHER_SHA256:"));
+            info->installedLauncherHash = utf8ToWide(value("RELEASE_INSTALLED_LAUNCHER_SHA256:"));
             info->online = code == 0 && !info->version.empty();
             info->error = utf8ToWide(value("RELEASE_ERROR:"));
         }
@@ -714,8 +931,20 @@ void checkReleaseAsync()
 void launchGame()
 {
     if (g_busy) return;
+    if (!validGameRoot(chosenRoot())) {
+        setStatus(tr(L"Choose the folder containing master.dat and critter.dat.", L"Выберите папку с файлами master.dat и critter.dat."));
+        return;
+    }
     if (rpRecoveryPending()) {
         setStatus(rpRecoveryStatus());
+        return;
+    }
+    if (updatePending()) {
+        startOperation(Operation::RecoverBuild);
+        return;
+    }
+    if (textRecoveryPending()) {
+        startOperation(Operation::RecoverText);
         return;
     }
     wchar_t root[32768] = {};
@@ -761,7 +990,7 @@ void chooseGameFolder()
                 std::wstring versionPath = (selected / L"version.txt").wstring();
                 std::wstring exe = (selected / L"fallout2-ce.exe").wstring();
                 g_installed = fs::exists(exe);
-                EnableWindow(g_play, g_installed && !rpRecoveryPending());
+                EnableWindow(g_play, g_installed && !rpRecoveryPending() && !updatePending());
                 EnableWindow(g_remove, g_installed);
                 syncRussianFromDisk();
                 syncRpFromDisk();
@@ -785,6 +1014,46 @@ void createControl(HWND window, const wchar_t* klass, const wchar_t* title, DWOR
     if (control != nullptr && g_font != nullptr) SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(g_font), TRUE);
 }
 
+LRESULT CALLBACK choiceBoxProc(HWND control, UINT message, WPARAM wParam, LPARAM lParam,
+    UINT_PTR, DWORD_PTR)
+{
+    if (message == WM_PAINT || message == WM_PRINTCLIENT) {
+        PAINTSTRUCT paint = {};
+        HDC dc = message == WM_PAINT ? BeginPaint(control, &paint) : reinterpret_cast<HDC>(wParam);
+        RECT box = {};
+        GetClientRect(control, &box);
+        FillRect(dc, &box, g_editBackground);
+        const bool active = IsWindowEnabled(control) != FALSE;
+        const bool focused = GetFocus() == control && active;
+        const COLORREF trim = focused ? RGB(236, 190, 91) : RGB(140, 112, 69);
+        HBRUSH border = CreateSolidBrush(trim);
+        FrameRect(dc, &box, border);
+        POINT arrow[] = {{box.right - 17, box.bottom / 2 - 2},
+            {box.right - 9, box.bottom / 2 - 2}, {box.right - 13, box.bottom / 2 + 2}};
+        HGDIOBJ oldPen = SelectObject(dc, GetStockObject(NULL_PEN));
+        HGDIOBJ oldBrush = SelectObject(dc, border);
+        Polygon(dc, arrow, static_cast<int>(std::size(arrow)));
+        SelectObject(dc, oldBrush);
+        SelectObject(dc, oldPen);
+        DeleteObject(border);
+        wchar_t text[192] = {};
+        GetWindowTextW(control, text, static_cast<int>(std::size(text)));
+        box.left += 7;
+        box.right -= 23;
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, active ? RGB(234, 231, 218) : RGB(146, 146, 143));
+        HGDIOBJ font = SelectObject(dc, g_font);
+        DrawTextW(dc, text, -1, &box, DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+        SelectObject(dc, font);
+        if (message == WM_PAINT) EndPaint(control, &paint);
+        return 0;
+    }
+    const LRESULT result = DefSubclassProc(control, message, wParam, lParam);
+    if (message == WM_SETFOCUS || message == WM_KILLFOCUS || message == WM_ENABLE
+        || message == CB_SETCURSEL || message == CB_SHOWDROPDOWN) InvalidateRect(control, nullptr, FALSE);
+    return result;
+}
+
 void createControls(HWND window)
 {
     g_font = CreateFontW(18, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
@@ -801,15 +1070,21 @@ void createControls(HWND window)
     SendMessageW(g_root, EM_SETMARGINS, EC_LEFTMARGIN, MAKELPARAM(10, 0));
     createControl(window, L"BUTTON", L"Browse...", BS_OWNERDRAW, 642, 234, 130, 38, ID_BROWSE);
     g_browse = GetDlgItem(window, ID_BROWSE);
-    createControl(window, L"BUTTON", L"Install Russian text from the official RPU release",
-        BS_OWNERDRAW | BS_NOTIFY, 24, 284, 690, 28, ID_RUSSIAN);
+    createControl(window, L"STATIC", L"Text", SS_LEFT, 24, 286, 55, 24, ID_TEXT_LABEL);
+    createControl(window, L"COMBOBOX", L"", CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP, 80, 282, 278, 180, ID_RUSSIAN);
     g_russian = GetDlgItem(window, ID_RUSSIAN);
+    createControl(window, L"STATIC", L"Voice", SS_LEFT, 385, 286, 75, 24, ID_VOICE_LABEL);
+    createControl(window, L"COMBOBOX", L"", CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_TABSTOP, 465, 282, 249, 150, ID_VOICE);
+    g_voice = GetDlgItem(window, ID_VOICE);
+    SetWindowSubclass(g_russian, choiceBoxProc, 0, 0);
+    SetWindowSubclass(g_voice, choiceBoxProc, 0, 0);
     createControl(window, L"BUTTON", L"Restoration Project (official RPU release, a 900 MB download)",
         BS_OWNERDRAW | BS_NOTIFY, 24, 316, 690, 28, ID_RP);
     g_rp = GetDlgItem(window, ID_RP);
     createControl(window, L"BUTTON", L"Install updates automatically on launch",
         BS_OWNERDRAW | BS_NOTIFY, 24, 348, 690, 28, ID_AUTO_UPDATE);
     g_autoUpdate = GetDlgItem(window, ID_AUTO_UPDATE);
+    createControl(window, L"STATIC", L"", SS_LEFT, 24, 378, 752, 20, ID_VOICE_WARNING);
     createControl(window, L"STATIC", L"", SS_LEFT, 24, 398, 752, 24, ID_RELEASE);
     g_release = GetDlgItem(window, ID_RELEASE);
     createControl(window, L"STATIC", L"", SS_LEFT | SS_NOPREFIX, 24, 424, 752, 52, ID_NOTES);
@@ -917,8 +1192,7 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
             return reinterpret_cast<LRESULT>(g_editBackground);
         }
         SetTextColor(dc, RGB(228, 219, 191));
-        SetBkColor(dc, RGB(18, 25, 34));
-        SetBkMode(dc, OPAQUE);
+        SetBkMode(dc, TRANSPARENT);
         return reinterpret_cast<LRESULT>(g_background);
     }
     case WM_CTLCOLOREDIT:
@@ -928,9 +1202,38 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
         SetBkColor(dc, RGB(8, 13, 19));
         return reinterpret_cast<LRESULT>(g_editBackground);
     }
+    case WM_MEASUREITEM: {
+        auto* item = reinterpret_cast<MEASUREITEMSTRUCT*>(lParam);
+        if (item->CtlType != ODT_COMBOBOX) break;
+        item->itemHeight = 20;
+        return TRUE;
+    }
     case WM_DRAWITEM: {
         DRAWITEMSTRUCT* item = reinterpret_cast<DRAWITEMSTRUCT*>(lParam);
-        if (item->CtlID == ID_RUSSIAN || item->CtlID == ID_RP || item->CtlID == ID_AUTO_UPDATE) {
+        if (item->CtlType == ODT_COMBOBOX) {
+            const bool selected = (item->itemState & ODS_SELECTED) != 0;
+            HBRUSH background = selected ? CreateSolidBrush(RGB(46, 54, 53)) : g_editBackground;
+            FillRect(item->hDC, &item->rcItem, background);
+            if (selected) DeleteObject(background);
+            if ((item->itemState & (ODS_FOCUS | ODS_NOFOCUSRECT)) == ODS_FOCUS) {
+                HBRUSH focus = CreateSolidBrush(RGB(140, 112, 69));
+                FrameRect(item->hDC, &item->rcItem, focus);
+                DeleteObject(focus);
+            }
+            if (item->itemID != static_cast<UINT>(-1)) {
+                const LRESULT size = SendMessageW(item->hwndItem, CB_GETLBTEXTLEN, item->itemID, 0);
+                if (size == CB_ERR) return TRUE;
+                std::wstring text(static_cast<size_t>(size) + 1, L'\0');
+                SendMessageW(item->hwndItem, CB_GETLBTEXT, item->itemID, reinterpret_cast<LPARAM>(text.data()));
+                RECT label = item->rcItem;
+                label.left += 5;
+                SetBkMode(item->hDC, TRANSPARENT);
+                SetTextColor(item->hDC, selected ? RGB(236, 210, 139) : RGB(234, 231, 218));
+                DrawTextW(item->hDC, text.c_str(), -1, &label, DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            }
+            return TRUE;
+        }
+        if (item->CtlID == ID_RP || item->CtlID == ID_AUTO_UPDATE) {
             const bool enabled = (item->itemState & ODS_DISABLED) == 0;
             const bool checked = item->CtlID == ID_RUSSIAN ? g_russianInstall
                 : item->CtlID == ID_AUTO_UPDATE ? g_autoUpdates : g_rpInstall;
@@ -1026,7 +1329,28 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
     }
     case WM_COMMAND:
         if (LOWORD(wParam) == ID_GAME_ROOT && HIWORD(wParam) == EN_CHANGE) {
-            EnableWindow(g_install, !g_busy && GetWindowTextLengthW(g_root) != 0);
+            if (!g_root || !g_play) return 0;
+            fs::path root = chosenRoot();
+            const bool changed = g_args.gameRoot != root.wstring();
+            if (changed) {
+                ++g_releaseRequest;
+                g_installedLauncherHash.clear();
+                g_args.gameRoot = root.wstring();
+                g_textWish.clear();
+                g_voiceWish.clear();
+                g_voicePendingRp = false;
+                g_rpWish = -1;
+                g_operationCompleted = false;
+                g_rootBusy = false;
+            }
+            bool valid = validGameRoot(root);
+            std::error_code error;
+            g_installed = valid && fs::is_regular_file(root / L"fallout2-ce.exe", error);
+            syncRussianFromDisk();
+            syncRpFromDisk();
+            EnableWindow(g_install, !g_busy && valid);
+            EnableWindow(g_remove, !g_busy && g_installed);
+            EnableWindow(g_play, !g_busy && g_installed && !rpRecoveryPending() && !updatePending());
         } else if (LOWORD(wParam) == ID_LANGUAGE && HIWORD(wParam) == BN_CLICKED) {
             HMENU menu = CreatePopupMenu();
             AppendMenuW(menu, MF_STRING | (g_uiLanguage == L"en" ? MF_CHECKED : 0), 1, L"English");
@@ -1048,36 +1372,58 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
             g_autoUpdates = !g_autoUpdates;
             InvalidateRect(g_autoUpdate, nullptr, TRUE);
             saveSettings();
-        } else if (LOWORD(wParam) == ID_RUSSIAN && HIWORD(wParam) == BN_CLICKED) {
+        } else if (LOWORD(wParam) == ID_RUSSIAN && HIWORD(wParam) == CBN_SELCHANGE) {
             if (g_busy) return 0;
-            if (g_russianInstall && g_installed && russianOnDisk()) {
-                if (confirm(tr(L"Remove the Russian translation?", L"Удалить русификатор?"),
-                        tr(L"The game text goes back to English. Your saves are not touched.",
-                            L"Текст игры снова станет английским. Ваши сохранения не затронем."))) {
-                    startOperation(Operation::RemoveRussian);
-                }
-            } else {
-                g_russianInstall = !g_russianInstall;
-                g_russianWish = g_russianInstall ? 1 : 0;
-                saveSettings();
-                InvalidateRect(g_russian, nullptr, TRUE);
-                // A game that is already installed gets the translation at once; a fresh one gets it with Install.
-                if (g_russianInstall && g_installed) startOperation(Operation::Install);
-            }
+            LRESULT index = SendMessageW(g_russian, CB_GETCURSEL, 0, 0);
+            if (index == CB_ERR) return 0;
+            auto value = reinterpret_cast<const wchar_t*>(SendMessageW(g_russian, CB_GETITEMDATA, index, 0));
+            if (!value || value == reinterpret_cast<const wchar_t*>(CB_ERR)) return 0;
+            g_textChoice = value;
+            g_textWish = g_textChoice;
+            g_russianInstall = g_textChoice == L"official";
+            updateVoiceWarning();
+            saveSettings();
+            if (g_installed && installedTextChoice() != g_textChoice) startOperation(Operation::ChangeText);
+        } else if (LOWORD(wParam) == ID_VOICE && HIWORD(wParam) == CBN_SELCHANGE) {
+            if (g_busy) return 0;
+            LRESULT index = SendMessageW(g_voice, CB_GETCURSEL, 0, 0);
+            if (index == CB_ERR) return 0;
+            auto value = reinterpret_cast<const wchar_t*>(SendMessageW(g_voice, CB_GETITEMDATA, index, 0));
+            if (!value || value == reinterpret_cast<const wchar_t*>(CB_ERR)) return 0;
+            g_voiceChoice = value;
+            updateVoiceWarning();
+            g_voiceWish = value;
+            saveSettings();
+            const auto* selected = launcher_translations::findVoice(wideToUtf8(g_voiceChoice));
+            g_voicePendingRp = selected && selected->rp && !rpOnDisk() && g_rpInstall;
+            if (g_installed && installedVoiceChoice() != g_voiceChoice && !g_voicePendingRp)
+                startOperation(Operation::ChangeVoice);
         } else if (LOWORD(wParam) == ID_RP && HIWORD(wParam) == BN_CLICKED) {
             if (g_busy) return 0;
+            fs::path transition = chosenRoot() / L".f2r-voice-rp-transition";
+            fs::path manifest = chosenRoot() / L"backup/rpu/f2r-manifest.txt";
+            if (fs::exists(transition)) {
+                std::ifstream in(manifest);
+                std::string state;
+                std::getline(in, state);
+                if (!fs::exists(manifest) || (state == "F2R-RP-1 installed" && rpOnDisk())) {
+                    startOperation(Operation::RecoverText);
+                    return 0;
+                }
+            }
             if (rpOnDisk() || rpRecoveryPending()) {
                 startOperation(Operation::RemoveRp);
                 return 0;
             }
             g_rpInstall = !g_rpInstall;
             g_rpWish = g_rpInstall ? 1 : 0;
+            refreshTextChoices();
             saveSettings();
             InvalidateRect(g_rp, nullptr, TRUE);
             // As the translation: an installed game gets it at once, a fresh one with Install.
             if (g_rpInstall && g_installed) startOperation(Operation::Install);
         } else if (LOWORD(wParam) == ID_INSTALL && HIWORD(wParam) == BN_CLICKED) {
-            startOperation(Operation::Install);
+            startOperation(updatePending() ? Operation::RecoverBuild : Operation::Install);
         } else if (LOWORD(wParam) == ID_REMOVE && HIWORD(wParam) == BN_CLICKED) {
             if (!g_busy && confirm(tr(L"Remove the mod?", L"Удалить мод?"),
                     tr(L"This takes Fallout 2: Reimagined off your computer: the new game program, the 3D data, "
@@ -1094,8 +1440,11 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
         return 0;
     case WM_RELEASE_INFO: {
         std::unique_ptr<ReleaseInfo> info(reinterpret_cast<ReleaseInfo*>(lParam));
+        if (info->request != g_releaseRequest) return 0;
         g_releaseVersion = info->version;
         g_releaseNotes = info->notes;
+        g_releaseLauncherHash = info->launcherHash;
+        g_installedLauncherHash = info->installedLauncherHash;
         g_haveRelease = info->online;
         g_releaseError = info->error;
         updateLabels();
@@ -1104,12 +1453,10 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
         if (root[0] != L'\0') {
             fs::path gameRoot(root);
             g_installed = fs::exists(gameRoot / L"fallout2-ce.exe");
-            EnableWindow(g_play, g_installed && !rpRecoveryPending());
+            EnableWindow(g_play, g_installed && !rpRecoveryPending() && !updatePending());
             EnableWindow(g_remove, g_installed);
             EnableWindow(g_install, true);
-            syncRussianFromDisk();
-            syncRpFromDisk();
-            if (g_busy || g_operationCompleted) return 0;
+            if (g_busy || g_operationCompleted || g_rootBusy) return 0;
             std::ifstream installed(gameRoot / L"version.txt");
             std::string installedVersion;
             if (installed) installedVersion.assign((std::istreambuf_iterator<char>(installed)), std::istreambuf_iterator<char>());
@@ -1118,12 +1465,14 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
             } else if (!g_haveRelease) {
                 setStatus(noReleaseStatus());
             } else if (g_autoUpdates && g_installed
-                && (installedVersion != wideToUtf8(g_releaseVersion) || (g_russianInstall && !russianOnDisk())
-                    || (g_rpInstall && !rpOnDisk()))) {
+                && (installedVersion != wideToUtf8(g_releaseVersion)
+                    || (!g_releaseLauncherHash.empty() && g_releaseLauncherHash != g_installedLauncherHash)
+                    || (g_russianInstall && !russianOnDisk()) || (g_rpInstall && !rpOnDisk()))) {
                 startOperation(Operation::Install);
             } else if (!g_installed) {
                 setStatus(tr(L"Press Install / Update. The first install takes about 20 minutes.", L"Нажмите «Установить / обновить». Первая установка идёт около 20 минут."));
-            } else if (installedVersion != wideToUtf8(g_releaseVersion)) {
+            } else if (installedVersion != wideToUtf8(g_releaseVersion)
+                || (!g_releaseLauncherHash.empty() && g_releaseLauncherHash != g_installedLauncherHash)) {
                 setStatus(tr(L"A newer build is available.", L"Доступна новая сборка."));
             } else {
                 setStatus(upToDateStatus());
@@ -1157,17 +1506,32 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
         }
         setBusy(false);
         syncRussianFromDisk();
+        g_voicePendingRp = false;
         syncRpFromDisk();
-        setStatus(result == 0 || g_translationFailed ? doneStatus(operation) : failedStatus(operation));
-        saveSettings();
+        if ((operation == Operation::ChangeText || operation == Operation::ChangeVoice) && result != 0) { g_textWish = installedTextChoice(); g_voiceWish = installedVoiceChoice(); }
+        refreshTextChoices();
+        g_rootBusy = result == kGameFolderBusy;
+        if (g_rootBusy) {
+            setStatus(gameFolderBusyStatus());
+        } else {
+            setStatus(result == 0 || g_translationFailed ? doneStatus(operation) : failedStatus(operation));
+        }
+        g_closeAfterUninstall = result == 0 && operation == Operation::Uninstall;
+        g_uninstalling = false;
+        if (!g_closeAfterUninstall) saveSettings();
         // After a removal the launcher may be gone: nothing is left to run the release check or an install.
         const bool launcherLeft = fs::exists(exePath());
         EnableWindow(g_install, launcherLeft && GetWindowTextLengthW(g_root) != 0);
-        if ((result == 0 || g_translationFailed) && launcherLeft) checkReleaseAsync();
+        if (!g_closeAfterUninstall && operation != Operation::RecoverBuild
+            && (result == 0 || g_translationFailed) && launcherLeft) checkReleaseAsync();
+        if (g_closeAfterUninstall) PostMessageW(window, WM_CLOSE, 0, 0);
         return 0;
     }
+    case WM_CLOSE:
+        if (g_uninstalling) return 0;
+        break;
     case WM_DESTROY:
-        saveSettings();
+        if (!g_uninstalling && !g_closeAfterUninstall) saveSettings();
         if (g_logo != nullptr) DeleteObject(g_logo);
         if (g_font != nullptr) DeleteObject(g_font);
         if (g_headingFont != nullptr) DeleteObject(g_headingFont);
@@ -1259,13 +1623,14 @@ int runLauncherUi(int argc, char** argv)
     if (!g_args.gameRoot.empty()) {
         SetWindowTextW(g_root, g_args.gameRoot.c_str());
         g_installed = fs::exists(fs::path(g_args.gameRoot) / L"fallout2-ce.exe");
-        EnableWindow(g_play, g_installed && !rpRecoveryPending());
+        EnableWindow(g_play, g_installed && !rpRecoveryPending() && !updatePending());
         EnableWindow(g_remove, g_installed);
         syncRussianFromDisk();
         syncRpFromDisk();
     }
     saveSettings();
-    checkReleaseAsync();
+    if (updatePending()) startOperation(Operation::RecoverBuild);
+    else checkReleaseAsync();
 
     MSG message = {};
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {

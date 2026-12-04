@@ -145,6 +145,17 @@ void scriptedInputPump()
         } else if (action == "move" || action == "down" || action == "up") {
             int x, y;
             if (!(input >> x >> y)) { fprintf(stderr, "DEV_INPUT FAIL: invalid coordinates\n"); gInputActive = false; return; }
+            // A down+up pair pushed back to back can be polled within one
+            // input_get_input batch, so the sampled button state never
+            // flips and the click vanishes (the world map screen saw no
+            // clicks at all). The script mouse state is applied here
+            // directly - one pump call per action keeps a pressed state
+            // visible for a whole _mouse_info sample - and the event only
+            // mirrors it for the observers.
+            gInputX = x;
+            gInputY = y;
+            gInputSeen = true;
+            if (action != "move") gInputLeft = action == "down" ? 1 : 0;
             event.type = action == "move" ? SDL_MOUSEMOTION : action == "down" ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
             if (event.type == SDL_MOUSEMOTION) { event.motion.which = kScriptMouse; event.motion.x = x; event.motion.y = y; }
             else { event.button.which = kScriptMouse; event.button.button = SDL_BUTTON_LEFT; event.button.x = x; event.button.y = y; event.button.state = action == "down" ? SDL_PRESSED : SDL_RELEASED; }
@@ -162,6 +173,11 @@ void scriptedInputPump()
 void scriptedInputObserveEvent(const SDL_Event& event)
 {
     if (!gInputActive && !gInputExternal) return;
+    // The script pump applies the mouse state directly (its down+up pair is
+    // polled in one batch, so observing the events would overwrite the
+    // pressed state within the same frame). The observer only feeds the
+    // external bench, which drives the mouse without a pump.
+    if (!gInputExternal) return;
     if (event.type == SDL_MOUSEMOTION && event.motion.which == kScriptMouse) {
         gInputSeen = true; gInputX = event.motion.x; gInputY = event.motion.y;
         printf("DEV_INPUT motion %d %d\n", gInputX, gInputY); fflush(stdout);
@@ -691,11 +707,9 @@ int preferencesProbeNextEvent(int eventCode, scene::OptionsPanel* panel, int win
             printf("PREFERENCES_PROBE cursor speed slider armed row=%d before=%s\n", gCursorSpeedRow, gCursorSpeedBefore.c_str());
             return 600 + gCursorSpeedRow;
         }
-        if (gMode == ProbeMode::Toggle3d) {
-            // The display rows moved the General group's first slot to the
-            // scale row: select the toggle's row explicitly (211).
-            panel->selectRowForProbe("3d.enabled");
-        }
+        // The shared probe expects Space to stage the 3D toggle. The first
+        // General row can be a display setting, not the toggle under test.
+        panel->selectRowForProbe("3d.enabled");
         return KEY_SPACE;
     case 2:
         if (gMode == ProbeMode::CursorSpeed) {
@@ -810,7 +824,11 @@ int preferencesProbeNextEvent(int eventCode, scene::OptionsPanel* panel, int win
             return KEY_ESCAPE;
         }
         Window* window = windowGetWindow(windowId);
-        const int y = 170 + panel->legacyColumnOffset() - panel->scroll();
+        const int legacyY = 170 + panel->legacyColumnOffset();
+        if (legacyY < panel->scroll() || legacyY >= panel->scroll() + window->height) {
+            panel->setScroll(std::clamp(legacyY - window->height / 3, 1, panel->maxScroll()));
+        }
+        const int y = legacyY - panel->scroll();
         if (y < 0 || y >= window->height) {
             failProbe("scrolled legacy preference was outside the viewport");
             return KEY_ESCAPE;
@@ -846,6 +864,7 @@ int preferencesProbeNextEvent(int eventCode, scene::OptionsPanel* panel, int win
         const double maxZoom = zoomDescriptor->numericRange->maximum;
         const double targetRatio = std::abs(currentZoom - minZoom) > std::abs(maxZoom - currentZoom) ? 0.0 : 1.0;
         const int x = mouseXForWindow(window, pageOffsetX(window) + panel->sliderTrackTargetX(0.5));
+        panel->selectRowForProbe("3d.zoom");
         const int y = mouseYForWindow(window, panel->sliderTrackY(gZoomRow) - panel->scroll());
         if (y < window->rect.top || y > window->rect.bottom) {
             failProbe("registered 3D zoom slider is outside the viewport");
