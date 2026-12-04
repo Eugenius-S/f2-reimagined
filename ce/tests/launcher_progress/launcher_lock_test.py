@@ -108,9 +108,9 @@ class LockTests(LauncherFixture):
         self.assert_unchanged(before, f"CLI {args or ('update',)} via {root or 'absolute root'}")
 
     @contextlib.contextmanager
-    def worker(self, *args):
+    def worker(self, *args, stdout=subprocess.PIPE):
         with subprocess.Popen(self.command("en", *args), env=self.env,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
+                              stdout=stdout, stderr=subprocess.STDOUT) as process:
             try:
                 yield process
             finally:
@@ -208,9 +208,13 @@ class LockTests(LauncherFixture):
         self.env.update(F2R_RP_EXPORT_LOG=str(ready), F2R_RP_EXPORT_GATE=str(gate))
         self.payload["scene-exporter.exe"] = EXPORTER.read_bytes()
         self.package()
-        with self.worker() as owner:
+        trace = self.base / "worker.log"
+        # The worker logs the full download before reaching the exporter.
+        # An unread stdout pipe can fill before that gate on Windows.
+        with trace.open("wb") as output, self.worker(stdout=output) as owner:
             try:
-                self.wait_until(ready.is_file)
+                self.wait_until(lambda: ready.is_file() or owner.poll() is not None)
+                self.assertTrue(ready.is_file(), trace.read_bytes())
                 owner.kill()
                 owner.wait(timeout=10)
                 code, output = self.run_at("--recover-update")

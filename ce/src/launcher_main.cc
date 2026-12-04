@@ -694,6 +694,7 @@ bool ordinaryTree(const fs::path& root, const fs::path& relative);
 constexpr const char* kLauncherWork = "launcher-swap";
 
 constexpr const char* kRecoveryLauncher = "Recover F2R.exe";
+bool publishVerifiedFile(const fs::path& source, const fs::path& target, const std::string& hash, bool replace);
 
 fs::path modulePath()
 {
@@ -822,17 +823,25 @@ bool copyLauncher(const fs::path& source, const fs::path& target)
     bool moved = false;
     bool keepRescue = false;
     if (!error) {
-        oldFile = openOwnedLauncher(target);
-        const DWORD openError = GetLastError();
-        if (oldFile == INVALID_HANDLE_VALUE && openError != ERROR_FILE_NOT_FOUND)
-            error = std::error_code(openError, std::system_category());
-        if (oldFile != INVALID_HANDLE_VALUE) {
-            // Windows needs two renames for a mapped EXE. Leave a runnable
-            // copy that knows this journal before the installed name can disappear.
-            const fs::path self = modulePath();
-            const bool alreadyRescuing = self == rescue;
-            if (!alreadyRescuing) stagedRescue = fs::copy_file(self, rescue, fs::copy_options::none, error);
-            if (stagedRescue || alreadyRescuing) {
+        // Windows needs two renames for a mapped EXE. Prepare the runnable
+        // copy before opening the installed image for deletion.
+        const fs::path self = modulePath();
+        const bool alreadyRescuing = launcher_uninstall::samePath(self, rescue);
+        if (!alreadyRescuing) {
+            std::string digest;
+            stagedRescue = rpContained(root, rescue.lexically_relative(root)) && sha256File(self, &digest)
+                && publishVerifiedFile(self, rescue, digest, true);
+            if (!stagedRescue) {
+                log("  cannot prepare Recover F2R.exe; the installed launcher was kept");
+                error = std::make_error_code(std::errc::io_error);
+            }
+        }
+        if (!error) {
+            oldFile = openOwnedLauncher(target);
+            const DWORD openError = GetLastError();
+            if (oldFile == INVALID_HANDLE_VALUE && openError != ERROR_FILE_NOT_FOUND)
+                error = std::error_code(openError, std::system_category());
+            if (oldFile != INVALID_HANDLE_VALUE) {
                 aside = reserveLauncherFile(work, L"f2r");
                 if (aside.empty() || !renameOpenedLauncher(oldFile, aside, TRUE))
                     error = std::error_code(GetLastError(), std::system_category());
@@ -1027,10 +1036,10 @@ bool matchesHash(const fs::path& file, const std::string& expected)
     return sha256File(file, &actual) && actual == expected;
 }
 
-bool copyVerifiedAsset(const fs::path& source, const fs::path& target, const std::string& hash, bool replace)
+bool publishVerifiedFile(const fs::path& source, const fs::path& target, const std::string& hash, bool replace)
 {
     if (matchesHash(target, hash)) return true;
-    const fs::path temporary = reserveLauncherFile(target.parent_path(), L"f2a");
+    const fs::path temporary = reserveLauncherFile(target.parent_path(), L"f2s");
     if (temporary.empty()) return false;
     std::error_code error;
     fs::copy_file(source, temporary, fs::copy_options::overwrite_existing, error);
@@ -1073,7 +1082,7 @@ bool recordAsset(const fs::path& root, const fs::path& stage, const std::string&
             if (!rpContained(root, stored.lexically_relative(root))) return false;
             fs::create_directories(stored.parent_path(), error);
             if (error) return false;
-            if (!copyVerifiedAsset(root / relative, stored, original, false)) return false;
+            if (!publishVerifiedFile(root / relative, stored, original, false)) return false;
         }
     } else if (error) {
         return false;
@@ -1112,7 +1121,7 @@ bool removeOwnedAssets(const fs::path& root)
             fs::create_directories(destination.parent_path(), error);
             if (error || !rpContained(root, original.lexically_relative(root))
                 || !rpContained(root, destination.lexically_relative(root))
-                || !copyVerifiedAsset(original, destination, record.original, present && !edited)) {
+                || !publishVerifiedFile(original, destination, record.original, present && !edited)) {
                 logf("  cannot restore the original %s during removal; the backup is kept", name.c_str());
                 return false;
             }
