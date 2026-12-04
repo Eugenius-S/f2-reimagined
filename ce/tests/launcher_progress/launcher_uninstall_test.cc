@@ -1,5 +1,6 @@
 #include "launcher_uninstall.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -43,7 +44,7 @@ int main()
     check(languageOf(english) == "english", "language read from [system]");
     check(languageOf("[other]\nlanguage=russian\n").empty(), "other sections are not the game language");
 
-    check(installedFiles().size() == 4 && installedFolders().size() == 3, "the removal lists");
+    check(installedFiles().size() == 4 && installedFolders().size() == 2, "the removal lists");
     for (const std::string& name : installedFiles()) {
         check(name != "master.dat" && name != "critter.dat" && name != "patch000.dat" && name != "fallout2.exe"
                 && name != "fallout2.cfg",
@@ -52,6 +53,10 @@ int main()
     for (const std::string& name : installedFolders()) check(name != "data", "saves live in data and stay");
 
     namespace fs = std::filesystem;
+    auto sampleRoot = fs::temp_directory_path() / L"Games";
+    check(samePath(sampleRoot / L"Fallout 2", sampleRoot / L"fallout 2"),
+        "game roots compare case-insensitively after path normalization");
+    check(!samePath(sampleRoot / L"A", sampleRoot / L"B"), "different game roots stay distinct");
     fs::path backups = fs::temp_directory_path() / "f2r-stale-backups-test";
     fs::remove_all(backups);
     for (const char* name : {"v1", "v2", "v3"}) fs::create_directories(backups / name);
@@ -61,6 +66,23 @@ int main()
     check(staleBackups(backups / "missing", "v3").empty(), "no backup folder, nothing removed");
     fs::remove_all(backups);
 
+    fs::path appData = fs::temp_directory_path() /
+        ("f2r-settings-cleanup-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::path settings = settingsDirectory(appData);
+    fs::create_directories(settings);
+    std::ofstream(settings / "launcher.ini") << "auto_updates=1\n";
+    std::ofstream(settings / "keep.ini") << "keep\n";
+    std::error_code removalError;
+    removed = false;
+    bool settingsRemovedOk = removeLauncherSettings(appData, &removed, &removalError);
+    check(settingsRemovedOk && removed && !fs::exists(settings / "launcher.ini"), "launcher settings are removed");
+    check(fs::exists(settings / "keep.ini") && fs::is_directory(settings),
+        "unrelated AppData files and their directory remain");
+    fs::remove(settings / "keep.ini", removalError);
+    removed = true;
+    check(removeLauncherSettings(appData, &removed, &removalError) && !removed && !fs::exists(settings),
+        "only the now-empty launcher settings directory is removed");
+    fs::remove(appData, removalError);
     // writeFileAtomic (292): the target never stands half written, and a
     // failed write leaves the old file as it was.
     auto readWhole = [](const fs::path& path) {

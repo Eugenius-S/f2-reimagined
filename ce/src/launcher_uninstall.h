@@ -8,11 +8,45 @@
 #include <cctype>
 #include <chrono>
 #include <filesystem>
+#include <cwctype>
 #include <fstream>
 #include <string>
 #include <vector>
 
 namespace launcher_uninstall {
+
+inline std::wstring normalizedPath(const std::filesystem::path& path)
+{
+    std::wstring value = path.lexically_normal().wstring();
+    std::transform(value.begin(), value.end(), value.begin(), [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
+    return value;
+}
+
+inline bool samePath(const std::filesystem::path& left, const std::filesystem::path& right)
+{
+    return !left.empty() && !right.empty() && normalizedPath(left) == normalizedPath(right);
+}
+
+inline std::filesystem::path settingsDirectory(const std::filesystem::path& roamingAppData)
+{
+    return roamingAppData / "Fallout2Reimagined";
+}
+
+inline bool removeLauncherSettings(const std::filesystem::path& roamingAppData, bool* removed,
+    std::error_code* error)
+{
+    if (removed != nullptr) *removed = false;
+    error->clear();
+    std::filesystem::path directory = settingsDirectory(roamingAppData);
+    if (std::filesystem::remove(directory / "launcher.ini", *error) && removed != nullptr) *removed = true;
+    if (*error) return false;
+    // Windows can report access denied when removing a nonempty directory.
+    if (std::filesystem::is_directory(directory, *error) && std::filesystem::is_empty(directory, *error))
+        std::filesystem::remove(directory, *error);
+    if (*error == std::errc::no_such_file_or_directory
+        || *error == std::errc::directory_not_empty) error->clear();
+    return !*error;
+}
 
 // Files the installer put in the game folder, besides the launcher itself
 // (that one goes last, it may be the running program).
@@ -26,10 +60,10 @@ inline const std::vector<std::string>& installedFiles()
 inline constexpr const char* kWideMenuArt =
     "user-assets/fullscreen-20261028/wallpapers-selected/hires/menu/art__intrface__hr_mainmenu__d0_f0_21-9.png";
 
-// Folders only the mod makes: the 3D scene data, the old builds kept on update, the wide art.
+// Private folders created by the scene exporter and updater.
 inline const std::vector<std::string>& installedFolders()
 {
-    static const std::vector<std::string> names = {"mod-cache", "f2reimagined-backups", "user-assets/fullscreen-20261028"};
+    static const std::vector<std::string> names = {"mod-cache", "f2reimagined-backups"};
     return names;
 }
 

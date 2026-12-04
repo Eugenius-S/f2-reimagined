@@ -108,9 +108,9 @@ class LockTests(LauncherFixture):
         self.assert_unchanged(before, f"CLI {args or ('update',)} via {root or 'absolute root'}")
 
     @contextlib.contextmanager
-    def worker(self, *args):
+    def worker(self, *args, stdout=subprocess.PIPE):
         with subprocess.Popen(self.command("en", *args), env=self.env,
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
+                              stdout=stdout, stderr=subprocess.STDOUT) as process:
             try:
                 yield process
             finally:
@@ -177,7 +177,7 @@ class LockTests(LauncherFixture):
             self.assertEqual(owner.returncode, 0, output)
         self.assertFalse((self.root / LOCK).exists())
         self.assertEqual((self.root / "version.txt").read_bytes(), b"new-build")
-        for keep in ("fallout2.cfg", "SAVEGAME/save.dat", "mods/mods_order.txt", "mods/rpu_russian.dat"):
+        for keep in ("fallout2.cfg", "SAVEGAME/save.dat", "mods/mods_order.txt", "mods/rpu_russian.dat", OLD_LAUNCHER):
             self.assertEqual(read_bytes(self.root / keep), before[keep])
 
     def test_kill_releases_lock_and_allows_real_recovery_and_update(self):
@@ -208,12 +208,18 @@ class LockTests(LauncherFixture):
         self.env.update(F2R_RP_EXPORT_LOG=str(ready), F2R_RP_EXPORT_GATE=str(gate))
         self.payload["scene-exporter.exe"] = EXPORTER.read_bytes()
         self.package()
-        with self.worker() as owner:
+        trace = self.base / "worker.log"
+        # The worker logs the full download before reaching the exporter.
+        # An unread stdout pipe can fill before that gate on Windows.
+        with trace.open("wb") as output, self.worker(stdout=output) as owner:
             try:
-                self.wait_until(ready.is_file)
+                self.wait_until(lambda: ready.is_file() or owner.poll() is not None)
+                self.assertTrue(ready.is_file(), trace.read_bytes())
                 owner.kill()
                 owner.wait(timeout=10)
-                self.assert_busy(tree(self.root), "--recover-update")
+                code, output = self.run_at("--recover-update")
+                self.assertEqual(code, 3, output)
+                self.assertIn(BUSY, output)
             finally:
                 gate.unlink(missing_ok=True)
         self.wait_until(lambda: not (self.root / LOCK).exists())
@@ -230,13 +236,22 @@ class LockTests(LauncherFixture):
         self.assert_unchanged(before, "pre-existing lock name")
 
     @contextlib.contextmanager
-    def gui(self, exe=LAUNCHER, auto=False, settings=None):
-        if settings is None:
+    def gui(self, exe=LAUNCHER, auto=False, settings=None, default_settings=False, discover_root=False):
+        if default_settings:
+            settings = Path(self.env["APPDATA"]) / "Fallout2Reimagined/launcher.ini"
+            settings.parent.mkdir(parents=True, exist_ok=True)
+            settings.write_text(f"[launcher]\nlanguage=en\nauto_updates={int(auto)}\ngame_root={self.root}\n",
+                                encoding="utf-8")
+        elif settings is None:
             settings = self.base / "launcher-test.ini"
             settings.write_text(f"[launcher]\nlanguage=en\nauto_updates={int(auto)}\n", encoding="ascii")
-        with subprocess.Popen([str(exe), "--ui", "--no-activate", "--game-root", str(self.root),
-                               "--settings-file", str(settings), "--update-url", self.url,
-                               "--release-info-url", self.url + "/notes.json"], env=self.env) as process:
+        args = [str(exe), "--ui", "--no-activate", "--update-url", self.url,
+                "--release-info-url", self.url + "/notes.json"]
+        if not discover_root:
+            args += ["--game-root", str(self.root)]
+        if not default_settings:
+            args += ["--settings-file", str(settings)]
+        with subprocess.Popen(args, env=self.env) as process:
             def window_with(control):
                 matches = []
 
@@ -321,14 +336,88 @@ class LockTests(LauncherFixture):
         self.root = self.root.rename(self.base / "game %fixture%")
         installed = self.root / "Fallout 2 Reimagined.exe"
         shutil.copyfile(LAUNCHER, installed)
-        with self.gui(exe=installed) as (window, dialogs):
-            self.confirm_uninstall(window, dialogs)
-            self.wait_until(lambda: (self.root / OLD_LAUNCHER).is_file())
-            self.assert_busy(tree(self.root), "--recover-update")
-        self.wait_until(lambda: not (self.root / LOCK).exists())
-        self.assertFalse((self.root / OLD_LAUNCHER).exists())
+        with self.held_image(installed):
+            with self.gui(exe=installed, default_settings=True) as (window, dialogs):
+                self.confirm_uninstall(window, dialogs)
+                self.wait_until(lambda: list(self.root.glob("f2r*.tmp")))
+                user.PostMessageW(window, 0x10, 0, 0)  # Also try closing while helper startup is pending.
+                code, output = self.run_at("--recover-update")
+                self.assertEqual(code, 3, output)
+                self.assertIn(BUSY, output)
+        self.wait_for_launcher_cleanup()
+        self.assertFalse(installed.exists())
+        self.assertFalse((Path(self.env["APPDATA"]) / "Fallout2Reimagined/launcher.ini").exists())
         code, output = self.run_at("--recover-update")
         self.assertEqual(code, 0, output)
+
+    def test_automatic_update_then_relaunch_replacement_from_installation(self):
+        previous = os.environ.get("F2R_314_PREVIOUS_LAUNCHER")
+        newer = LAUNCHER.read_bytes()
+        older = Path(previous).read_bytes() if previous else newer + b"older fixture image"
+        self.assertNotEqual(older, newer)
+        installed = self.root / "Fallout 2 Reimagined.exe"
+        installed.write_bytes(older)
+        settings = self.base / "automatic-update.ini"
+        settings.write_bytes(b"[launcher]\nlanguage=en\nauto_updates=0\n")
+        with self.gui(exe=installed, settings=settings) as (window, _):
+            self.wait_until(lambda: self.status_is(window, "A newer build is available"))
+            self.assertEqual((self.root / "version.txt").read_bytes(), b"old-build")
+            self.assertEqual(installed.read_bytes(), older)
+            self.click(window, 1006)  # Enable auto-update through the checkbox.
+            self.assertIn(b"auto_updates=1", settings.read_bytes())
+            self.assertEqual(installed.read_bytes(), older)
+        with self.gui(exe=installed, settings=settings) as (window, _):
+            self.wait_until(lambda: self.status_is(window, "Installation complete"))
+            self.assertEqual((self.root / "version.txt").read_bytes(), b"new-build")
+            self.assertEqual(installed.read_bytes(), newer)
+        with self.gui(exe=installed, settings=settings) as (window, _):
+            self.wait_until(lambda: self.status_is(window, "up to date"))
+            self.assertEqual(installed.read_bytes(), newer)
+        print("installed older SHA256", hashlib.sha256(older).hexdigest(), flush=True)
+        print("relaunched replacement SHA256", hashlib.sha256(newer).hexdigest(), flush=True)
+
+    def test_recovery_exe_opens_if_the_installed_launcher_name_is_missing(self):
+        self.seed_recovery()
+        marker = self.root / BACKUPS / MARKER
+        backup = marker.parent / marker.read_text().strip()
+        launcher = self.root / "Fallout 2 Reimagined.exe"
+        original = LAUNCHER.read_bytes() + b"previous installed launcher"
+        (backup / launcher.name).write_bytes(original)
+        write_receipt(backup)
+        journal = marker.parent / MANIFEST
+        paths = journal.read_text().splitlines()[:-1]
+        paths.append("Y " + launcher.name)
+        journal.write_text("\n".join(paths + [f"END {len(paths)}", ""]), encoding="ascii")
+        swap = marker.parent / "launcher-swap"
+        swap.mkdir()
+        # The old file has been moved aside and the candidate is staged.
+        # Stop at this exact disk state, before the second rename.
+        (swap / "f2r1234.tmp").write_bytes(original)
+        shutil.copyfile(LAUNCHER, swap / "f2s1234.tmp")
+        rescue = swap / "Recover F2R.exe"
+        shutil.copyfile(LAUNCHER, rescue)
+        self.assertFalse(launcher.exists())
+        with self.gui(exe=rescue, discover_root=True) as (window, _):
+            self.wait_until(lambda: self.status_is(window, "Previous build restored"))
+            self.assertEqual(launcher.read_bytes(), original)
+            self.assertFalse(marker.exists())
+        code, output = self.run_at("--recover-update")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(list(swap.iterdir()), [])
+
+    def test_keyboard_moves_the_active_row_in_the_open_text_dropdown(self):
+        (self.root / "fallout2-ce.exe").unlink()
+        with self.gui() as (window, _):
+            self.wait_until(lambda: self.status_is(window, "Press Install / Update"))
+            combo = user.GetDlgItem(window, 1004)
+            self.assertGreater(user.SendMessageW(combo, 0x146, 0, 0), 1)  # CB_GETCOUNT
+            self.assertEqual(user.SendMessageW(combo, 0x14E, 0, 0), 0)  # CB_SETCURSEL
+            self.assertTrue(user.SendMessageW(combo, 0x14F, 1, 0))  # CB_SHOWDROPDOWN
+            user.SendMessageW(combo, 0x100, 0x28, 0)  # WM_KEYDOWN, VK_DOWN
+            user.SendMessageW(combo, 0x101, 0x28, 0)  # WM_KEYUP
+            self.assertEqual(user.SendMessageW(combo, 0x147, 0, 0), 1)  # CB_GETCURSEL
+            self.assertTrue(user.SendMessageW(combo, 0x157, 0, 0))  # CB_GETDROPPEDSTATE
+            user.SendMessageW(combo, 0x14F, 0, 0)
 
     def test_redirected_ui_settings_use_the_installation_lock(self):
         junction = self.base / "settings-junction"
