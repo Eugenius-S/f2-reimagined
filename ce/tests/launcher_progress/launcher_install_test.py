@@ -27,6 +27,21 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class ReleaseHandler(QuietHandler):
+    def do_GET(self):
+        if self.path.startswith("/redirect/"):
+            self.send_response(302)
+            self.send_header("Location", self.path.removeprefix("/redirect"))
+            self.end_headers()
+        elif self.path == "/short/version.txt":
+            self.send_response(200)
+            self.send_header("Content-Length", "100")
+            self.end_headers()
+            self.wfile.write(b"new-build")
+        else:
+            super().do_GET()
+
+
 @contextlib.contextmanager
 def read_lock(path):
     # Allow backup reads, but deny writes and renames just like a running exe.
@@ -63,7 +78,7 @@ class LauncherFixture(unittest.TestCase):
         (self.release / "version.txt").write_text("new-build", encoding="ascii")
         self.package()
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
-            functools.partial(QuietHandler, directory=str(self.release)))
+            functools.partial(ReleaseHandler, directory=str(self.release)))
         thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(self.server.server_close)
@@ -76,10 +91,10 @@ class LauncherFixture(unittest.TestCase):
             for name, content in self.payload.items():
                 package.writestr(name, content)
 
-    def run_launcher(self, language="en"):
+    def run_launcher(self, language="en", *args):
         result = subprocess.run([str(LAUNCHER), "--game-root", str(self.root),
             "--update-url", self.url, "--mirror-url", self.url, "--ui-language", language,
-            "--no-start"], capture_output=True, timeout=90)
+            "--no-start", *args], capture_output=True, timeout=90)
         output = result.stdout.decode("utf-8", errors="replace") + result.stderr.decode("utf-8", errors="replace")
         print(f"\n{self.id()}: exit {result.returncode}\n{output}", flush=True)
         return result.returncode, output
@@ -92,6 +107,43 @@ class InstallTests(LauncherFixture):
         self.assertIn(filename, output)
         self.assertEqual((self.root / "version.txt").read_bytes(), b"old-build")
         self.assertNotIn("done (--no-start)", output)
+
+    def test_version_with_short_body_is_rejected(self):
+        self.url += "/short"
+        code, output = self.run_launcher()
+        self.assertEqual(code, 0, output)
+        self.assertIn("the response was cut short", output)
+        self.assertIn("the installed game is used as it is", output)
+        self.assertEqual((self.root / "version.txt").read_bytes(), b"old-build")
+        self.assertEqual((self.root / REQUIRED[0]).read_bytes(), b"old-build")
+        self.assertFalse((self.root / "f2reimagined-backups").exists())
+
+    def test_version_and_zip_follow_redirects(self):
+        self.url += "/redirect"
+        code, output = self.run_launcher()
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.root / "version.txt").read_bytes(), b"new-build")
+        self.assertEqual((self.root / REQUIRED[0]).read_bytes(), b"new-build")
+
+    def test_config_replace_keeps_old_bytes_on_failure(self):
+        path = self.root / "fallout2.cfg"
+        before = b"[system]\r\nlanguage=russian\r\nmaster_patches=D:\\Custom Path\\data\n [other]\nlanguage=keep"
+        path.write_bytes(before)
+        mods = self.root / "mods"
+        mods.mkdir()
+        order = mods / "mods_order.txt"
+        order.write_bytes(b"player.dat\r\n")
+        for locked in (path, order):
+            with self.subTest(locked=locked.name), read_lock(locked):
+                code, output = self.run_launcher("en", "--text-translation", "original")
+                self.assertNotEqual(code, 0, output)
+                self.assertEqual(path.read_bytes(), before)
+                self.assertEqual(order.read_bytes(), b"player.dat\r\n")
+                self.assertFalse((self.root / ".f2r-text-transaction").exists())
+        code, output = self.run_launcher("en", "--text-translation", "original")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(path.read_bytes(), before.replace(b"russian", b"english"))
+        self.assertEqual(order.read_bytes(), b"player.dat\r\n")
 
     def test_zip_version_wins_over_remote_version(self):
         (self.release / "version.txt").write_text("remote-build-A", encoding="ascii")
@@ -196,10 +248,37 @@ class InstallTests(LauncherFixture):
         code, output = self.run_launcher()
         self.assert_failed(code, output, "fallout2.cfg")
 
-    def test_present_optional_tree_failure(self):
+    def test_present_optional_tree_failure_changes_nothing(self):
         (self.root / "user-assets").write_bytes(b"blocks the destination directory")
-        code, output = self.run_launcher()
+        before = {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        code, output = self.run_launcher("ru")
         self.assert_failed(code, output, "user-assets")
+        after = {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        differing = sorted(str(p) for p in before.keys() | after.keys() if before.get(p) != after.get(p))
+        self.assertEqual(differing, [])
+        self.assertFalse((self.root / "f2reimagined-backups").exists())
+
+    def test_file_at_parent_of_optional_splash_prevents_core_writes(self):
+        (self.root / "data").mkdir()
+        parent = self.root / "data" / "art"
+        parent.write_bytes(b"kept existing file")
+        self.payload["data/art/splash/test.frm"] = b"fixture splash"
+        self.package()
+        code, output = self.run_launcher()
+        self.assert_failed(code, output, "data/art/splash")
+        self.assertEqual(parent.read_bytes(), b"kept existing file")
+        self.assertEqual((self.root / REQUIRED[0]).read_bytes(), b"old-build")
+        self.assertFalse((self.root / "f2reimagined-backups").exists())
+
+    def test_absent_optional_tree_does_not_touch_unmanaged_file(self):
+        original = self.root / "user-assets"
+        original.write_bytes(b"the player's file")
+        self.payload.pop(ART)
+        self.package()
+        code, output = self.run_launcher()
+        self.assertEqual(code, 0, output)
+        self.assertEqual(original.read_bytes(), b"the player's file")
+        self.assertEqual((self.root / REQUIRED[0]).read_bytes(), b"new-build")
 
     def test_present_optional_launcher_failure(self):
         name = "Fallout 2 Reimagined.exe"
@@ -211,10 +290,26 @@ class InstallTests(LauncherFixture):
         self.assert_failed(code, output, name)
         self.assertEqual((self.root / name).read_bytes(), b"old-launcher")
 
-    def test_locked_version_keeps_old_stamp(self):
+    def test_locked_version_keeps_the_entire_old_build(self):
+        before = {path.relative_to(self.root): path.read_bytes()
+                  for path in self.root.rglob("*") if path.is_file()}
         with read_lock(self.root / "version.txt"):
             code, output = self.run_launcher()
         self.assert_failed(code, output, "version.txt")
+        after = {path.relative_to(self.root): path.read_bytes()
+                 for path in self.root.rglob("*") if path.is_file()}
+        changed = sorted(str(path) for path in before.keys() | after.keys()
+                         if before.get(path) != after.get(path))
+        self.assertEqual(changed, [])
+        self.assertFalse((self.root / "f2reimagined-backups").exists())
+
+    def test_an_unstamped_manual_install_can_still_update(self):
+        (self.root / "version.txt").unlink()
+        code, output = self.run_launcher()
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.root / "version.txt").read_bytes(), b"new-build")
+        self.assertEqual((self.root / REQUIRED[0]).read_bytes(), b"new-build")
+        self.assertEqual((self.root / "fallout2.cfg").read_bytes(), b"old-build")
 
 
 if __name__ == "__main__":

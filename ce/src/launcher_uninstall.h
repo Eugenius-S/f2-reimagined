@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -58,6 +59,30 @@ inline std::string trimmed(const std::string& text)
     return text.substr(begin, text.find_last_not_of(" \t\r\n") - begin + 1);
 }
 
+inline std::string normalizedModName(const std::string& line)
+{
+    if (line.find_first_of(";#") != std::string::npos) return {};
+    std::string name = lowered(trimmed(line));
+    while (name.size() >= 2 && name[0] == '.' && (name[1] == '/' || name[1] == '\\')) name.erase(0, 2);
+    return name;
+}
+
+inline std::string removeModLine(const std::string& text, const std::string& name, bool* removed = nullptr)
+{
+    std::string out;
+    bool any = false;
+    for (size_t begin = 0; begin < text.size();) {
+        size_t end = text.find('\n', begin);
+        end = end == std::string::npos ? text.size() : end + 1;
+        std::string line = text.substr(begin, end - begin);
+        if (normalizedModName(line) == lowered(name)) any = true;
+        else out += line;
+        begin = end;
+    }
+    if (removed) *removed = any;
+    return out;
+}
+
 // The text without the lines that are exactly `name` (any case); other lines and their endings stay as they were.
 inline std::string removeLine(const std::string& text, const std::string& name, bool* removed = nullptr)
 {
@@ -95,7 +120,12 @@ inline std::string withLanguage(const std::string& input, const std::string& lan
         std::string line = input.substr(begin, end - begin);
         std::string content = line;
         while (!content.empty() && (content.back() == '\r' || content.back() == '\n')) content.pop_back();
-        if (!content.empty() && content[0] == '[') inSystem = content == "[system]";
+        size_t first = content.find_first_not_of(" \t");
+        if (first != std::string::npos && content[first] == '[') {
+            size_t close = content.find(']', first);
+            if (close != std::string::npos)
+                inSystem = lowered(trimmed(content.substr(first + 1, close - first - 1))) == "system";
+        }
         if (inSystem && content.rfind("language=", 0) == 0) {
             line = "language=" + language + line.substr(content.size());
             any = true;
@@ -130,32 +160,26 @@ inline std::string languageOf(const std::string& input)
 inline bool writeFileAtomic(const std::filesystem::path& path, const std::string& content,
     std::string* error = nullptr)
 {
-    std::filesystem::path temp = path;
-    temp += ".tmp";
-    {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        if (!out) {
-            if (error != nullptr) *error = "cannot write " + temp.filename().string();
-            return false;
-        }
-        out.write(content.data(), static_cast<std::streamsize>(content.size()));
-        out.close();
-        if (!out) {
-            if (error != nullptr) *error = "cannot write " + temp.filename().string();
-            std::error_code ignored;
-            std::filesystem::remove(temp, ignored);
-            return false;
-        }
-    }
+    std::filesystem::path staging = path;
+    staging += ".tmp-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     std::error_code error_code;
-    std::filesystem::rename(temp, path, error_code);
-    if (error_code) {
-        if (error != nullptr) *error = error_code.message();
-        std::error_code ignored;
-        std::filesystem::remove(temp, ignored);
+    if (!std::filesystem::create_directory(staging, error_code)) {
+        if (error != nullptr) *error = "cannot create the temporary config directory";
         return false;
     }
-    return true;
+    auto temp = staging / path.filename();
+    std::ofstream out(temp, std::ios::binary);
+    if (out) {
+        out.write(content.data(), static_cast<std::streamsize>(content.size()));
+        out.close();
+    }
+    if (out) std::filesystem::rename(temp, path, error_code);
+    if ((!out || error_code) && error != nullptr)
+        *error = error_code ? error_code.message() : "cannot write the temporary config file";
+    std::error_code ignored;
+    std::filesystem::remove(temp, ignored);
+    std::filesystem::remove(staging, ignored);
+    return out && !error_code;
 }
 
 } // namespace launcher_uninstall

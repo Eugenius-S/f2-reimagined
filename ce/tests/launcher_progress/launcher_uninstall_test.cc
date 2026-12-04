@@ -23,6 +23,8 @@ int main()
         "the translation line goes, the others and their endings stay");
     check(removeLine("rpu.dat\r\n", "rpu_russian.dat", &removed) == "rpu.dat\r\n" && !removed, "no line, no change");
     check(removeLine("rpu_russian.dat", "rpu_russian.dat").empty(), "last line without an ending");
+    check(removeModLine("# ./rpu_russian.dat\n./RPU_Russian.dat\n.\\rpu_russian.dat\r\nplayer.dat\n", "rpu_russian.dat", &removed)
+        == "# ./rpu_russian.dat\nplayer.dat\n" && removed, "managed aliases are removed while comments and other lines remain");
     check(!hasContent(removeLine("rpu_russian.dat\r\n\r\n", "rpu_russian.dat")), "only blanks left means an empty list");
     check(hasContent("a.dat\r\n"), "a real line is content");
 
@@ -33,7 +35,12 @@ int main()
         "only [system] language changes");
     withLanguage("[other]\r\nlanguage=x\r\n", "english", &found);
     check(!found, "no [system] language, nothing found");
-    check(languageOf(cfg) == "russian", "language read from [system]");
+    cfg = "[system]\r\nlanguage=russian\r\nmaster_patches=D:\\My Game\\data\n [other]\r\nlanguage=keep";
+    english = cfg;
+    english.replace(english.find("russian"), 7, "english");
+    check(withLanguage(cfg, "english", &found) == english && found,
+        "paths and language keys in other sections stay byte-for-byte");
+    check(languageOf(english) == "english", "language read from [system]");
     check(languageOf("[other]\nlanguage=russian\n").empty(), "other sections are not the game language");
 
     check(installedFiles().size() == 4 && installedFolders().size() == 3, "the removal lists");
@@ -70,7 +77,15 @@ int main()
     check(readWhole(cfgPath) == "language=russian\r\n", "the bytes are the ones written");
     check(writeFileAtomic(cfgPath, "language=english\r\n", &error), "the second write renames over the first");
     check(readWhole(cfgPath) == "language=english\r\n", "the old bytes are replaced whole");
-    check(!fs::exists(atomic / "fallout2.cfg.tmp"), "no temporary file is left behind");
+    check(std::distance(fs::directory_iterator(atomic), fs::directory_iterator()) == 1,
+        "no temporary file is left behind");
+    auto userFile = atomic / "fallout2.cfg.tmp";
+    std::ofstream(userFile) << "user data";
+    check(writeFileAtomic(cfgPath, "language=english\r\n", &error), "an unrelated temp file does not block replacement");
+    check(readWhole(userFile) == "user data", "an existing neighboring file is kept");
+    auto blocked = atomic / "blocked";
+    fs::create_directory(blocked);
+    check(!writeFileAtomic(blocked, "x", &error) && fs::is_directory(blocked), "failed rename keeps the target");
     check(!writeFileAtomic(atomic / "missing-dir" / "fallout2.cfg", "x", &error), "a missing folder fails");
     check(!error.empty(), "the failure names its reason");
     check(readWhole(cfgPath) == "language=english\r\n", "a failed write leaves the old file standing");

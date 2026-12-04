@@ -2,9 +2,9 @@
 id: 286
 title: Animated scenery moves in 3D: fires, water, screens, signs
 milestone: M1
-status: todo
-owner: glm
-suggested: glm
+status: blocked
+owner: gpt
+suggested: gpt
 priority: normal
 tier: 2
 claude-only: no
@@ -35,3 +35,5 @@ Critter animations and combat effects.
 ## Log
 
 - 2026-11-13 claude: cut for glm's weekend queue (the owner: more tasks for glm).
+
+- 2026-12-04 GPT Main: PR #618 proves animation only for the KLATOXCV pool. Resume when an isolated focused window holds the fire in frame throughout both runs. Compare the static control and actual sample intervals, then cover shorelines, monitors and signs.
