@@ -208,15 +208,14 @@ class LockTests(LauncherFixture):
         self.env.update(F2R_RP_EXPORT_LOG=str(ready), F2R_RP_EXPORT_GATE=str(gate))
         self.payload["scene-exporter.exe"] = EXPORTER.read_bytes()
         self.package()
-        try:
-            with self.worker() as owner:
+        with self.worker() as owner:
+            try:
                 self.wait_until(ready.is_file)
                 owner.kill()
                 owner.wait(timeout=10)
                 self.assert_busy(tree(self.root), "--recover-update")
-                gate.unlink()
-        finally:
-            gate.unlink(missing_ok=True)
+            finally:
+                gate.unlink(missing_ok=True)
         self.wait_until(lambda: not (self.root / LOCK).exists())
         self.assertEqual((self.root / "mod-cache/scene/fixture-scene.txt").read_bytes(), b"vanilla")
         code, output = self.run_at("--recover-update")
@@ -231,9 +230,10 @@ class LockTests(LauncherFixture):
         self.assert_unchanged(before, "pre-existing lock name")
 
     @contextlib.contextmanager
-    def gui(self, exe=LAUNCHER, auto=False):
-        settings = self.base / "launcher-test.ini"
-        settings.write_text(f"[launcher]\nlanguage=en\nauto_updates={int(auto)}\n", encoding="ascii")
+    def gui(self, exe=LAUNCHER, auto=False, settings=None):
+        if settings is None:
+            settings = self.base / "launcher-test.ini"
+            settings.write_text(f"[launcher]\nlanguage=en\nauto_updates={int(auto)}\n", encoding="ascii")
         with subprocess.Popen([str(exe), "--ui", "--no-activate", "--game-root", str(self.root),
                                "--settings-file", str(settings), "--update-url", self.url,
                                "--release-info-url", self.url + "/notes.json"], env=self.env) as process:
@@ -318,6 +318,7 @@ class LockTests(LauncherFixture):
                 self.assert_ui_busy(window, before, "UI automatic interrupted-update recovery")
 
     def test_running_installed_launcher_cleanup_keeps_the_lock(self):
+        self.root = self.root.rename(self.base / "game %fixture%")
         installed = self.root / "Fallout 2 Reimagined.exe"
         shutil.copyfile(LAUNCHER, installed)
         with self.gui(exe=installed) as (window, dialogs):
@@ -328,6 +329,25 @@ class LockTests(LauncherFixture):
         self.assertFalse((self.root / OLD_LAUNCHER).exists())
         code, output = self.run_at("--recover-update")
         self.assertEqual(code, 0, output)
+
+    def test_redirected_ui_settings_use_the_installation_lock(self):
+        junction = self.base / "settings-junction"
+        subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(junction), str(self.root)],
+                       check=True, capture_output=True)
+        self.addCleanup(os.rmdir, junction)
+        settings = junction / "launcher-test.ini"
+        settings.write_bytes(b"[launcher]\r\nlanguage=en\r\nauto_updates=0\r\n")
+        with self.paused_update():
+            before = tree(self.root)
+            with self.gui(settings=settings) as (window, _):
+                self.assert_unchanged(before, "UI startup settings through junction")
+                self.click(window, 1006)  # Auto-update preference writes only the INI.
+                self.assert_ui_busy(window, before, "UI preference with settings through junction")
+                self.click(window, 1012)
+                self.assert_ui_busy(window, before, "UI update with settings through junction")
+            self.assert_unchanged(before, "UI close with settings through junction")
+        with self.gui(settings=settings):
+            self.wait_until(lambda: b"game_root=" in settings.read_bytes())
 
 
 if __name__ == "__main__":

@@ -591,51 +591,6 @@ std::string findGameRoot(bool allowPicker)
 
 // --- install and update --------------------------------------------------
 
-class RootWriterLock {
-public:
-    explicit RootWriterLock(const fs::path& root)
-    {
-        const fs::path path = root / L"f2reimagined.lock";
-        SECURITY_ATTRIBUTES security = {sizeof(security), nullptr, TRUE};
-        // CREATE_NEW preserves a pre-existing file at this name. Every alias
-        // reaches the same file. Writers cannot rename or reopen it.
-        _handle = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security,
-            CREATE_NEW, FILE_ATTRIBUTE_HIDDEN | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
-        if (_handle != INVALID_HANDLE_VALUE) return;
-        _error = GetLastError();
-        if (_error != ERROR_FILE_EXISTS && _error != ERROR_ALREADY_EXISTS) return;
-
-        // CREATE_NEW reports FILE_EXISTS even while another worker owns it.
-        // Probe without touching existing bytes or taking deletion ownership.
-        HANDLE probe = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr,
-            OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-        if (probe != INVALID_HANDLE_VALUE) {
-            CloseHandle(probe);
-        } else {
-            const DWORD error = GetLastError();
-            if (error == ERROR_SHARING_VIOLATION || error == ERROR_FILE_NOT_FOUND) _error = ERROR_SHARING_VIOLATION;
-        }
-    }
-
-    RootWriterLock(const RootWriterLock&) = delete;
-    RootWriterLock& operator=(const RootWriterLock&) = delete;
-    ~RootWriterLock() { release(); }
-
-    void release()
-    {
-        if (_handle == INVALID_HANDLE_VALUE) return;
-        CloseHandle(_handle);
-        _handle = INVALID_HANDLE_VALUE;
-    }
-
-    HANDLE handle() const { return _handle; }
-    DWORD error() const { return _error; }
-
-private:
-    HANDLE _handle = INVALID_HANDLE_VALUE;
-    DWORD _error = ERROR_SUCCESS;
-};
-
 // Starts the process and waits for it; false only when it never started.
 // The exit code lands in exitCode: the game may leave by any door, the
 // launcher still reports its own state afterwards.
@@ -2310,8 +2265,9 @@ bool deferLauncherRemoval(const fs::path& root, const fs::path& aside, HANDLE lo
     if (UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
             &lock, sizeof(lock), nullptr, nullptr)) {
         // This bounded retry also covers an installed launcher still open in its UI.
-        std::wstring command = L"cmd.exe /c \"for /l %i in (1,1,600) do @(del /f /q \"" + aside.wstring()
-            + L"\" 2>nul & if not exist \"" + aside.wstring() + L"\" exit & ping -n 2 127.0.0.1 >nul)\"";
+        const std::wstring filename = aside.filename().wstring();
+        std::wstring command = L"cmd.exe /c \"for /l %i in (1,1,600) do @(del /f /q \"" + filename
+            + L"\" 2>nul & if not exist \"" + filename + L"\" exit & ping -n 2 127.0.0.1 >nul)\"";
         started = CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE,
             CREATE_NO_WINDOW | DETACHED_PROCESS | EXTENDED_STARTUPINFO_PRESENT,
             nullptr, root.c_str(), &startup.StartupInfo, &process);
@@ -3148,7 +3104,6 @@ int runConsole(Options options)
         else command += argument;
     }
     logf("starting %s", game.string().c_str());
-    rootLock.release();
     DWORD gameExitCode = 0;
     if (!runTool(utf8ToWide(command), root.wstring(), &gameExitCode)) {
         die("the game could not be started");

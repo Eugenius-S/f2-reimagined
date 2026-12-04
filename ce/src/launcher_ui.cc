@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -249,14 +250,46 @@ std::wstring appDataSettingsPath()
     wchar_t path[MAX_PATH] = {};
     DWORD size = GetEnvironmentVariableW(L"APPDATA", path, MAX_PATH);
     if (size == 0 || size >= MAX_PATH) return L"launcher.ini";
-    fs::path dir = fs::path(path) / L"Fallout2Reimagined";
-    std::error_code error;
-    fs::create_directories(dir, error);
-    return (dir / L"launcher.ini").wstring();
+    return (fs::path(path) / L"Fallout2Reimagined" / L"launcher.ini").wstring();
+}
+
+bool validGameRoot(const fs::path& root);
+void setStatus(const std::wstring& text);
+
+std::wstring gameFolderBusyStatus()
+{
+    return tr(L"Game folder is busy. Try again when the other launcher finishes.",
+        L"Папка игры занята. Повторите, когда другой установщик закончит.");
 }
 
 void saveSettings()
 {
+    // The INI normally lives in AppData, but a redirected INI can live in
+    // an installation, even when the selected game path is elsewhere.
+    fs::path ini = g_settingsPath;
+    if (!ini.is_absolute()) {
+        wchar_t windowsDir[MAX_PATH] = {};
+        DWORD length = GetWindowsDirectoryW(windowsDir, MAX_PATH);
+        if (length == 0 || length >= MAX_PATH) return;
+        ini = fs::path(windowsDir) / ini.relative_path();
+    }
+    std::error_code error;
+    const fs::path resolved = fs::weakly_canonical(ini, error);
+    if (error) return;
+    std::optional<RootWriterLock> lock;
+    for (fs::path dir = resolved.parent_path(); !dir.empty(); dir = dir.parent_path()) {
+        if (validGameRoot(dir)) {
+            lock.emplace(dir);
+            if (lock->error() == ERROR_SHARING_VIOLATION) setStatus(gameFolderBusyStatus());
+            if (lock->error() != ERROR_SUCCESS) return;
+            break;
+        }
+        if (dir == dir.root_path()) break;
+    }
+    if (g_args.settingsFile.empty() && fs::path(g_settingsPath).is_absolute()) {
+        fs::create_directories(ini.parent_path(), error);
+        if (error) return;
+    }
     WritePrivateProfileStringW(L"launcher", L"language", g_uiLanguage.c_str(), g_settingsPath.c_str());
     WritePrivateProfileStringW(L"launcher", L"auto_updates", g_autoUpdates ? L"1" : L"0", g_settingsPath.c_str());
     if (!g_textWish.empty()) WritePrivateProfileStringW(L"launcher", L"text_choice", g_textWish.c_str(), g_settingsPath.c_str());
@@ -1385,8 +1418,7 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
         refreshTextChoices();
         g_rootBusy = result == kGameFolderBusy;
         if (g_rootBusy) {
-            setStatus(tr(L"Game folder is busy. Try again when the other launcher finishes.",
-                L"Папка игры занята. Повторите, когда другой установщик закончит."));
+            setStatus(gameFolderBusyStatus());
         } else {
             setStatus(result == 0 || g_translationFailed ? doneStatus(operation) : failedStatus(operation));
         }
