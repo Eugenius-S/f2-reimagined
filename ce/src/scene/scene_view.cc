@@ -582,7 +582,7 @@ void syncToMap()
     const std::string map = currentMapName();
     const int elevation = static_cast<int>(gElevation);
     bool justBuilt = false;
-    if (gSceneBuild.status() == scene_build::SceneBuild::Status::Running) {
+    if (gSceneBuild.status() == scene_build::SceneBuild::Status::Running && !mapIsTransitioning()) {
         const auto result = gSceneBuild.poll();
         if (result != scene_build::SceneBuild::Status::Running) {
             justBuilt = result == scene_build::SceneBuild::Status::Succeeded && gSceneBuild.map() == map;
@@ -626,7 +626,7 @@ void syncToMap()
         const bool exporting = gSceneBuild.status() == scene_build::SceneBuild::Status::Running;
         if (exporting && gSceneBuild.map() == map) {
             // The exporter can be partway through writing this map's files.
-            waitForBuild(map, elevation, gFailure);
+            if (!mapIsTransitioning()) waitForBuild(map, elevation, gFailure);
             updateMapClip();
             return;
         }
