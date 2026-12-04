@@ -2,6 +2,8 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
 
 using namespace launcher_uninstall;
 
@@ -33,7 +35,12 @@ int main()
         "only [system] language changes");
     withLanguage("[other]\r\nlanguage=x\r\n", "english", &found);
     check(!found, "no [system] language, nothing found");
-    check(languageOf(cfg) == "russian", "language read from [system]");
+    cfg = " [SYSTEM] ; comment\r\nlanguage=russian\r\nmaster_patches=profiles\\My Game\\data\n [other]\r\nlanguage=keep";
+    english = cfg;
+    english.replace(english.find("russian"), 7, "english");
+    check(withLanguage(cfg, "english", &found) == english && found,
+        "paths and language keys in other sections stay byte-for-byte");
+    check(languageOf(english) == "english", "language read from [system]");
     check(languageOf("[other]\nlanguage=russian\n").empty(), "other sections are not the game language");
 
     check(installedFiles().size() == 4 && installedFolders().size() == 3, "the removal lists");
@@ -53,6 +60,37 @@ int main()
     check(staleBackups(backups, "").empty(), "no backup made, nothing removed");
     check(staleBackups(backups / "missing", "v3").empty(), "no backup folder, nothing removed");
     fs::remove_all(backups);
+
+    // writeFileAtomic (292): the target never stands half written, and a
+    // failed write leaves the old file as it was.
+    auto readWhole = [](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    };
+    fs::path atomic = fs::temp_directory_path() / "f2r-atomic-write-test";
+    fs::remove_all(atomic);
+    fs::create_directories(atomic);
+    fs::path cfgPath = atomic / "fallout2.cfg";
+    std::string error;
+    check(writeFileAtomic(cfgPath, "language=russian\r\n", &error), "the first write lands");
+    check(error.empty(), "no error on a good write");
+    check(readWhole(cfgPath) == "language=russian\r\n", "the bytes are the ones written");
+    check(writeFileAtomic(cfgPath, "language=english\r\n", &error), "the second write renames over the first");
+    check(readWhole(cfgPath) == "language=english\r\n", "the old bytes are replaced whole");
+    check(std::distance(fs::directory_iterator(atomic), fs::directory_iterator()) == 1,
+        "no temporary file is left behind");
+    auto userFile = atomic / "fallout2.cfg.tmp";
+    std::ofstream(userFile) << "user data";
+    check(writeFileAtomic(cfgPath, "language=english\r\n", &error), "an unrelated temp file does not block replacement");
+    check(readWhole(userFile) == "user data", "an existing neighboring file is kept");
+    auto blocked = atomic / "blocked";
+    fs::create_directory(blocked);
+    check(!writeFileAtomic(blocked, "x", &error) && fs::is_directory(blocked), "failed rename keeps the target");
+    check(!writeFileAtomic(atomic / "missing-dir" / "fallout2.cfg", "x", &error), "a missing folder fails");
+    check(!error.empty(), "the failure names its reason");
+    check(readWhole(cfgPath) == "language=english\r\n", "a failed write leaves the old file standing");
+    check(writeFileAtomic(cfgPath, "x", nullptr) && readWhole(cfgPath) == "x", "the error pointer may be left out");
+    fs::remove_all(atomic);
 
     std::printf("launcher_uninstall_tests: ok\n");
     return 0;

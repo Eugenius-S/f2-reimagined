@@ -27,6 +27,21 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class ReleaseHandler(QuietHandler):
+    def do_GET(self):
+        if self.path.startswith("/redirect/"):
+            self.send_response(302)
+            self.send_header("Location", self.path.removeprefix("/redirect"))
+            self.end_headers()
+        elif self.path == "/short/version.txt":
+            self.send_response(200)
+            self.send_header("Content-Length", "100")
+            self.end_headers()
+            self.wfile.write(b"new-build")
+        else:
+            super().do_GET()
+
+
 @contextlib.contextmanager
 def read_lock(path):
     # Allow backup reads, but deny writes and renames just like a running exe.
@@ -63,7 +78,7 @@ class LauncherFixture(unittest.TestCase):
         (self.release / "version.txt").write_text("new-build", encoding="ascii")
         self.package()
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0),
-            functools.partial(QuietHandler, directory=str(self.release)))
+            functools.partial(ReleaseHandler, directory=str(self.release)))
         thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(self.server.server_close)
@@ -76,10 +91,10 @@ class LauncherFixture(unittest.TestCase):
             for name, content in self.payload.items():
                 package.writestr(name, content)
 
-    def run_launcher(self, language="en"):
+    def run_launcher(self, language="en", *args):
         result = subprocess.run([str(LAUNCHER), "--game-root", str(self.root),
             "--update-url", self.url, "--mirror-url", self.url, "--ui-language", language,
-            "--no-start"], capture_output=True, timeout=90)
+            "--no-start", *args], capture_output=True, timeout=90)
         output = result.stdout.decode("utf-8", errors="replace") + result.stderr.decode("utf-8", errors="replace")
         print(f"\n{self.id()}: exit {result.returncode}\n{output}", flush=True)
         return result.returncode, output
@@ -92,6 +107,82 @@ class InstallTests(LauncherFixture):
         self.assertIn(filename, output)
         self.assertEqual((self.root / "version.txt").read_bytes(), b"old-build")
         self.assertNotIn("done (--no-start)", output)
+
+    def test_version_with_short_body_is_rejected(self):
+        # The offline fallback may check the installed exporter. Omit the
+        # fixture's placeholder exe so this case can finish without it.
+        (self.root / "scene-exporter.exe").unlink()
+        self.url += "/short"
+        code, output = self.run_launcher()
+        self.assertEqual(code, 0, output)
+        self.assertIn("the response was cut short", output)
+        self.assertIn("the installed game is used as it is", output)
+        self.assertEqual((self.root / "version.txt").read_bytes(), b"old-build")
+        self.assertEqual((self.root / REQUIRED[0]).read_bytes(), b"old-build")
+        self.assertFalse((self.root / "f2reimagined-backups").exists())
+
+    def test_version_and_zip_follow_redirects(self):
+        self.url += "/redirect"
+        code, output = self.run_launcher()
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.root / "version.txt").read_bytes(), b"new-build")
+        self.assertEqual((self.root / REQUIRED[0]).read_bytes(), b"new-build")
+
+    def test_config_replace_keeps_old_bytes_on_failure(self):
+        path = self.root / "fallout2.cfg"
+        before = b" [SYSTEM] ; comment\r\nlanguage=russian\r\nmaster_patches=profiles\\Custom Path\\data\n [other]\nlanguage=keep"
+        path.write_bytes(before)
+        mods = self.root / "mods"
+        mods.mkdir()
+        order = mods / "mods_order.txt"
+        order.write_bytes(b"player.dat\r\n")
+        for locked in (path, order):
+            with self.subTest(locked=locked.name), read_lock(locked):
+                code, output = self.run_launcher("en", "--text-translation", "original")
+                self.assertNotEqual(code, 0, output)
+                self.assertEqual(path.read_bytes(), before)
+                self.assertEqual(order.read_bytes(), b"player.dat\r\n")
+                self.assertFalse((self.root / ".f2r-text-transaction").exists())
+        code, output = self.run_launcher("en", "--text-translation", "original")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(path.read_bytes(), before.replace(b"russian", b"english"))
+        self.assertEqual(order.read_bytes(), b"player.dat\r\n")
+
+    def test_uninstall_restores_language_in_formatted_config(self):
+        path = self.root / "fallout2.cfg"
+        before = b" [SYSTEM] ; comment\r\nlanguage=russian\r\nmaster_patches=profiles\\Player Game\\data\n"
+        path.write_bytes(before)
+        with read_lock(path):
+            code, output = self.run_launcher("en", "--uninstall")
+            self.assertNotEqual(code, 0, output)
+            self.assertIn("cannot write fallout2.cfg", output)
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(list(self.root.glob("fallout2.cfg.tmp-*")), [])
+        code, output = self.run_launcher("en", "--uninstall")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(path.read_bytes(), before.replace(b"russian", b"english"))
+
+    def test_config_journal_before_and_after_replace(self):
+        cfg = self.root / "fallout2.cfg"
+        work = self.root / ".f2r-text-transaction"
+        old = b"[system]\r\nlanguage=english\r\n"
+        new = old.replace(b"english", b"russian")
+        for case in ("pending", "legacy with no live config", "replaced"):
+            with self.subTest(case=case):
+                work.mkdir()
+                (work / "journal").write_text("1" + "2" * (7 if case == "legacy with no live config" else 14))
+                (work / "old0").write_bytes(old)
+                cfg.write_bytes(new if case == "replaced" else old)
+                if case != "replaced":
+                    (work / "new0").write_bytes(new)
+                if case == "legacy with no live config":
+                    cfg.unlink()
+                lock = read_lock(cfg) if case == "pending" else contextlib.nullcontext()
+                with lock:
+                    code, output = self.run_launcher("en", "--recover-text")
+                self.assertEqual(code, 0, output)
+                self.assertEqual(cfg.read_bytes(), old)
+                self.assertFalse(work.exists())
 
     def test_zip_version_wins_over_remote_version(self):
         (self.release / "version.txt").write_text("remote-build-A", encoding="ascii")

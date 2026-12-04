@@ -6,7 +6,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -105,6 +107,15 @@ inline bool hasContent(const std::string& text)
     return !trimmed(text).empty();
 }
 
+inline void updateSystemSection(const std::string& line, bool* inSystem)
+{
+    size_t first = line.find_first_not_of(" \t");
+    if (first == std::string::npos || line[first] != '[') return;
+    size_t close = line.find(']', first);
+    if (close != std::string::npos)
+        *inSystem = lowered(trimmed(line.substr(first + 1, close - first - 1))) == "system";
+}
+
 // The text with [system] language= set to `language`; *found tells whether the key was there.
 inline std::string withLanguage(const std::string& input, const std::string& language, bool* found = nullptr)
 {
@@ -118,7 +129,7 @@ inline std::string withLanguage(const std::string& input, const std::string& lan
         std::string line = input.substr(begin, end - begin);
         std::string content = line;
         while (!content.empty() && (content.back() == '\r' || content.back() == '\n')) content.pop_back();
-        if (!content.empty() && content[0] == '[') inSystem = content == "[system]";
+        updateSystemSection(content, &inSystem);
         if (inSystem && content.rfind("language=", 0) == 0) {
             line = "language=" + language + line.substr(content.size());
             any = true;
@@ -139,11 +150,40 @@ inline std::string languageOf(const std::string& input)
         size_t end = input.find('\n', begin);
         end = end == std::string::npos ? input.size() : end + 1;
         std::string content = trimmed(input.substr(begin, end - begin));
-        if (!content.empty() && content[0] == '[') inSystem = content == "[system]";
+        updateSystemSection(content, &inSystem);
         if (inSystem && content.rfind("language=", 0) == 0) return lowered(trimmed(content.substr(9)));
         begin = end;
     }
     return std::string();
+}
+
+// Write `content` over `path` without ever leaving it half written (292): the
+// bytes land in a temporary file next to the target, and only a full write
+// renames it over the old file. False when either step failed; the old file
+// then still stands.
+inline bool writeFileAtomic(const std::filesystem::path& path, const std::string& content,
+    std::string* error = nullptr)
+{
+    std::filesystem::path staging = path;
+    staging += ".tmp-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    std::error_code error_code;
+    if (!std::filesystem::create_directory(staging, error_code)) {
+        if (error != nullptr) *error = "cannot create the temporary config directory";
+        return false;
+    }
+    auto temp = staging / path.filename();
+    std::ofstream out(temp, std::ios::binary);
+    if (out) {
+        out.write(content.data(), static_cast<std::streamsize>(content.size()));
+        out.close();
+    }
+    if (out) std::filesystem::rename(temp, path, error_code);
+    if ((!out || error_code) && error != nullptr)
+        *error = error_code ? error_code.message() : "cannot write the temporary config file";
+    std::error_code ignored;
+    std::filesystem::remove(temp, ignored);
+    std::filesystem::remove(staging, ignored);
+    return out && !error_code;
 }
 
 } // namespace launcher_uninstall
