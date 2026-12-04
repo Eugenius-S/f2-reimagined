@@ -871,35 +871,6 @@ void cleanOlderBuildLeftovers(const fs::path& root, const std::string& keptBacku
     }
 }
 
-bool rollbackInstalledBuild(const fs::path& root)
-{
-    std::string currentVersion;
-    {
-        std::ifstream file(root / kVersionTxt);
-        if (file) currentVersion = trim(std::string((std::istreambuf_iterator<char>(file)),
-            std::istreambuf_iterator<char>()));
-    }
-    std::string selectedVersion;
-    fs::path selected = launcher_update::repairBackup(root, currentVersion, &selectedVersion);
-    if (selected.empty()) {
-        log("no build different from the installed version is available for rollback");
-        return false;
-    }
-    std::string bad;
-    if (!launcher_update::validateBackup(selected, buildFiles(), sha256File, &bad)) {
-        logf("rollback refused: the backup %s is not known-good (%s)",
-            selected.filename().string().c_str(), bad.c_str());
-        return false;
-    }
-    std::string blocked;
-    if (!launcher_update::restoreSavedBuild(root, selected, buildFiles(), buildTrees(), sha256File, &blocked)) {
-        logf("rollback failed: %s could not be restored; the backup stays as it is", blocked.c_str());
-        return false;
-    }
-    logf("restored previous build %s", selectedVersion.c_str());
-    return true;
-}
-
 // 307: an update that died between replacement steps leaves newer files mixed
 // with old ones.  The marker written before the first copy survives it; the
 // next start restores the saved build before anything can launch or mutate
@@ -924,7 +895,8 @@ bool recoverInterruptedUpdate(const fs::path& root)
         return false;
     }
     std::string bad;
-    if (launcher_update::intendedSetCorrupt(root)) {
+    std::vector<launcher_update::PendingPath> paths;
+    if (!launcher_update::readUpdatePaths(launcher_update::backupsRoot(root) / launcher_update::kManifestName, &paths)) {
         log("recovery blocked: f2reimagined-backups/update-manifest.txt is missing, damaged or incomplete; "
             "the marker and the backup stay");
         return false;
@@ -935,7 +907,8 @@ bool recoverInterruptedUpdate(const fs::path& root)
         return false;
     }
     std::string blocked;
-    if (!launcher_update::restoreSavedBuild(root, backup, buildFiles(), buildTrees(), sha256File, &blocked)) {
+    if (!launcher_update::validateRecoveryPaths(backup, buildFiles(), buildTrees(), paths, &blocked)
+        || !launcher_update::restoreSavedBuild(root, backup, buildFiles(), sha256File, std::move(paths), &blocked)) {
         logf("recovery blocked: %s could not be restored; the f2reimagined-backups folder is kept as it is",
             blocked.c_str());
         return false;
@@ -948,6 +921,65 @@ bool recoverInterruptedUpdate(const fs::path& root)
     logf("the interrupted update was rolled back; the saved build %s stands", backupFolder.c_str());
     return true;
 }
+bool rollbackInstalledBuild(const fs::path& root)
+{
+    std::string currentVersion;
+    {
+        std::ifstream file(root / kVersionTxt);
+        if (file) currentVersion = trim(std::string((std::istreambuf_iterator<char>(file)),
+            std::istreambuf_iterator<char>()));
+    }
+    std::string selectedVersion;
+    fs::path selected = launcher_update::repairBackup(root, currentVersion, &selectedVersion);
+    if (selected.empty()) {
+        log("no build different from the installed version is available for rollback");
+        return false;
+    }
+    fs::path manifest = selected / launcher_update::kCommittedManifestName;
+    std::error_code error;
+    bool hasManifest = fs::exists(manifest, error);
+    if (error) {
+        logf("rollback blocked: %s could not be read", launcher_update::kCommittedManifestName);
+        return false;
+    }
+    if (hasManifest) {
+        std::string bad;
+        std::vector<launcher_update::PendingPath> paths;
+        if (!launcher_update::validateBackup(selected, buildFiles(), sha256File, &bad)
+            || !launcher_update::readUpdatePaths(manifest, &paths)
+            || !launcher_update::validateRecoveryPaths(selected, buildFiles(), buildTrees(), paths, &bad)) {
+            if (bad.empty()) bad = launcher_update::kCommittedManifestName;
+            logf("rollback refused: the backup %s is not known-good (%s)",
+                selected.filename().string().c_str(), bad.c_str());
+            return false;
+        }
+        if (!launcher_update::writeIntendedSet(root, paths)
+            || !launcher_update::writeMarker(root, selected.filename().string())) {
+            log("rollback blocked: cannot publish its recovery journal and marker");
+            return false;
+        }
+        return recoverInterruptedUpdate(root);
+    }
+
+    // Earlier launchers kept only the core build files and no ownership journal.
+    // Use their original rollback scope, without touching asset trees.
+    if (!fs::is_regular_file(selected / kGameExe, error)) {
+        logf("rollback refused: the backup is missing %s", kGameExe);
+        return false;
+    }
+    if (fs::exists(selected / launcher_update::kReceiptName, error) || error) {
+        logf("rollback refused: the backup is missing %s", launcher_update::kCommittedManifestName);
+        return false;
+    }
+    std::string blocked;
+    if (!launcher_update::restoreSavedBuild(root, selected, buildFiles(), sha256File, {}, &blocked)) {
+        logf("rollback failed: %s could not be restored; the backup stays as it is", blocked.c_str());
+        return false;
+    }
+    logf("restored previous build %s", selectedVersion.c_str());
+    return true;
+}
+
 bool safeTranslationTarget(const fs::path& path);
 
 bool setLanguage(const fs::path& root, const char* language)
@@ -2840,8 +2872,8 @@ int runConsole(Options options)
         std::string keptBackup;
         bool refill = installedGamePresent && packageVersion == installedVersion;
         bool journaling = installedGamePresent;
+        std::vector<launcher_update::PendingPath> intended;
         if (journaling) {
-            std::vector<launcher_update::PendingPath> intended;
             auto add = [&](const std::string& name) {
                 auto target = root / fs::u8path(name);
                 bool existed = fs::exists(target, error);
@@ -2916,6 +2948,18 @@ int runConsole(Options options)
         }
         if (!writeBuildVersion(root, packageVersion, journaling)) stopUpdate();
         logf("  version.txt: %s", packageVersion.c_str());
+        if (journaling) {
+            // After a successful update a newly created config belongs to the player.
+            intended.erase(std::remove_if(intended.begin(), intended.end(), [](const auto& path) {
+                return path.relative == kCfg;
+            }), intended.end());
+            fs::path backups = launcher_update::backupsRoot(root);
+            fs::path manifest = backups / fs::u8path(keptBackup) / launcher_update::kCommittedManifestName;
+            if (!launcher_update::writeUpdatePaths(manifest, backups / launcher_update::kPendingCommitName, intended)) {
+                logf("could not save %s for rollback", launcher_update::kCommittedManifestName);
+                stopUpdate();
+            }
+        }
         if (journaling && !launcher_update::clearMarker(root)) {
             die("f2reimagined-backups/update-in-progress.txt could not be removed; "
                 "close the program holding it and retry recovery");

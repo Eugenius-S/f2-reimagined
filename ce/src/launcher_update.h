@@ -35,8 +35,10 @@ constexpr const char* kMarkerName = "update-in-progress.txt";
 constexpr const char* kManifestName = "update-manifest.txt";
 // One sha256 and size per file of a finished backup; its presence and match
 // is what makes a backup known-good (4 above).
+constexpr const char* kCommittedManifestName = "f2r-build-update-paths.txt";
 constexpr const char* kReceiptName = "f2r-backup-receipt.txt";
 constexpr const char* kPendingVersionName = "pending-version.tmp";
+constexpr const char* kPendingCommitName = "pending-rollback-paths.tmp";
 
 inline fs::path backupsRoot(const fs::path& gameRoot) { return gameRoot / kBackupsFolder; }
 inline fs::path markerPath(const fs::path& gameRoot) { return backupsRoot(gameRoot) / kMarkerName; }
@@ -114,6 +116,7 @@ inline bool clearMarker(const fs::path& gameRoot)
     if (error) return false;
     fs::remove(backupsRoot(gameRoot) / kManifestName, error);
     fs::remove(backupsRoot(gameRoot) / kPendingVersionName, error);
+    fs::remove(backupsRoot(gameRoot) / kPendingCommitName, error);
     return true;
 }
 
@@ -127,14 +130,11 @@ struct PendingPath {
 // The intended set goes down whole, through temp+rename, before the first
 // copy, and ends with an "END count" line: a valid Y/N prefix that stops at
 // EOF is a truncation, not a complete transaction.
-inline bool writeIntendedSet(const fs::path& gameRoot, const std::vector<PendingPath>& paths)
+inline bool writeUpdatePaths(const fs::path& manifest, const fs::path& temp, const std::vector<PendingPath>& paths)
 {
     std::error_code error;
-    fs::create_directories(backupsRoot(gameRoot), error);
+    fs::create_directories(manifest.parent_path(), error);
     if (error) return false;
-    fs::path manifest = backupsRoot(gameRoot) / kManifestName;
-    fs::path temp = manifest;
-    temp += ".tmp";
     {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         if (!out) return false;
@@ -159,61 +159,28 @@ inline bool writeIntendedSet(const fs::path& gameRoot, const std::vector<Pending
     return true;
 }
 
-inline std::vector<PendingPath> readIntendedSet(const fs::path& gameRoot)
+inline bool writeIntendedSet(const fs::path& gameRoot, const std::vector<PendingPath>& paths)
 {
-    std::ifstream in(backupsRoot(gameRoot) / kManifestName, std::ios::binary);
-    std::vector<PendingPath> paths;
-    std::string line;
-    while (std::getline(in, line)) {
-        while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
-        if (line.rfind("END ", 0) == 0) break;
-        if (line.size() < 3 || (line[0] != 'Y' && line[0] != 'N') || line[1] != ' ') continue;
-        paths.push_back({line.substr(2), line[0] == 'Y'});
-    }
-    return paths;
+    fs::path manifest = backupsRoot(gameRoot) / kManifestName;
+    fs::path temporary = manifest;
+    temporary += ".tmp";
+    return writeUpdatePaths(manifest, temporary, paths);
 }
 
-// A marker without a complete journal has no trustworthy list of paths.
-inline bool intendedSetCorrupt(const fs::path& gameRoot)
+// A missing, truncated or malformed journal has no trustworthy list of paths.
+inline bool readUpdatePaths(const fs::path& manifest, std::vector<PendingPath>* paths)
 {
-    if (!markerExists(gameRoot)) return false;  // nothing pending, nothing to establish
-    std::error_code error;
-    fs::path manifest = backupsRoot(gameRoot) / kManifestName;
-    if (!fs::exists(manifest, error) || error) return true;
     std::ifstream in(manifest, std::ios::binary);
-    if (!in) return true;  // exists but unreadable: the set is unknown
-    size_t entries = 0;
-    bool endSeen = false;
-    size_t endCount = 0;
-    bool endCountOk = false;
-    bool trailing = false;
     std::string line;
     while (std::getline(in, line)) {
-        while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.pop_back();
-        if (line.empty()) continue;
-        if (endSeen) {
-            // Nothing may follow the END line but blank padding.
-            trailing = true;
-            break;
-        }
-        if (line.rfind("END ", 0) == 0) {
-            endSeen = true;
-            try {
-                size_t parsed = 0;
-                endCount = static_cast<size_t>(std::stoull(line.substr(4), &parsed));
-                endCountOk = parsed == line.size() - 4;
-            } catch (...) {
-                endCountOk = false;
-            }
-            continue;
-        }
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind("END ", 0) == 0)
+            return !paths->empty() && line == "END " + std::to_string(paths->size())
+                && in.peek() == std::char_traits<char>::eof() && !in.bad();
         if (line.size() < 3 || (line[0] != 'Y' && line[0] != 'N') || line[1] != ' '
-            || line.substr(2).find_first_not_of(' ') == std::string::npos) {
-            return true;
-        }
-        entries++;
+            || line.find_first_not_of(' ', 2) == std::string::npos) return false;
+        paths->push_back({line.substr(2), line[0] == 'Y'});
     }
-    if (!in.eof() || !endSeen || !endCountOk || trailing || entries != endCount || entries == 0) return true;
     return false;
 }
 
@@ -280,7 +247,7 @@ inline bool writeBackupReceipt(const fs::path& backupFolder, const std::vector<s
     for (fs::recursive_directory_iterator it(backupFolder, error), end;
          !error && it != end; it.increment(error)) {
         if (it->is_regular_file(error)) {
-            if (it->path() == backupFolder / kReceiptName) continue;
+            if (it->path() == backupFolder / kReceiptName || it->path() == backupFolder / kCommittedManifestName) continue;
             files.push_back(it->path());
         }
     }
@@ -413,7 +380,7 @@ inline bool validateBackup(const fs::path& backupFolder, const std::vector<std::
     for (fs::recursive_directory_iterator it(backupFolder, error), end;
          !error && it != end; it.increment(error)) {
         if (!it->is_regular_file(error)) continue;
-        if (it->path() == backupFolder / kReceiptName) continue;
+        if (it->path() == backupFolder / kReceiptName || it->path() == backupFolder / kCommittedManifestName) continue;
         std::string relative = it->path().lexically_relative(backupFolder).generic_u8string();
         if (!std::binary_search(listed.begin(), listed.end(), relative)) {
             if (blockedFile != nullptr) *blockedFile = relative;
@@ -467,13 +434,23 @@ inline fs::path repairBackup(const fs::path& gameRoot, const std::string& curren
     for (fs::directory_iterator it(backupRoot, error), end; !error && it != end; it.increment(error)) {
         if (!it->is_directory(error)) continue;
         std::ifstream versionFile(it->path() / "version.txt");
-        if (!versionFile) continue;
         std::string version;
-        std::getline(versionFile, version);
+        bool stamped = bool(versionFile);
+        if (stamped) {
+            std::getline(versionFile, version);
+        } else {
+            // A completed update can follow a manual install without a stamp.
+            if (currentVersion.empty() || fs::exists(it->path() / "version.txt", error)
+                || error || !fs::is_regular_file(it->path() / kCommittedManifestName, error)) {
+                error.clear();
+                continue;
+            }
+            version = "manual";
+        }
         while (!version.empty() && (version.back() == '\r' || version.back() == '\n'
             || version.back() == ' ' || version.back() == '\t')) version.pop_back();
         if (version.empty()) continue;
-        if (version == currentVersion) continue;
+        if (stamped && version == currentVersion) continue;
         fs::file_time_type time = fs::last_write_time(it->path(), error);
         if (error) { error.clear(); continue; }
         if (selected.empty() || time > selectedTime) {
@@ -485,47 +462,37 @@ inline fs::path repairBackup(const fs::path& gameRoot, const std::string& curren
     return selected;
 }
 
+inline bool validateRecoveryPaths(const fs::path& backupFolder, const std::vector<std::string>& buildFiles,
+    const std::vector<std::string>& buildTrees, const std::vector<PendingPath>& paths, std::string* blockedFile)
+{
+    std::set<std::string> seen;
+    for (const PendingPath& entry : paths) {
+        const std::string& name = entry.relative;
+        *blockedFile = name;
+        bool owned = std::find(buildFiles.begin(), buildFiles.end(), name) != buildFiles.end()
+            || (name == "fallout2.cfg" && !entry.existed)
+            || std::any_of(buildTrees.begin(), buildTrees.end(), [&](const std::string& tree) {
+                return name.rfind(tree + "/", 0) == 0;
+            });
+        auto path = fs::u8path(name);
+        if (!owned || name.find_first_of("\\:") != std::string::npos
+            || path != path.lexically_normal() || !path.has_filename() || !seen.insert(name).second) return false;
+        std::error_code error;
+        if (entry.existed != fs::is_regular_file(backupFolder / path, error) || (entry.existed && error))
+            return false;
+    }
+    blockedFile->clear();
+    return true;
+}
+
 // A pending restore only touches the paths listed before replacement.
 inline bool restoreSavedBuild(const fs::path& gameRoot, const fs::path& backupFolder,
-    const std::vector<std::string>& buildFiles, const std::vector<std::string>& buildTrees,
-    const HashFn& hash, std::string* blockedFile)
+    const std::vector<std::string>& buildFiles, const HashFn& hash,
+    std::vector<PendingPath> paths, std::string* blockedFile)
 {
-    auto paths = readIntendedSet(gameRoot);
-    if (!markerExists(gameRoot)) {
-        paths.clear();
+    bool legacy = paths.empty();
+    if (legacy) {
         for (const std::string& name : buildFiles) paths.push_back({name, true});
-        for (const std::string& tree : buildTrees) {
-            std::error_code error;
-            auto source = backupFolder / fs::u8path(tree);
-            if (!fs::exists(source, error) && !error) continue;
-            for (fs::recursive_directory_iterator it(source, error), end; !error && it != end; it.increment(error)) {
-                if (it->is_regular_file(error))
-                    paths.push_back({it->path().lexically_relative(backupFolder).generic_u8string(), true});
-                if (error) break;
-            }
-            if (error) {
-                *blockedFile = tree;
-                return false;
-            }
-        }
-    } else {
-        std::set<std::string> seen;
-        for (const PendingPath& entry : paths) {
-            const std::string& name = entry.relative;
-            *blockedFile = name;
-            bool owned = std::find(buildFiles.begin(), buildFiles.end(), name) != buildFiles.end()
-                || (name == "fallout2.cfg" && !entry.existed)
-                || std::any_of(buildTrees.begin(), buildTrees.end(), [&](const std::string& tree) {
-                    return name.rfind(tree + "/", 0) == 0;
-                });
-            auto path = fs::u8path(name);
-            if (!owned || name.find_first_of("\\:") != std::string::npos
-                || path != path.lexically_normal() || !path.has_filename() || !seen.insert(name).second) return false;
-            std::error_code error;
-            if (entry.existed != fs::is_regular_file(backupFolder / path, error) || (entry.existed && error))
-                return false;
-        }
-        blockedFile->clear();
     }
     // Keep the old stamp until the files it describes have been restored.
     std::stable_partition(paths.begin(), paths.end(), [](const PendingPath& path) {
@@ -537,7 +504,7 @@ inline bool restoreSavedBuild(const fs::path& gameRoot, const fs::path& backupFo
         if (entry.existed) {
             auto source = backupFolder / fs::u8path(entry.relative);
             if (!fs::is_regular_file(source, error)) {
-                if (!markerExists(gameRoot)) continue;
+                if (legacy) continue;
                 *blockedFile = entry.relative;
                 return false;
             }

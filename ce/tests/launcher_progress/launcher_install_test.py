@@ -446,6 +446,28 @@ class UpdateRecoveryTests(LauncherFixture):
         self.assertEqual(code, 0, output)
         self.assertNotIn("installing into the game folder", output)
 
+    def test_rollback_keeps_player_edits_and_restores_unstamped_build(self):
+        self.install_previous()
+        (self.root / "version.txt").unlink()
+        (self.root / "fallout2.cfg").unlink()
+        baseline = self.snapshot(self.root)
+        code, output = self.run_launcher()
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.root / "version.txt").read_bytes(), self.NEW)
+        self.assertTrue((self.root / self.INTRODUCED).is_file())
+        self.assertTrue((self.root / "fallout2.cfg").is_file())
+        edits = {
+            "user-assets/player-wallpaper.png": b"modified after update",
+            "fallout2.cfg": b"player settings after update",
+            "data/SAVEGAME/SLOT01/SAVE.DAT": b"new progress",
+        }
+        for name, data in edits.items():
+            self.put(name, data)
+            baseline[name] = hashlib.sha256(data).hexdigest()
+        code, output = self.run_launcher("en", "--rollback")
+        self.assertEqual(code, 0, output)
+        self.assert_restored(baseline)
+
     def test_killed_worker_is_repaired_before_rollback_returns(self):
         baseline = self.install_previous()
         # Give the observer a bounded window between the first replacement and commit.
