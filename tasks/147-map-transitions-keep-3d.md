@@ -573,3 +573,33 @@ from the retained run folder.
 Check: clean Release, ctest 35/35. Remaining acceptance includes the
 other Klamath exits, a native wrong-arrival control, the hand-off checks
 for the remaining rows, and the final paired pixel regression.
+
+### 2026-12-04 GPT Main: native arrival check
+
+The world-gate probe now requires a local map, elevation and tile. It checks the
+actual arrival after a map load. The same explicit check can be used after a
+named exit while keeping the authored exit unchanged.
+
+Clean Release of $rev, executable
+5c0ec12b8857e6985773e3259feaeddb6cbe9b1e00a1f00b0aebc0a3912e7b13.
+KLAGRAZ exit 22161 reached KLADWTWN/e0/19659. The probe passed with this
+target and rejected three runs that changed one expected field each. A
+separate world-map return through gate 25666 loaded KLADWTWN.SAV/e0/25075
+and rejected the expected tile 25076. The
+[native logs](../runs/147-map-transitions-keep-3d/native-exit-20261204/native-controls.log)
+show the queued exit, dispatched click and result after actual arrival in
+each case. The [first KLAGRAZ arrival present](../runs/147-map-transitions-keep-3d/native-exit-20261204/klagraz-positive.log)
+shows the correct tile. Test with -ExitProbeDestination kladwtwn -ExitExpected
+kladwtwn:0:19659 from KLAGRAZ, or -ExitProbeDestination world -ExitExpected
+kladwtwn:0:25076 with the [Klamath return input](../runs/147-map-transitions-keep-3d/native-exit-20261204/route-klamath-control.txt).
+
+The Arroyo frame is historical evidence from the preceding source SHA.
+The remaining exit and hand-off rows and the full paired regression are
+still open. Combined scripted input and transition watching still need
+their capture counters reconciled for a successful runner exit.
+
+Checks: Release, ctest 35/35, snapshot-output 54 checks, exporter 183
+and regression-tool 12 tests. A direct pixel pair against clean
+`8e43b362` used the same private resources, scene cache and four fixed
+views (entrance, klagraz-e0, klamall-e0 and arroyo-bridge). All four were
+pixel-identical at zero tolerance. See [the comparison](../runs/147-map-transitions-keep-3d/native-exit-20261204/focused-pair.csv).
