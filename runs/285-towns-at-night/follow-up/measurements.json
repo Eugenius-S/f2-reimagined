@@ -1,0 +1,2317 @@
+{
+  "base": "a3beea70b9279feeb6ed06eeadda3d66994067b3",
+  "capture_commit": "11b21cf5b10a117ec431700b55a68c3a7a353927",
+  "exporter": "1.14.0",
+  "archives": {
+    "master.dat": "9b096d3035edafd4077deeb8ee7877a803b9db98497aa4596624b5c058a84711",
+    "critter.dat": "da83d615967c0bac41fbc50e6b86b3088401ff69ed9d8b2e5be1d6ac0c125bcd",
+    "sfall.dat": "fd12f149de1153adb9cb9865e3a7564a1ee58434892dc30cdb3e56524db757f1",
+    "rpu.dat": "27db830e0fb67d02b60e166e2acb772a92292f5f4dd88f733b740b406a0864ee"
+  },
+  "coordinates": "960x540 logical, x1/y1 inclusive, x2/y2 exclusive",
+  "world_bbox": [
+    0,
+    0,
+    960,
+    416
+  ],
+  "luma_weights": [
+    0.299,
+    0.587,
+    0.114
+  ],
+  "night_entry": {
+    "sfchina2": {
+      "map": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "305ed0a507825816ec1bcc1b7f806f645c6ca001a82fb74e143ef020342bd5f5"
+      },
+      "script": "sfchina2",
+      "script_source": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "bb9a958bc60b31e4d59de7070a0bc4f149d47228d7a033945abb5fcfeb61b13c"
+      },
+      "script_light_literals": [
+        50,
+        100
+      ],
+      "scene_json_sha256": "a2eb81ee5e3dfe7e6e74d3f6279547d8b5f817227f6c11bc4ec328dae86d157b",
+      "scene_inputs_sha256": "48bc8940312135a262e9af0eedc6c93677c7b0dd46f255d5ed35bf660360d8d7",
+      "scene_daylight": true,
+      "scene_indoor": false,
+      "frames": {
+        "classic": {
+          "map": "SFCHINA2.MAP",
+          "elevation": 0,
+          "view_tile": 26704,
+          "camera": "center tile 26704",
+          "camera_turn": 0.0,
+          "view": "vanilla-framebuffer",
+          "resolution": "1920x1080",
+          "logical_resolution": "960x540",
+          "scale_factor": 2.0,
+          "renderer": "scene-gl",
+          "hero": null,
+          "sun": {
+            "setting": true,
+            "daylight": false,
+            "game_time": 792000,
+            "ambient": 65536,
+            "up": false,
+            "moon": false,
+            "height": 50.0,
+            "azimuth": 153.435,
+            "direction": [
+              -0.57493,
+              0.76604,
+              0.28746
+            ],
+            "color": [
+              1.0,
+              0.96,
+              0.88
+            ],
+            "strength": 0.0
+          },
+          "exe_sha256": "679b0a85caa106c30eaef3261b2a20fb234873d930d1d00c9b2718f7cf51258c",
+          "image_sha256": "2a641d187e30bf94c34b3e97c8787366937284fe1c6ad1760692b55c42ee89c8",
+          "sidecar_sha256": "bd2181b7058ac1579647279f299c4d138ac54f8d35bea61afc6752742f673444",
+          "world": {
+            "luma": 55.9332,
+            "rgb": [
+              55.0706,
+              56.6315,
+              54.6002
+            ],
+            "rgb_mean": 55.4341
+          },
+          "clock_ladder": {
+            "22:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3384000,
+                "ambient": 65536,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": 153.435,
+                "direction": [
+                  -0.57493,
+                  0.76604,
+                  0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 55.9332,
+                "rgb": [
+                  55.0706,
+                  56.6315,
+                  54.6002
+                ],
+                "rgb_mean": 55.4341
+              }
+            },
+            "02:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3528000,
+                "ambient": 65536,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.57493,
+                  0.76604,
+                  -0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 55.9332,
+                "rgb": [
+                  55.0706,
+                  56.6315,
+                  54.6002
+                ],
+                "rgb_mean": 55.4341
+              }
+            },
+            "06:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3672000,
+                "ambient": 65536,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.57493,
+                  0.76604,
+                  -0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 55.9332,
+                "rgb": [
+                  55.0706,
+                  56.6315,
+                  54.6002
+                ],
+                "rgb_mean": 55.4341
+              }
+            },
+            "09:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3780000,
+                "ambient": 65536,
+                "up": false,
+                "moon": false,
+                "height": 70.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.30591,
+                  0.93969,
+                  -0.15296
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 55.9332,
+                "rgb": [
+                  55.0706,
+                  56.6315,
+                  54.6002
+                ],
+                "rgb_mean": 55.4341
+              }
+            }
+          },
+          "lamp": {
+            "luma": 87.5011,
+            "rgb": [
+              84.7529,
+              89.4747,
+              84.5462
+            ],
+            "rgb_mean": 86.2579
+          }
+        },
+        "3d": {
+          "map": "SFCHINA2.MAP",
+          "elevation": 0,
+          "view_tile": 26704,
+          "camera": "fixed eye=(51.14466,46.23085,90.71700), target=(1.95833,0.00000,16.93750), fov_y=25.0, near=0.1, far=400.0, screen_right=-cross(forward,world_up)",
+          "camera_turn": 0.0,
+          "view": "static-wall-plus-hero-preview",
+          "resolution": "1920x1080",
+          "logical_resolution": "960x540",
+          "scale_factor": 2.0,
+          "renderer": "scene-gl",
+          "hero": {
+            "tile": 26704,
+            "fid": 16777278,
+            "frame": 0,
+            "rotation": 0,
+            "world_anchor": [
+              1.958333333,
+              16.9375
+            ]
+          },
+          "sun": {
+            "setting": true,
+            "daylight": true,
+            "game_time": 792000,
+            "ambient": 65536,
+            "up": true,
+            "moon": true,
+            "height": 65.0,
+            "azimuth": -26.565,
+            "direction": [
+              0.378,
+              0.90631,
+              -0.189
+            ],
+            "color": [
+              0.72,
+              0.82,
+              1.0
+            ],
+            "strength": 0.3
+          },
+          "exe_sha256": "679b0a85caa106c30eaef3261b2a20fb234873d930d1d00c9b2718f7cf51258c",
+          "image_sha256": "02838e6785b957ce4fe913d1473deb05fb6c1539e881de531ffad651b8717fdd",
+          "sidecar_sha256": "dce2508277e9b94926e2be7dfc5780e673a9d28fcd514d65f254b9e537072dbe",
+          "world": {
+            "luma": 25.4556,
+            "rgb": [
+              24.4386,
+              25.8497,
+              26.0932
+            ],
+            "rgb_mean": 25.4605
+          },
+          "clock_ladder": {
+            "22:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3384000,
+                "ambient": 65536,
+                "up": true,
+                "moon": true,
+                "height": 65.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.378,
+                  0.90631,
+                  -0.189
+                ],
+                "color": [
+                  0.72,
+                  0.82,
+                  1.0
+                ],
+                "strength": 0.3
+              },
+              "world": {
+                "luma": 25.4556,
+                "rgb": [
+                  24.4386,
+                  25.8497,
+                  26.0932
+                ],
+                "rgb_mean": 25.4605
+              }
+            },
+            "02:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3528000,
+                "ambient": 65536,
+                "up": true,
+                "moon": true,
+                "height": 65.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.378,
+                  0.90631,
+                  -0.189
+                ],
+                "color": [
+                  0.72,
+                  0.82,
+                  1.0
+                ],
+                "strength": 0.3
+              },
+              "world": {
+                "luma": 25.4556,
+                "rgb": [
+                  24.4386,
+                  25.8497,
+                  26.0932
+                ],
+                "rgb_mean": 25.4605
+              }
+            },
+            "06:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3672000,
+                "ambient": 65536,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.57493,
+                  0.76604,
+                  -0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 56.1055,
+                "rgb": [
+                  54.738,
+                  56.9201,
+                  55.4973
+                ],
+                "rgb_mean": 55.7185
+              }
+            },
+            "09:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3780000,
+                "ambient": 65536,
+                "up": true,
+                "moon": false,
+                "height": 70.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.30591,
+                  0.93969,
+                  -0.15296
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 1.0
+              },
+              "world": {
+                "luma": 56.1055,
+                "rgb": [
+                  54.738,
+                  56.9201,
+                  55.4973
+                ],
+                "rgb_mean": 55.7185
+              }
+            }
+          },
+          "lamp": {
+            "luma": 40.7042,
+            "rgb": [
+              38.4815,
+              41.6011,
+              41.916
+            ],
+            "rgb_mean": 40.6662
+          }
+        }
+      },
+      "lamp_bbox": [
+        728,
+        54,
+        912,
+        190
+      ],
+      "world_relative_delta": -0.54489,
+      "sun_disabled_control": {
+        "map": "SFCHINA2.MAP",
+        "elevation": 0,
+        "view_tile": 26704,
+        "camera": "fixed eye=(51.14466,46.23085,90.71700), target=(1.95833,0.00000,16.93750), fov_y=25.0, near=0.1, far=400.0, screen_right=-cross(forward,world_up)",
+        "camera_turn": 0.0,
+        "view": "static-wall-plus-hero-preview",
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "hero": {
+          "tile": 26704,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 0,
+          "world_anchor": [
+            1.958333333,
+            16.9375
+          ]
+        },
+        "sun": {
+          "setting": false,
+          "daylight": true,
+          "game_time": 3384000,
+          "ambient": 65536,
+          "up": false,
+          "moon": false,
+          "height": 50.0,
+          "azimuth": 153.435,
+          "direction": [
+            -0.57493,
+            0.76604,
+            0.28746
+          ],
+          "color": [
+            1.0,
+            0.96,
+            0.88
+          ],
+          "strength": 0.0
+        },
+        "exe_sha256": "679b0a85caa106c30eaef3261b2a20fb234873d930d1d00c9b2718f7cf51258c",
+        "image_sha256": "b1ec53e27b765e3121c0d9a27145c673edcb2ed88c4570d938bf098ae92f1100",
+        "sidecar_sha256": "2534e70ba70435020edbbd373dc052621833a114a8c70eedf608386653d8f615",
+        "world": {
+          "luma": 56.3838,
+          "rgb": [
+            55.3136,
+            57.0622,
+            55.6976
+          ],
+          "rgb_mean": 56.0245
+        },
+        "lamp": {
+          "luma": 86.2376,
+          "rgb": [
+            82.7954,
+            88.2206,
+            85.0548
+          ],
+          "rgb_mean": 85.3569
+        }
+      },
+      "lamp_relative_delta": -0.53481
+    },
+    "depolva": {
+      "map": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "29ebae380ea600f06b4ae576d4a9e1cf27bade07bf7627c3037ef8d264e8bade"
+      },
+      "script": "DepoLvA",
+      "script_source": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "5009cf8e0f62f7c0b2c29f2d36c6650a1ca572551e254bc58e59b99f8de9f1f6"
+      },
+      "script_light_literals": [
+        40,
+        70
+      ],
+      "scene_json_sha256": "53053ccc74dacf57a539a3ab7af7d95a3df373e9a644f59f6dd62dcbf8fe2ee2",
+      "scene_inputs_sha256": "e3d908c03e980453c7e5824943c3d4d0de7c03409f7a7f598611d263f05f8a9e",
+      "scene_daylight": true,
+      "scene_indoor": false,
+      "frames": {
+        "classic": {
+          "map": "DEPOLVA.MAP",
+          "elevation": 0,
+          "view_tile": 26705,
+          "camera": "center tile 26705",
+          "camera_turn": 0.0,
+          "view": "vanilla-framebuffer",
+          "resolution": "1920x1080",
+          "logical_resolution": "960x540",
+          "scale_factor": 2.0,
+          "renderer": "scene-gl",
+          "hero": null,
+          "sun": {
+            "setting": true,
+            "daylight": false,
+            "game_time": 792000,
+            "ambient": 58163,
+            "up": false,
+            "moon": false,
+            "height": 50.0,
+            "azimuth": 153.435,
+            "direction": [
+              -0.57493,
+              0.76604,
+              0.28746
+            ],
+            "color": [
+              1.0,
+              0.96,
+              0.88
+            ],
+            "strength": 0.0
+          },
+          "exe_sha256": "679b0a85caa106c30eaef3261b2a20fb234873d930d1d00c9b2718f7cf51258c",
+          "image_sha256": "820dc67c48dc6efda1e92afd23696c8394a1e1970fe337b825b7b2e88f0db000",
+          "sidecar_sha256": "a652657ae9b9456c1b9eafdce64f0907805d3fc213146ec65e1ddd640b060f1f",
+          "world": {
+            "luma": 40.6297,
+            "rgb": [
+              40.3315,
+              41.0061,
+              39.4732
+            ],
+            "rgb_mean": 40.2703
+          },
+          "clock_ladder": {
+            "22:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3384000,
+                "ambient": 58163,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": 153.435,
+                "direction": [
+                  -0.57493,
+                  0.76604,
+                  0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 40.6297,
+                "rgb": [
+                  40.3315,
+                  41.0061,
+                  39.4732
+                ],
+                "rgb_mean": 40.2703
+              }
+            },
+            "02:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3528000,
+                "ambient": 58163,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.57493,
+                  0.76604,
+                  -0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 40.6297,
+                "rgb": [
+                  40.3315,
+                  41.0061,
+                  39.4732
+                ],
+                "rgb_mean": 40.2703
+              }
+            },
+            "06:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3672000,
+                "ambient": 58163,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.57493,
+                  0.76604,
+                  -0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 40.6297,
+                "rgb": [
+                  40.3315,
+                  41.0061,
+                  39.4732
+                ],
+                "rgb_mean": 40.2703
+              }
+            },
+            "09:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3780000,
+                "ambient": 58163,
+                "up": false,
+                "moon": false,
+                "height": 70.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.30591,
+                  0.93969,
+                  -0.15296
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 40.6297,
+                "rgb": [
+                  40.3315,
+                  41.0061,
+                  39.4732
+                ],
+                "rgb_mean": 40.2703
+              }
+            }
+          },
+          "lamp": {
+            "luma": 69.9994,
+            "rgb": [
+              69.6525,
+              70.3763,
+              68.9684
+            ],
+            "rgb_mean": 69.6657
+          }
+        },
+        "3d": {
+          "map": "DEPOLVA.MAP",
+          "elevation": 0,
+          "view_tile": 26705,
+          "camera": "fixed eye=(51.64466,46.23085,90.46700), target=(2.45833,0.00000,16.68750), fov_y=25.0, near=0.1, far=400.0, screen_right=-cross(forward,world_up)",
+          "camera_turn": 0.0,
+          "view": "static-wall-plus-hero-preview",
+          "resolution": "1920x1080",
+          "logical_resolution": "960x540",
+          "scale_factor": 2.0,
+          "renderer": "scene-gl",
+          "hero": {
+            "tile": 26705,
+            "fid": 16777278,
+            "frame": 0,
+            "rotation": 0,
+            "world_anchor": [
+              2.458333333,
+              16.6875
+            ]
+          },
+          "sun": {
+            "setting": true,
+            "daylight": true,
+            "game_time": 792000,
+            "ambient": 58163,
+            "up": true,
+            "moon": true,
+            "height": 65.0,
+            "azimuth": -26.565,
+            "direction": [
+              0.378,
+              0.90631,
+              -0.189
+            ],
+            "color": [
+              0.72,
+              0.82,
+              1.0
+            ],
+            "strength": 0.3
+          },
+          "exe_sha256": "679b0a85caa106c30eaef3261b2a20fb234873d930d1d00c9b2718f7cf51258c",
+          "image_sha256": "11c4432794e50c6afd92b569bd6220f1f0569cd90094886132df6ac658219da9",
+          "sidecar_sha256": "908e34183ef0ec8e8fc50200deb2ad51eacece2a86263b8f7894e95b434432ca",
+          "world": {
+            "luma": 22.4143,
+            "rgb": [
+              21.8494,
+              22.7445,
+              22.1958
+            ],
+            "rgb_mean": 22.2632
+          },
+          "clock_ladder": {
+            "22:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3384000,
+                "ambient": 58163,
+                "up": true,
+                "moon": true,
+                "height": 65.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.378,
+                  0.90631,
+                  -0.189
+                ],
+                "color": [
+                  0.72,
+                  0.82,
+                  1.0
+                ],
+                "strength": 0.3
+              },
+              "world": {
+                "luma": 22.4143,
+                "rgb": [
+                  21.8494,
+                  22.7445,
+                  22.1958
+                ],
+                "rgb_mean": 22.2632
+              }
+            },
+            "02:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3528000,
+                "ambient": 58163,
+                "up": true,
+                "moon": true,
+                "height": 65.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.378,
+                  0.90631,
+                  -0.189
+                ],
+                "color": [
+                  0.72,
+                  0.82,
+                  1.0
+                ],
+                "strength": 0.3
+              },
+              "world": {
+                "luma": 22.4143,
+                "rgb": [
+                  21.8494,
+                  22.7445,
+                  22.1958
+                ],
+                "rgb_mean": 22.2632
+              }
+            },
+            "06:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3672000,
+                "ambient": 58163,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.57493,
+                  0.76604,
+                  -0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 41.5357,
+                "rgb": [
+                  41.2173,
+                  41.9884,
+                  40.0395
+                ],
+                "rgb_mean": 41.0817
+              }
+            },
+            "09:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3780000,
+                "ambient": 58163,
+                "up": true,
+                "moon": false,
+                "height": 70.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.30591,
+                  0.93969,
+                  -0.15296
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.85
+              },
+              "world": {
+                "luma": 41.5357,
+                "rgb": [
+                  41.2173,
+                  41.9884,
+                  40.0395
+                ],
+                "rgb_mean": 41.0817
+              }
+            }
+          },
+          "lamp": {
+            "luma": 36.479,
+            "rgb": [
+              35.504,
+              36.8478,
+              37.1373
+            ],
+            "rgb_mean": 36.4964
+          }
+        }
+      },
+      "lamp_bbox": [
+        494,
+        110,
+        678,
+        246
+      ],
+      "world_relative_delta": -0.44833,
+      "sun_disabled_control": {
+        "map": "DEPOLVA.MAP",
+        "elevation": 0,
+        "view_tile": 26705,
+        "camera": "fixed eye=(51.64466,46.23085,90.46700), target=(2.45833,0.00000,16.68750), fov_y=25.0, near=0.1, far=400.0, screen_right=-cross(forward,world_up)",
+        "camera_turn": 0.0,
+        "view": "static-wall-plus-hero-preview",
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "hero": {
+          "tile": 26705,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 0,
+          "world_anchor": [
+            2.458333333,
+            16.6875
+          ]
+        },
+        "sun": {
+          "setting": false,
+          "daylight": true,
+          "game_time": 3384000,
+          "ambient": 58163,
+          "up": false,
+          "moon": false,
+          "height": 50.0,
+          "azimuth": 153.435,
+          "direction": [
+            -0.57493,
+            0.76604,
+            0.28746
+          ],
+          "color": [
+            1.0,
+            0.96,
+            0.88
+          ],
+          "strength": 0.0
+        },
+        "exe_sha256": "679b0a85caa106c30eaef3261b2a20fb234873d930d1d00c9b2718f7cf51258c",
+        "image_sha256": "556424a265c9a7e72190e3f57a35fafc68e78a5f4074ed6333aaa8212c488406",
+        "sidecar_sha256": "4d4c037c548f949d31a286c36a5bd5875805c1b0afccbffd20c20db1103a62b7",
+        "world": {
+          "luma": 41.6344,
+          "rgb": [
+            41.3075,
+            42.0846,
+            40.173
+          ],
+          "rgb_mean": 41.1884
+        },
+        "lamp": {
+          "luma": 70.0813,
+          "rgb": [
+            69.7874,
+            70.5049,
+            68.6711
+          ],
+          "rgb_mean": 69.6545
+        }
+      },
+      "lamp_relative_delta": -0.47887
+    },
+    "depolvb": {
+      "map": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "2d333504a6bc1ad97b087332920929538a20e69e6e351d6414bdc687529ab4c5"
+      },
+      "script": "DepoLvB",
+      "script_source": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "b86725959d771c4704426c77ddab5b675df3c1923f746eed67731582640a55ec"
+      },
+      "script_light_literals": [
+        40,
+        70
+      ],
+      "scene_json_sha256": "ca08fce2ece766e679c0b785a8f4a85eeaf29878c76a1d81b33be462118c76ef",
+      "scene_inputs_sha256": "02b9d1a38b5f5550e27d02b65eb9e6225a96fc79079b391a36db3bab1eb6ef69",
+      "scene_daylight": true,
+      "scene_indoor": false,
+      "frames": {
+        "classic": {
+          "map": "DEPOLVB.MAP",
+          "elevation": 0,
+          "view_tile": 22110,
+          "camera": "center tile 22110",
+          "camera_turn": 0.0,
+          "view": "vanilla-framebuffer",
+          "resolution": "1920x1080",
+          "logical_resolution": "960x540",
+          "scale_factor": 2.0,
+          "renderer": "scene-gl",
+          "hero": null,
+          "sun": {
+            "setting": true,
+            "daylight": false,
+            "game_time": 792000,
+            "ambient": 58163,
+            "up": false,
+            "moon": false,
+            "height": 50.0,
+            "azimuth": 153.435,
+            "direction": [
+              -0.57493,
+              0.76604,
+              0.28746
+            ],
+            "color": [
+              1.0,
+              0.96,
+              0.88
+            ],
+            "strength": 0.0
+          },
+          "exe_sha256": "679b0a85caa106c30eaef3261b2a20fb234873d930d1d00c9b2718f7cf51258c",
+          "image_sha256": "c518734db74a098d26cadd8ad99960566849d9674a659fecd7fa25fc5b4eddd5",
+          "sidecar_sha256": "dba077bd3521bb9d00eb4458a837b3dc005ee097b0d2781cabc5906df9fd3f9f",
+          "world": {
+            "luma": 51.379,
+            "rgb": [
+              52.1582,
+              51.516,
+              48.6299
+            ],
+            "rgb_mean": 50.768
+          },
+          "clock_ladder": {
+            "22:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3384000,
+                "ambient": 58163,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": 153.435,
+                "direction": [
+                  -0.57493,
+                  0.76604,
+                  0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 51.379,
+                "rgb": [
+                  52.1582,
+                  51.516,
+                  48.6299
+                ],
+                "rgb_mean": 50.768
+              }
+            },
+            "02:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3528000,
+                "ambient": 58163,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.57493,
+                  0.76604,
+                  -0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 51.379,
+                "rgb": [
+                  52.1582,
+                  51.516,
+                  48.6299
+                ],
+                "rgb_mean": 50.768
+              }
+            },
+            "06:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3672000,
+                "ambient": 58163,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.57493,
+                  0.76604,
+                  -0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 51.379,
+                "rgb": [
+                  52.1582,
+                  51.516,
+                  48.6299
+                ],
+                "rgb_mean": 50.768
+              }
+            },
+            "09:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3780000,
+                "ambient": 58163,
+                "up": false,
+                "moon": false,
+                "height": 70.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.30591,
+                  0.93969,
+                  -0.15296
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 51.379,
+                "rgb": [
+                  52.1582,
+                  51.516,
+                  48.6299
+                ],
+                "rgb_mean": 50.768
+              }
+            }
+          },
+          "lamp": {
+            "luma": 66.1578,
+            "rgb": [
+              67.2271,
+              66.1955,
+              63.1587
+            ],
+            "rgb_mean": 65.5271
+          }
+        },
+        "3d": {
+          "map": "DEPOLVB.MAP",
+          "elevation": 0,
+          "view_tile": 22110,
+          "camera": "fixed eye=(54.14466,46.23085,79.21700), target=(4.95833,0.00000,5.43750), fov_y=25.0, near=0.1, far=400.0, screen_right=-cross(forward,world_up)",
+          "camera_turn": 0.0,
+          "view": "static-wall-plus-hero-preview",
+          "resolution": "1920x1080",
+          "logical_resolution": "960x540",
+          "scale_factor": 2.0,
+          "renderer": "scene-gl",
+          "hero": {
+            "tile": 22110,
+            "fid": 16777278,
+            "frame": 0,
+            "rotation": 0,
+            "world_anchor": [
+              4.958333333,
+              5.4375
+            ]
+          },
+          "sun": {
+            "setting": true,
+            "daylight": true,
+            "game_time": 792000,
+            "ambient": 58163,
+            "up": true,
+            "moon": true,
+            "height": 65.0,
+            "azimuth": -26.565,
+            "direction": [
+              0.378,
+              0.90631,
+              -0.189
+            ],
+            "color": [
+              0.72,
+              0.82,
+              1.0
+            ],
+            "strength": 0.3
+          },
+          "exe_sha256": "679b0a85caa106c30eaef3261b2a20fb234873d930d1d00c9b2718f7cf51258c",
+          "image_sha256": "920d729e61476ba42fdc623e664367a791fb688fa3ceef3526de41149b2fde40",
+          "sidecar_sha256": "296ab71c3a1720ae934b00e7a5abe74843bda71e5c909b4ab251ac7c4cb2984d",
+          "world": {
+            "luma": 27.6952,
+            "rgb": [
+              27.6138,
+              27.8615,
+              27.0519
+            ],
+            "rgb_mean": 27.5091
+          },
+          "clock_ladder": {
+            "22:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3384000,
+                "ambient": 58163,
+                "up": true,
+                "moon": true,
+                "height": 65.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.378,
+                  0.90631,
+                  -0.189
+                ],
+                "color": [
+                  0.72,
+                  0.82,
+                  1.0
+                ],
+                "strength": 0.3
+              },
+              "world": {
+                "luma": 27.6952,
+                "rgb": [
+                  27.6138,
+                  27.8615,
+                  27.0519
+                ],
+                "rgb_mean": 27.5091
+              }
+            },
+            "02:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3528000,
+                "ambient": 58163,
+                "up": true,
+                "moon": true,
+                "height": 65.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.378,
+                  0.90631,
+                  -0.189
+                ],
+                "color": [
+                  0.72,
+                  0.82,
+                  1.0
+                ],
+                "strength": 0.3
+              },
+              "world": {
+                "luma": 27.6952,
+                "rgb": [
+                  27.6138,
+                  27.8615,
+                  27.0519
+                ],
+                "rgb_mean": 27.5091
+              }
+            },
+            "06:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3672000,
+                "ambient": 58163,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.57493,
+                  0.76604,
+                  -0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 52.3202,
+                "rgb": [
+                  52.8817,
+                  52.4616,
+                  50.1191
+                ],
+                "rgb_mean": 51.8208
+              }
+            },
+            "09:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3780000,
+                "ambient": 58163,
+                "up": true,
+                "moon": false,
+                "height": 70.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.30591,
+                  0.93969,
+                  -0.15296
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.85
+              },
+              "world": {
+                "luma": 52.3202,
+                "rgb": [
+                  52.8817,
+                  52.4616,
+                  50.1191
+                ],
+                "rgb_mean": 51.8208
+              }
+            }
+          },
+          "lamp": {
+            "luma": 43.079,
+            "rgb": [
+              43.4052,
+              43.1168,
+              42.0282
+            ],
+            "rgb_mean": 42.8501
+          }
+        }
+      },
+      "lamp_bbox": [
+        400,
+        58,
+        584,
+        194
+      ],
+      "world_relative_delta": -0.46096,
+      "sun_disabled_control": {
+        "map": "DEPOLVB.MAP",
+        "elevation": 0,
+        "view_tile": 22110,
+        "camera": "fixed eye=(54.14466,46.23085,79.21700), target=(4.95833,0.00000,5.43750), fov_y=25.0, near=0.1, far=400.0, screen_right=-cross(forward,world_up)",
+        "camera_turn": 0.0,
+        "view": "static-wall-plus-hero-preview",
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "hero": {
+          "tile": 22110,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 0,
+          "world_anchor": [
+            4.958333333,
+            5.4375
+          ]
+        },
+        "sun": {
+          "setting": false,
+          "daylight": true,
+          "game_time": 3384000,
+          "ambient": 58163,
+          "up": false,
+          "moon": false,
+          "height": 50.0,
+          "azimuth": 153.435,
+          "direction": [
+            -0.57493,
+            0.76604,
+            0.28746
+          ],
+          "color": [
+            1.0,
+            0.96,
+            0.88
+          ],
+          "strength": 0.0
+        },
+        "exe_sha256": "679b0a85caa106c30eaef3261b2a20fb234873d930d1d00c9b2718f7cf51258c",
+        "image_sha256": "1695456dc15ee99311f746fec57d71c1c77f622a563b2a03f167fd8ddeac91d4",
+        "sidecar_sha256": "eab6e4db80b1dcc90c86f4763984b3e752ac955e183978c808657d36553260d3",
+        "world": {
+          "luma": 52.3729,
+          "rgb": [
+            53.0032,
+            52.4848,
+            50.1439
+          ],
+          "rgb_mean": 51.8773
+        },
+        "lamp": {
+          "luma": 70.7023,
+          "rgb": [
+            72.178,
+            70.6108,
+            67.3027
+          ],
+          "rgb_mean": 70.0305
+        }
+      },
+      "lamp_relative_delta": -0.34884
+    },
+    "ardead": {
+      "map": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "3f65d9fb553820dec0dd48f36d42e9a08f8775659aef8d616af9406069a66541"
+      },
+      "script": "ARDead",
+      "script_source": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "16bd2a750c72ca87970a93dd5ffec8706d200c9f59d18bb48817af9f74dfed85"
+      },
+      "script_light_literals": [
+        49,
+        100
+      ],
+      "scene_json_sha256": "5c38492ebcd3476eb6f48f864269351f94cb5cdb359faf6ad69b6c935ec6272e",
+      "scene_inputs_sha256": "97c962cd01275d77b94623b5d7edc765202a49b13340d54d5446bcac770b72ee",
+      "scene_daylight": true,
+      "scene_indoor": false,
+      "frames": {
+        "classic": {
+          "map": "ARDEAD.MAP",
+          "elevation": 0,
+          "view_tile": 16686,
+          "camera": "center tile 16686",
+          "camera_turn": 0.0,
+          "view": "vanilla-framebuffer",
+          "resolution": "1920x1080",
+          "logical_resolution": "960x540",
+          "scale_factor": 2.0,
+          "renderer": "scene-gl",
+          "hero": null,
+          "sun": {
+            "setting": true,
+            "daylight": false,
+            "game_time": 792000,
+            "ambient": 28426,
+            "up": false,
+            "moon": false,
+            "height": 50.0,
+            "azimuth": 153.435,
+            "direction": [
+              -0.57493,
+              0.76604,
+              0.28746
+            ],
+            "color": [
+              1.0,
+              0.96,
+              0.88
+            ],
+            "strength": 0.0
+          },
+          "exe_sha256": "679b0a85caa106c30eaef3261b2a20fb234873d930d1d00c9b2718f7cf51258c",
+          "image_sha256": "ee797d25b5f8f943cdd29ed1c93b91899e6cfafff0d78ce2d4174558fafcfd6c",
+          "sidecar_sha256": "d3bc41f7489da55e1444af6b7267810ef258cac468140ebff62cc87c146806e4",
+          "world": {
+            "luma": 34.4921,
+            "rgb": [
+              41.153,
+              32.318,
+              28.2162
+            ],
+            "rgb_mean": 33.8957
+          },
+          "clock_ladder": {
+            "22:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3384000,
+                "ambient": 28426,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": 153.435,
+                "direction": [
+                  -0.57493,
+                  0.76604,
+                  0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 34.4921,
+                "rgb": [
+                  41.153,
+                  32.318,
+                  28.2162
+                ],
+                "rgb_mean": 33.8957
+              }
+            },
+            "02:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3528000,
+                "ambient": 28426,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.57493,
+                  0.76604,
+                  -0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 34.4921,
+                "rgb": [
+                  41.153,
+                  32.318,
+                  28.2162
+                ],
+                "rgb_mean": 33.8957
+              }
+            },
+            "06:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3672000,
+                "ambient": 65536,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.57493,
+                  0.76604,
+                  -0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 85.784,
+                "rgb": [
+                  99.1647,
+                  82.2713,
+                  68.7761
+                ],
+                "rgb_mean": 83.404
+              }
+            },
+            "09:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3780000,
+                "ambient": 65536,
+                "up": false,
+                "moon": false,
+                "height": 70.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.30591,
+                  0.93969,
+                  -0.15296
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 85.784,
+                "rgb": [
+                  99.1647,
+                  82.2713,
+                  68.7761
+                ],
+                "rgb_mean": 83.404
+              }
+            }
+          }
+        },
+        "3d": {
+          "map": "ARDEAD.MAP",
+          "elevation": 0,
+          "view_tile": 16686,
+          "camera": "fixed eye=(42.14466,46.23085,65.71700), target=(-7.04167,0.00000,-8.06250), fov_y=25.0, near=0.1, far=400.0, screen_right=-cross(forward,world_up)",
+          "camera_turn": 0.0,
+          "view": "static-wall-plus-hero-preview",
+          "resolution": "1920x1080",
+          "logical_resolution": "960x540",
+          "scale_factor": 2.0,
+          "renderer": "scene-gl",
+          "hero": {
+            "tile": 26719,
+            "fid": 16777278,
+            "frame": 0,
+            "rotation": 0,
+            "world_anchor": [
+              9.458333333,
+              16.6875
+            ]
+          },
+          "sun": {
+            "setting": true,
+            "daylight": true,
+            "game_time": 792000,
+            "ambient": 28426,
+            "up": true,
+            "moon": true,
+            "height": 65.0,
+            "azimuth": -26.565,
+            "direction": [
+              0.378,
+              0.90631,
+              -0.189
+            ],
+            "color": [
+              0.72,
+              0.82,
+              1.0
+            ],
+            "strength": 0.3
+          },
+          "exe_sha256": "679b0a85caa106c30eaef3261b2a20fb234873d930d1d00c9b2718f7cf51258c",
+          "image_sha256": "17d45f1ed0dd242de6056a398d091d12c01d616db101ae64a00f63d3f8936f30",
+          "sidecar_sha256": "0481bb68014f56fbd3f211601767dec657b2d7e1284c7f3ac623157c1d25ab12",
+          "world": {
+            "luma": 21.5282,
+            "rgb": [
+              26.7175,
+              19.8162,
+              16.7327
+            ],
+            "rgb_mean": 21.0888
+          },
+          "clock_ladder": {
+            "22:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3384000,
+                "ambient": 28426,
+                "up": true,
+                "moon": true,
+                "height": 65.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.378,
+                  0.90631,
+                  -0.189
+                ],
+                "color": [
+                  0.72,
+                  0.82,
+                  1.0
+                ],
+                "strength": 0.3
+              },
+              "world": {
+                "luma": 21.5282,
+                "rgb": [
+                  26.7175,
+                  19.8162,
+                  16.7327
+                ],
+                "rgb_mean": 21.0888
+              }
+            },
+            "02:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3528000,
+                "ambient": 28426,
+                "up": true,
+                "moon": true,
+                "height": 65.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.378,
+                  0.90631,
+                  -0.189
+                ],
+                "color": [
+                  0.72,
+                  0.82,
+                  1.0
+                ],
+                "strength": 0.3
+              },
+              "world": {
+                "luma": 21.5282,
+                "rgb": [
+                  26.7175,
+                  19.8162,
+                  16.7327
+                ],
+                "rgb_mean": 21.0888
+              }
+            },
+            "06:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3672000,
+                "ambient": 65536,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.57493,
+                  0.76604,
+                  -0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 85.7879,
+                "rgb": [
+                  99.1469,
+                  82.2697,
+                  68.8652
+                ],
+                "rgb_mean": 83.4273
+              }
+            },
+            "09:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3780000,
+                "ambient": 65536,
+                "up": true,
+                "moon": false,
+                "height": 70.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.30591,
+                  0.93969,
+                  -0.15296
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 1.0
+              },
+              "world": {
+                "luma": 85.7879,
+                "rgb": [
+                  99.1469,
+                  82.2697,
+                  68.8652
+                ],
+                "rgb_mean": 83.4273
+              }
+            }
+          }
+        }
+      },
+      "world_relative_delta": -0.37585,
+      "sun_disabled_control": {
+        "map": "ARDEAD.MAP",
+        "elevation": 0,
+        "view_tile": 16686,
+        "camera": "fixed eye=(42.14466,46.23085,65.71700), target=(-7.04167,0.00000,-8.06250), fov_y=25.0, near=0.1, far=400.0, screen_right=-cross(forward,world_up)",
+        "camera_turn": 0.0,
+        "view": "static-wall-plus-hero-preview",
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "hero": {
+          "tile": 26719,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 0,
+          "world_anchor": [
+            9.458333333,
+            16.6875
+          ]
+        },
+        "sun": {
+          "setting": false,
+          "daylight": true,
+          "game_time": 3384000,
+          "ambient": 28426,
+          "up": false,
+          "moon": false,
+          "height": 50.0,
+          "azimuth": 153.435,
+          "direction": [
+            -0.57493,
+            0.76604,
+            0.28746
+          ],
+          "color": [
+            1.0,
+            0.96,
+            0.88
+          ],
+          "strength": 0.0
+        },
+        "exe_sha256": "679b0a85caa106c30eaef3261b2a20fb234873d930d1d00c9b2718f7cf51258c",
+        "image_sha256": "bb475513a0718bd7471e95cbc2ffd1c0a4cfb8d5fd874fa6c2bbd73a00045edf",
+        "sidecar_sha256": "1554eb46fd5a2d0bdbcd12b32e3ba4b589b7e3dd4ad04c03d009681c0296c25e",
+        "world": {
+          "luma": 36.3713,
+          "rgb": [
+            43.2509,
+            34.4214,
+            28.3679
+          ],
+          "rgb_mean": 35.3467
+        }
+      }
+    },
+    "vctycocl": {
+      "map": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "1f41a6a02513a2d569e21f80a313fdf8dd40dcec14db854f6faafbf89abf4312"
+      },
+      "script": "VCtyCocl",
+      "script_source": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "2675d8f86a015fc911dcfa1bb0870379bb3cb0efb17a97663ab9912a04bc4aa5"
+      },
+      "script_light_literals": [
+        49,
+        100
+      ],
+      "scene_json_sha256": "31f3c92563a23734f2d661bd1fc91d85b304fbaf0b62338999b4c84d24e04c80",
+      "scene_inputs_sha256": "10a59bf61faf5cd2cabb424a77c7bfb8ffa8aff71cd72d321b7d4a54ff8aaf61",
+      "scene_daylight": true,
+      "scene_indoor": false,
+      "frames": {
+        "classic": {
+          "map": "VCTYCOCL.MAP",
+          "elevation": 0,
+          "view_tile": 19292,
+          "camera": "center tile 19292",
+          "camera_turn": 0.0,
+          "view": "vanilla-framebuffer",
+          "resolution": "1920x1080",
+          "logical_resolution": "960x540",
+          "scale_factor": 2.0,
+          "renderer": "scene-gl",
+          "hero": null,
+          "sun": {
+            "setting": true,
+            "daylight": false,
+            "game_time": 792000,
+            "ambient": 28426,
+            "up": false,
+            "moon": false,
+            "height": 50.0,
+            "azimuth": 153.435,
+            "direction": [
+              -0.57493,
+              0.76604,
+              0.28746
+            ],
+            "color": [
+              1.0,
+              0.96,
+              0.88
+            ],
+            "strength": 0.0
+          },
+          "exe_sha256": "679b0a85caa106c30eaef3261b2a20fb234873d930d1d00c9b2718f7cf51258c",
+          "image_sha256": "3592cdc632b7f947bd79317333056a66a7bb30a97d4889a555bb34ad5891016f",
+          "sidecar_sha256": "0da9eae9048cae6284aad9ae77998cb57e5903fd73e746bb9bd981140ceca8bb",
+          "world": {
+            "luma": 42.2568,
+            "rgb": [
+              44.4598,
+              41.9105,
+              38.2618
+            ],
+            "rgb_mean": 41.544
+          },
+          "clock_ladder": {
+            "22:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3384000,
+                "ambient": 28426,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": 153.435,
+                "direction": [
+                  -0.57493,
+                  0.76604,
+                  0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 42.2568,
+                "rgb": [
+                  44.4598,
+                  41.9105,
+                  38.2618
+                ],
+                "rgb_mean": 41.544
+              }
+            },
+            "02:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3528000,
+                "ambient": 28426,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.57493,
+                  0.76604,
+                  -0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 42.2568,
+                "rgb": [
+                  44.4598,
+                  41.9105,
+                  38.2618
+                ],
+                "rgb_mean": 41.544
+              }
+            },
+            "06:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3672000,
+                "ambient": 65536,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.57493,
+                  0.76604,
+                  -0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 98.875,
+                "rgb": [
+                  105.0612,
+                  98.1568,
+                  86.3473
+                ],
+                "rgb_mean": 96.5218
+              }
+            },
+            "09:00": {
+              "sun": {
+                "setting": true,
+                "daylight": false,
+                "game_time": 3780000,
+                "ambient": 65536,
+                "up": false,
+                "moon": false,
+                "height": 70.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.30591,
+                  0.93969,
+                  -0.15296
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 98.875,
+                "rgb": [
+                  105.0612,
+                  98.1568,
+                  86.3473
+                ],
+                "rgb_mean": 96.5218
+              }
+            }
+          }
+        },
+        "3d": {
+          "map": "VCTYCOCL.MAP",
+          "elevation": 0,
+          "view_tile": 19292,
+          "camera": "fixed eye=(45.14466,46.23085,72.21700), target=(-4.04167,0.00000,-1.56250), fov_y=25.0, near=0.1, far=400.0, screen_right=-cross(forward,world_up)",
+          "camera_turn": 0.0,
+          "view": "static-wall-plus-hero-preview",
+          "resolution": "1920x1080",
+          "logical_resolution": "960x540",
+          "scale_factor": 2.0,
+          "renderer": "scene-gl",
+          "hero": {
+            "tile": 19292,
+            "fid": 16777278,
+            "frame": 0,
+            "rotation": 0,
+            "world_anchor": [
+              -4.041666667,
+              -1.5625
+            ]
+          },
+          "sun": {
+            "setting": true,
+            "daylight": true,
+            "game_time": 792000,
+            "ambient": 28426,
+            "up": true,
+            "moon": true,
+            "height": 65.0,
+            "azimuth": -26.565,
+            "direction": [
+              0.378,
+              0.90631,
+              -0.189
+            ],
+            "color": [
+              0.72,
+              0.82,
+              1.0
+            ],
+            "strength": 0.3
+          },
+          "exe_sha256": "679b0a85caa106c30eaef3261b2a20fb234873d930d1d00c9b2718f7cf51258c",
+          "image_sha256": "a73b48d254818bf5fb337622997a9ff7b0be1835203c2e514ee74ab13a325fa5",
+          "sidecar_sha256": "468e2336711c1251be20b89b13698f214f10a873f00ca6e1e4191545b3f3a70d",
+          "world": {
+            "luma": 27.5214,
+            "rgb": [
+              29.508,
+              27.2888,
+              23.5088
+            ],
+            "rgb_mean": 26.7685
+          },
+          "clock_ladder": {
+            "22:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3384000,
+                "ambient": 28426,
+                "up": true,
+                "moon": true,
+                "height": 65.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.378,
+                  0.90631,
+                  -0.189
+                ],
+                "color": [
+                  0.72,
+                  0.82,
+                  1.0
+                ],
+                "strength": 0.3
+              },
+              "world": {
+                "luma": 27.5214,
+                "rgb": [
+                  29.508,
+                  27.2888,
+                  23.5088
+                ],
+                "rgb_mean": 26.7685
+              }
+            },
+            "02:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3528000,
+                "ambient": 28426,
+                "up": true,
+                "moon": true,
+                "height": 65.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.378,
+                  0.90631,
+                  -0.189
+                ],
+                "color": [
+                  0.72,
+                  0.82,
+                  1.0
+                ],
+                "strength": 0.3
+              },
+              "world": {
+                "luma": 27.5214,
+                "rgb": [
+                  29.508,
+                  27.2888,
+                  23.5088
+                ],
+                "rgb_mean": 26.7685
+              }
+            },
+            "06:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3672000,
+                "ambient": 65536,
+                "up": false,
+                "moon": false,
+                "height": 50.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.57493,
+                  0.76604,
+                  -0.28746
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 0.0
+              },
+              "world": {
+                "luma": 98.3135,
+                "rgb": [
+                  104.3996,
+                  97.6487,
+                  85.7742
+                ],
+                "rgb_mean": 95.9408
+              }
+            },
+            "09:00": {
+              "sun": {
+                "setting": true,
+                "daylight": true,
+                "game_time": 3780000,
+                "ambient": 65536,
+                "up": true,
+                "moon": false,
+                "height": 70.0,
+                "azimuth": -26.565,
+                "direction": [
+                  0.30591,
+                  0.93969,
+                  -0.15296
+                ],
+                "color": [
+                  1.0,
+                  0.96,
+                  0.88
+                ],
+                "strength": 1.0
+              },
+              "world": {
+                "luma": 98.3135,
+                "rgb": [
+                  104.3996,
+                  97.6487,
+                  85.7742
+                ],
+                "rgb_mean": 95.9408
+              }
+            }
+          }
+        }
+      },
+      "world_relative_delta": -0.34871,
+      "sun_disabled_control": {
+        "map": "VCTYCOCL.MAP",
+        "elevation": 0,
+        "view_tile": 19292,
+        "camera": "fixed eye=(45.14466,46.23085,72.21700), target=(-4.04167,0.00000,-1.56250), fov_y=25.0, near=0.1, far=400.0, screen_right=-cross(forward,world_up)",
+        "camera_turn": 0.0,
+        "view": "static-wall-plus-hero-preview",
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "hero": {
+          "tile": 19292,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 0,
+          "world_anchor": [
+            -4.041666667,
+            -1.5625
+          ]
+        },
+        "sun": {
+          "setting": false,
+          "daylight": true,
+          "game_time": 3384000,
+          "ambient": 28426,
+          "up": false,
+          "moon": false,
+          "height": 50.0,
+          "azimuth": 153.435,
+          "direction": [
+            -0.57493,
+            0.76604,
+            0.28746
+          ],
+          "color": [
+            1.0,
+            0.96,
+            0.88
+          ],
+          "strength": 0.0
+        },
+        "exe_sha256": "679b0a85caa106c30eaef3261b2a20fb234873d930d1d00c9b2718f7cf51258c",
+        "image_sha256": "3380d0ec9e1ffacb88661530f95ee5c6280d5c4d7b5c1df3b6f1effca726ad41",
+        "sidecar_sha256": "9666d00671eaea77353639eccf67490f7af85097ff740b4d0df4a81b68c8e854",
+        "world": {
+          "luma": 42.7089,
+          "rgb": [
+            45.6726,
+            42.4568,
+            36.2341
+          ],
+          "rgb_mean": 41.4545
+        }
+      }
+    }
+  }
+}
