@@ -304,9 +304,9 @@ bool gStairsProbe = false;
 // Requested destination map for --dev-stairs-probe=<name>; empty for the
 // bare flag (same-map elevation change only).
 char gStairsProbeDestination[16] = {};
-// The stairs tile the boot probe picked; -1 until stage 500 teleports the
-// hero next to it, so stage 501 can project the click a frame later.
-static int gStairsProbeTile = -1;
+int gStairsProbeRequestedTile = -1;
+// Stage 501 picks the object selected by stage 500 after the view recentres.
+Object* gStairsProbeObject = nullptr;
 char gExitProbeDestination[16] = {};
 char gExitExpectedMap[16] = {};
 int gExitExpectedElevation = -1;
@@ -988,7 +988,7 @@ static bool applyElevationChange(int elevation)
 // One candidate check shared by the search and fallback. A Grid floor is the
 // engine's blank floor frame; this only rejects blank cells and known blockers,
 // and does not claim to prove path connectivity from the current tile.
-bool elevationTileFree(int tile, int elevation)
+static bool elevationTileFree(int tile, int elevation, Object* climber)
 {
     if (tile <= 0 || !hexGridTileIsValid(tile) || !elevationIsValid(elevation)) {
         return false;
@@ -1002,13 +1002,18 @@ bool elevationTileFree(int tile, int elevation)
     if (floorTileFrmId.frameId<TileFrameId>() == TileFrameId::Grid) {
         return false;
     }
-    if (_obj_blocking_at(nullptr, tile, static_cast<MapElevation>(elevation)) != nullptr) {
+    if (_obj_blocking_at(climber, tile, static_cast<MapElevation>(elevation)) != nullptr) {
         return false;
     }
-    if (_obj_scroll_blocking_at(tile, static_cast<MapElevation>(elevation)) == 0) {
+    if (climber == nullptr && _obj_scroll_blocking_at(tile, static_cast<MapElevation>(elevation)) == 0) {
         return false;
     }
     return true;
+}
+
+bool elevationTileFree(int tile, int elevation)
+{
+    return elevationTileFree(tile, elevation, nullptr);
 }
 
 // The free pick with the walk-out check: every candidate must be able to
@@ -1546,6 +1551,17 @@ bool parseOption(const char* arg)
         strncpy(gStairsProbeDestination, arg + 19, sizeof(gStairsProbeDestination) - 1);
         gStairsProbeDestination[sizeof(gStairsProbeDestination) - 1] = '\0';
         gPickProbeStage = 500;
+        return true;
+    }
+    if (strncmp(arg, "--dev-stairs-tile=", 18) == 0) {
+        int tile;
+        char trailing;
+        if (sscanf(arg + 18, "%d%c", &tile, &trailing) == 1 && tile >= 0 && tile < HEX_GRID_SIZE) {
+            gStairsProbeRequestedTile = tile;
+        } else {
+            gStairsProbeRequestedTile = HEX_GRID_SIZE;
+            fprintf(stderr, "devtools: invalid stairs source tile '%s'\n", arg + 18);
+        }
         return true;
     }
     const char* exitExpectedPrefix = "--dev-exit-expected=";
@@ -2756,6 +2772,24 @@ void update()
             // The walk handler reads the live cursor, not just the event's
             // coordinates. Resample at dispatch after the intervening input.
             _mouse_set_position(gPickProbeClick[0], gPickProbeClick[1]);
+            if (gStairsProbe) {
+                const Object* pointed = gameMouseGetObjectUnderCursor(OBJ_TYPE_INVALID, true, gElevation);
+                if (FILE* log = fopen(devLogPath("devprobe.log").c_str(), "a")) {
+                    fprintf(log, "stairs use target: id=%d pid=%08x tile=%d at (%d,%d)\n",
+                        pointed != nullptr ? pointed->id : -1,
+                        pointed != nullptr ? static_cast<unsigned int>(pointed->pid) : 0,
+                        pointed != nullptr ? pointed->tile : -1, gPickProbeClick[0], gPickProbeClick[1]);
+                    if (pointed != gStairsProbeObject) {
+                        fprintf(log, "stairs probe failed: use target changed before dispatch\n");
+                    }
+                    fclose(log);
+                }
+                if (pointed != gStairsProbeObject) {
+                    gPickProbeClick[0] = gPickProbeClick[1] = -1;
+                    finishPickProbe();
+                    return;
+                }
+            }
         }
         _gmouse_handle_event(gPickProbeClick[0], gPickProbeClick[1], MOUSE_EVENT_LEFT_BUTTON_UP);
         if (gPickProbeExitPending) {
@@ -2818,7 +2852,7 @@ void update()
                     gStairsProbe ? "stairs" : "exit",
                     gExitProbeDestination[0] != '\0' || gStairsProbe ? gExitProbeSource : "KLAMALL",
                     gExitProbeDestination[0] != '\0' || gStairsProbe ? gExitProbeSourceMap : 10,
-                    gExitProbeDestination[0] != '\0' || gStairsProbe ? (gStairsProbe ? gStairsProbeTile : gExitProbeSourceTile) : 28078,
+                    gExitProbeDestination[0] != '\0' || gStairsProbe ? gExitProbeSourceTile : 28078,
                     target, gMapHeader.name, gMapHeader.index, gDude->elevation, gDude->tile, gPickProbeExitWaitFrames,
                     mapGetLoadSerial());
                 fclose(log);
@@ -3204,6 +3238,7 @@ void finishPickProbe()
     }
     gPickProbeExitPending = false;
     gPickProbeStage = 0;
+    gStairsProbeObject = nullptr;
 }
 
 // The point must sit inside an object's hex on the scene's picture: the
@@ -3213,6 +3248,40 @@ static const int kHexScan[][2] = {
     {16, 8}, {0, 0}, {16, 0}, {16, 16}, {0, 8}, {32, 8},
     {16, -8}, {-16, 8}, {16, 24}, {24, 4}, {8, 4}, {24, 12},
 };
+
+bool findStairsUsePoint(Object* stairs, int* mouseX, int* mouseY)
+{
+    FrmImage art;
+    if (!art.lock(FrmId(stairs), stairs->frame, stairs->rotation) || art.getData() == nullptr) return false;
+
+    double origin[2];
+    scene_renderer::gameViewTilePixel(stairs->tile, origin);
+    origin[0] += stairs->x + art.getXOffset() - art.getWidth() / 2;
+    origin[1] += stairs->y + art.getYOffset() - art.getHeight() + 1;
+    const int width = art.getWidth();
+    const int height = art.getHeight();
+    const int stepX = std::max(1, width / 12);
+    const int stepY = std::max(1, height / 12);
+    // A ladder's ground hex can pick unrelated scenery. Sample its visible
+    // art and use the same unfiltered object pick as the arrow click.
+    for (int y = stepY / 2; y < height; y += stepY) {
+        for (int x = stepX / 2; x < width; x += stepX) {
+            if (art.getData()[y * width + x] == 0) continue;
+            double screenX, screenY;
+            if (!scene_renderer::staticScreenFromGamePixel(origin[0] + x, origin[1] + y, &screenX, &screenY)) continue;
+            const int cx = static_cast<int>(screenX);
+            const int cy = static_cast<int>(screenY);
+            if (windowGetAtPoint(cx, cy) != gIsoWindow || mapEdgeIsOverClippedArea(cx, cy)) continue;
+            Object* pointed = nullptr;
+            if (scene::pickObject(cx, cy, OBJ_TYPE_INVALID, true, &pointed) && pointed == stairs) {
+                *mouseX = cx;
+                *mouseY = cy;
+                return true;
+            }
+        }
+    }
+    return false;
+}
 
 // --dev-pick-probe, one step per presented frame of the scene.
 void runPickProbe()
@@ -3596,6 +3665,7 @@ void runPickProbe()
                 continue;
             }
             if (builtTile == -1) continue;
+            if (gStairsProbeRequestedTile >= 0 && object->tile != gStairsProbeRequestedTile) continue;
             const MapElevation destinationElevation = builtTileGetElevation(builtTile);
             if (gStairsProbeDestination[0] != '\0') {
                 // Cross-map mode: any elevation, the destination map must be
@@ -3611,10 +3681,15 @@ void runPickProbe()
                 if (destinationMap > 0 && destinationMap != gMapHeader.index) continue;
             }
             int nearTile = -1;
-            for (int direction = ROTATION_FIRST; direction <= ROTATION_LAST; direction++) {
+            // The normal climb-up action always walks to the SE hex. A
+            // scroll marker can limit the camera without blocking that use.
+            const bool climbsUp = proto->scenery.type == SCENERY_TYPE_LADDER_UP;
+            const int first = climbsUp ? ROTATION_SE : ROTATION_FIRST;
+            const int last = climbsUp ? ROTATION_SE : ROTATION_LAST;
+            for (int direction = first; direction <= last; direction++) {
                 const int candidate = tileGetTileInDirection(object->tile, static_cast<Rotation>(direction), 1);
                 if (hexGridTileIsValid(candidate) && !exitTiles.test(candidate)
-                    && elevationTileFree(candidate, gElevation)) {
+                    && elevationTileFree(candidate, gElevation, climbsUp ? gDude : nullptr)) {
                     nearTile = candidate;
                     break;
                 }
@@ -3630,18 +3705,23 @@ void runPickProbe()
             }
         }
         if (chosen == nullptr || approachTile < 0) {
-            note("stairs probe failed: no reachable stairs on %s e%d dest=%s (stairs=%d ladderUp=%d ladderDown=%d elevator=%d otherScenery=%d)\n",
+            note("stairs probe failed: no reachable stairs on %s e%d dest=%s requestedTile=%d (stairs=%d ladderUp=%d ladderDown=%d elevator=%d otherScenery=%d)\n",
                 gMapHeader.name, static_cast<int>(gElevation),
                 gStairsProbeDestination[0] != '\0' ? gStairsProbeDestination : "(same-map elevation)",
-                stairsSeen, ladderUpSeen, ladderDownSeen, elevatorSeen, otherSeen);
+                gStairsProbeRequestedTile, stairsSeen, ladderUpSeen, ladderDownSeen, elevatorSeen, otherSeen);
             finishPickProbe();
         } else {
             gExitProbeMap = gStairsProbeDestination[0] != '\0' ? chosenDestinationMap : gMapHeader.index;
             gExitProbeTile = builtTileGetTile(chosenBuiltTile);
             gExitProbeElevation = builtTileGetElevation(chosenBuiltTile);
             gExitProbeSourceMap = gMapHeader.index;
-            gStairsProbeTile = chosen->tile;
+            gStairsProbeObject = chosen;
+            gExitProbeSourceTile = chosen->tile;
             stripMapExtension(gMapHeader.name, gExitProbeSource, sizeof(gExitProbeSource));
+            note("stairs selected: source=%s/e%d/%d id=%d pid=%08x approach=%d dest=map%d/e%d/%d\n",
+                gExitProbeSource, static_cast<int>(gElevation), gExitProbeSourceTile, chosen->id,
+                static_cast<unsigned int>(chosen->pid), approachTile, gExitProbeMap,
+                static_cast<int>(gExitProbeElevation), gExitProbeTile);
             objectSetLocation(gDude, approachTile, gElevation, nullptr);
             gEgg->x = 0;
             gEgg->y = 0;
@@ -3651,32 +3731,10 @@ void runPickProbe()
             // The projection and the click wait for the next tick: the scene
             // needs a frame around the new centre before a hex pick lands.
         }
-    } else if (stage == 501 && gStairsProbe && gStairsProbeTile >= 0) {
-        double pixel[2], x = -1.0, y = -1.0;
-        bool projected = false;
-        scene_renderer::gameViewTilePixel(gStairsProbeTile, pixel);
-        for (const auto& offset : kHexScan) {
-            double sx = 0.0;
-            double sy = 0.0;
-            if (!scene_renderer::staticScreenFromGamePixel(pixel[0] + offset[0], pixel[1] + offset[1], &sx, &sy)) {
-                continue;
-            }
-            const int cx = static_cast<int>(sx);
-            const int cy = static_cast<int>(sy);
-            if (windowGetAtPoint(cx, cy) != gIsoWindow) continue;
-            if (tileUnderMouse(cx, cy) != gStairsProbeTile) continue;
-            x = sx;
-            y = sy;
-            projected = true;
-            break;
-        }
-        const int mx = projected ? static_cast<int>(x) : -1;
-        const int my = projected ? static_cast<int>(y) : -1;
-        const bool picked = projected && windowGetAtPoint(mx, my) == gIsoWindow
-            && tileUnderMouse(mx, my) == gStairsProbeTile;
-        if (!picked) {
-            note("stairs probe failed: stairs not pickable stairs=%d projected=%d at (%d,%d) pickedTile=%d\n",
-                gStairsProbeTile, projected ? 1 : 0, mx, my, tileUnderMouse(mx, my));
+    } else if (stage == 501 && gStairsProbeObject != nullptr) {
+        int mx, my;
+        if (!findStairsUsePoint(gStairsProbeObject, &mx, &my)) {
+            note("stairs probe failed: no usable point on selected stairs=%d\n", gExitProbeSourceTile);
             finishPickProbe();
         } else {
             // An interactive object: the arrow lets the hover pick the
@@ -3688,7 +3746,7 @@ void runPickProbe()
             gPickProbeExitPending = true;
             gPickProbeExitWaitFrames = 0;
             note("stairs probe queued: source=%s/%d stairs=%d dest=map%d/e%d/%d at (%d,%d)\n",
-                gExitProbeSource, gExitProbeSourceMap, gStairsProbeTile,
+                gExitProbeSource, gExitProbeSourceMap, gExitProbeSourceTile,
                 gExitProbeMap, static_cast<int>(gExitProbeElevation), gExitProbeTile, mx, my);
         }
     } else if (stage == 500) {
