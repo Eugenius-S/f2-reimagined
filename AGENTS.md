@@ -222,14 +222,15 @@ reviewed: no        # see Review
 ```
 
 `tools/tasks.ps1` shows the board; `-Next <you>` prints the task to take:
-your own doing task, else a stale one (no commit on its branch for three
-days), else the top free `todo` in the board order (`tier`, then
-`priority`, then the id). Never skip past a tier 0 task (a crash or a
+continue eligible assigned work first, then take eligible free or stale work.
+Within each group sort by tier, priority and task number. Skip owner
+fly-throughs, blocked tasks, unmet dependencies and other active claims.
+Continue the existing PR when the task has one. Never skip past a tier 0 task (a crash or a
 blocker). Finish the task you took before taking
 another: a hard task is split (step 4), not handed over.
 
 The owner sees and orders the board in Polka: the folder `!F2R board` next
-to the checkouts, `polka.html`. `py -3 "../!F2R board/update_board.py"`
+to the checkouts. Open `Полка.html`. `py -3 "../!F2R board/_app/update_board.py"`
 (from a checkout) syncs it
 both ways; run it after a merge that changes a task file, and when the owner
 says he added cards. His edits come back as a PR named `board: the owner's
