@@ -2,11 +2,11 @@
 id: 147
 title: Map exits, elevations and the world map come back in 3D
 milestone: M1
-status: doing
-owner: glm
+status: blocked
+owner: gpt
 suggested: gpt
 priority: high
-tier: 2
+tier: 0
 claude-only: no
 user-check: yes
 depends-on: []
@@ -40,6 +40,26 @@ from the old map, no long 2D frame, the camera on the hero.
 - ctest passes; the regression stays pixel for pixel.
 
 ## Log
+
+### 2026-12-04 gpt: blocked on ladder input and regression fixtures
+
+- **Seven ladder directions.** Two isolated attempts per route produced no
+  verified arrival. The probe left the hero idle after clicking, rejected
+  the approach, or selected a different ladder. Resume each row when an
+  isolated fixture can reach a verified approach to the exact authored
+  ladder and dispatch its normal use action. Verify the actual arrival
+  tuple and capture the first presented 3D frame and the preceding
+  hand-off. The open routes are KLAMALL/e0/10690, KLARATCV/e0/16748 and
+  20090, KLARATCV/e1/13478, KLARATCV/e2/17072 and 18712, and
+  KLATOXCV/e1/15148. [Attempt arguments, expected destinations and outcomes](../runs/147-map-transitions-keep-3d/authored-20261204/ladder-attempts.log)
+- **Three e1 regression views.** The private installation has only e0
+  data for DENBUS2, NCR1 and RNDBESS. At DENBUS2/e1/1110,
+  NCR1/e1/20106 and RNDBESS/e1/20100 both builds rejected the requested
+  floor twice and captured ARTEMPLE/e0. Resume when an authorized
+  isolated installation contains the authored e1 data for those maps.
+  Capture both builds with the same resources, cache and fixed-view
+  settings. Require the intended map, floor and camera tile before
+  counting zero-tolerance pixel matches. [Both attempts](../runs/147-map-transitions-keep-3d/authored-20261204/pair-capture-blockers.txt)
 
 ### 2026-11-28 independent Windows evidence review
 
