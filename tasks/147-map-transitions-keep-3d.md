@@ -52,6 +52,11 @@ from the old map, no long 2D frame, the camera on the hero.
   hand-off. The open routes are KLAMALL/e0/10690, KLARATCV/e0/16748 and
   20090, KLARATCV/e1/13478, KLARATCV/e2/17072 and 18712, and
   KLATOXCV/e1/15148. [Attempt arguments, expected destinations and outcomes](../runs/147-map-transitions-keep-3d/authored-20261204/ladder-attempts.log)
+  The targeted retest of KLARATCV/e2/17072 below reached the normal
+  climb approach at 17272. Two exact attempts found no usable cursor
+  point from there. Continue that row when the private fixture provides
+  a visible point that picks this ladder from a walkable position with
+  a normal route to its southeast climb hex.
 - **Three e1 regression views.** The private installation has only e0
   data for DENBUS2, NCR1 and RNDBESS. At DENBUS2/e1/1110,
   NCR1/e1/20106 and RNDBESS/e1/20100 both builds rejected the requested
@@ -767,3 +772,36 @@ Clean Windows Release for `7a3b4196` has executable SHA-256
 CTest passed 35/35 and snapshot-output passed 56 checks. The fixed-view
 `entrance` control on that executable matched clean main at zero
 pixel tolerance. The 154-row paired record above remains on `f8fc847e`.
+
+### 2026-12-04 gpt: exact stair target and climb approach
+
+The opt-in stairs probe now looks for the selected object through the
+normal unfiltered 3D object picker and rechecks it before sending a use
+click. It accepts `--dev-stairs-tile=<source hex>` with
+`--dev-stairs-probe` to pin a route. A ladder up uses the southeast
+approach required by the engine's normal climb action. The probe accepts
+the hero already on that hex and checks movement blockers separately
+from camera scroll markers.
+
+| Authored object | Expected destination | Actual selection and result |
+| --- | --- | --- |
+| KLARATCV/e1/14918, ladder down, PID `0x020003d1` | KLARATCV/e2/17674 | Selected and clicked object 284 at (449,185). The hero moved from approach 15117 to e2/17674. Frame 731 was the first e2 present, in 3D with the hero and HUD visible. No 2D present intervened. |
+| KLARATCV/e2/17072, ladder up, PID `0x0200008b` | KLARATCV/e1/15119 | Selected object 5238 with the hero at the southeast approach, 17272. Both exact attempts reported `no usable point on selected stairs=17072`. The capture shows the source floor. There was no use dispatch or e1 arrival. |
+
+Before the pick change the ground-hex click for 17072 resolved to
+another scenery object (ID 240, PID `0x020003ce`, tile 18676).
+The object-pick change alone found the right ladder while the hero
+stood on another side at 16872. That click left the hero idle.
+[Probe journals and presented frames](../runs/147-map-transitions-keep-3d/stair-target-20261204/).
+
+Reproduce with the isolated game and cache, `--dev-new-game
+--dev-map=klaratcv --dev-transition-watch --dev-stairs-probe` and
+`--dev-elevation=2 --dev-hero-tile=17272 --dev-stairs-tile=17072`.
+The control uses `--dev-elevation=1 --dev-hero-tile=15118
+--dev-stairs-tile=14918`. The stamped control is Release
+`4e49c21948d82a2c3ecc5f09ff108b2c1f4358b5` (exe SHA-256
+`113df5fc0c99c21ee95c1ef3ed1cd05bfcdf80c9a334938f4c72c6867f59cd8b`).
+The blocked repeat used the same probe source with a stale embedded
+revision from the incremental build. Its executable SHA-256 is
+`157dcc43e97393a985b9535e7a783e99a12819a918bfcb52909999fb7d8ffcdc`.
+Windows Release, CTest 35/35 and snapshot-output 56 checks passed.
