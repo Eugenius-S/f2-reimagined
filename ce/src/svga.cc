@@ -853,7 +853,7 @@ static void renderPresentBody()
                 scene_renderer::perfCpuMark("pre_draw");
                 // 273: while a cache builds on entry, the plane's texture is
                 // the game's own current picture, uploaded before the draw.
-                scene_renderer::uploadWaitFrame(gSdlSurface);
+                scene_renderer::uploadWaitFrame();
                 scene_renderer::drawStaticHeroPreview();
                 scene_renderer::perfCpuMark("draw");
                 scene_renderer::perfMark("scene");

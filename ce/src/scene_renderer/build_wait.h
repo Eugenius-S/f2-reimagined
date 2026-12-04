@@ -1,8 +1,6 @@
 #ifndef FALLOUT_SCENE_RENDERER_BUILD_WAIT_H
 #define FALLOUT_SCENE_RENDERER_BUILD_WAIT_H
 
-struct SDL_Surface;
-
 namespace fallout {
 namespace scene_renderer {
 
@@ -18,7 +16,7 @@ bool waitPlaneActive();
 void setWaitPlane(bool on);
 // The game's current indexed frame as the plane's texture, uploaded before
 // the scene draw while waiting. Cheap no-op when the wait is not on.
-void uploadWaitFrame(SDL_Surface* indexed);
+void uploadWaitFrame();
 // The waiting state itself: sky, then the frame lying on the ground plane.
 // Draws nothing when the wait is off or nothing was uploaded yet.
 void drawWaitPlane();

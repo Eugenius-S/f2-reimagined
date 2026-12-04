@@ -9,6 +9,7 @@
 #include <SDL.h>
 #include <vector>
 
+#include "../color.h"
 #include "../geometry.h"
 #include "../map.h"
 #include "../window_manager.h"
@@ -79,9 +80,9 @@ void setWaitPlane(bool on)
     gWaitCaptured = false;
 }
 
-void uploadWaitFrame(SDL_Surface* indexed)
+void uploadWaitFrame()
 {
-    if (!gWaitOn || indexed == nullptr || indexed->format == nullptr || indexed->format->palette == nullptr) return;
+    if (!gWaitOn) return;
     const int load = mapGetLoadSerial();
     const int elevation = static_cast<int>(gElevation);
     const Uint32 now = SDL_GetTicks();
@@ -99,17 +100,16 @@ void uploadWaitFrame(SDL_Surface* indexed)
     mapRenderWholeIsoWindow();
 
     gWaitRgba.resize(static_cast<size_t>(width) * height * 4);
-    const SDL_Palette* palette = indexed->format->palette;
+    // The reveal fade changes the UI palette, while the ground art uses
+    // the map palette with the player's brightness applied.
     for (int y = 0; y < height; y++) {
         const unsigned char* row = isoBuffer + static_cast<size_t>(y) * width;
         unsigned char* out = gWaitRgba.data() + static_cast<size_t>(y) * width * 4;
         for (int x = 0; x < width; x++) {
-            const unsigned char index = row[x];
-            if (index >= palette->ncolors) continue;
-            const SDL_Color& color = palette->colors[index];
-            out[x * 4 + 0] = color.r;
-            out[x * 4 + 1] = color.g;
-            out[x * 4 + 2] = color.b;
+            const auto* color = _cmap + row[x] * 3;
+            out[x * 4 + 0] = _currentGammaTable[color[0]] << 2;
+            out[x * 4 + 1] = _currentGammaTable[color[1]] << 2;
+            out[x * 4 + 2] = _currentGammaTable[color[2]] << 2;
             out[x * 4 + 3] = 255;
         }
     }

@@ -3113,7 +3113,8 @@ bool suppressInitialSceneEnable()
 
 bool sceneStartupReady()
 {
-    return !gEnabled || (gStartupTargetSettled && !gPendingElevation && !gStartupTargetAwaitingFinal);
+    return !gEnabled || ((gStartupMap[0] == '\0' || gStartupApplied)
+        && gStartupTargetSettled && !gPendingElevation && !gStartupTargetAwaitingFinal);
 }
 
 void applyStartupTarget()
@@ -4635,6 +4636,11 @@ static void observeCacheBuildFrame(const char* mode)
     if (!watch || !gEnabled || !sceneStartupReady() || mapIsTransitioning() || isoIsDisabled()
         || gameGetState() != GameState::Normal || GameMode::getCurrentGameMode() != GameMode::kNone
         || gMapHeader.name[0] == '\0') return;
+    Rect mapWindow;
+    if (windowGetRect(gIsoWindow, &mapWindow) != 0
+        || windowGetAtPoint((mapWindow.left + mapWindow.right) / 2, (mapWindow.top + mapWindow.bottom) / 2) != gIsoWindow) {
+        return;
+    }
 
     static int lastLoad = -1;
     static int lastElevation = -1;
