@@ -47,6 +47,10 @@ param(
     [int]$WaitMinutes = 30,
     [switch]$Probe,
     [string]$ExitProbeDestination,
+    # Actual map:elevation:tile to require after the gate loads a local map.
+    # Required for world. Named exits otherwise use the authored destination.
+    [ValidatePattern('\A[a-zA-Z0-9_]{1,15}:[0-2]:[0-9]{1,5}\z')]
+    [string]$ExitExpected,
     [switch]$TransitionWatch,
     [switch]$Combat,
     [ValidateRange(0, 39999)]
@@ -315,6 +319,13 @@ if ($DevPanel) {
     # the developer panel is present in the saved picture.
     $Classic = $true
 }
+$exitArrivalMap = $ExitProbeDestination
+if ($ExitExpected) {
+    if (-not $ExitProbeDestination) { throw '-ExitExpected requires -ExitProbeDestination.' }
+    $exitParts = $ExitExpected -split ':'
+    $exitArrivalMap = $exitParts[0]
+    if ([int]$exitParts[2] -ge 40000) { throw '-ExitExpected tile must be between 0 and 39999.' }
+}
 if ($ExitProbeDestination) {
     if ($Probe -or $Tour -or $Classic -or $Preferences -or $PreferencesProbe -or $DialogFixture -or $UiFixture -or $Still) {
         throw '-ExitProbeDestination cannot be combined with Probe, Tour, Classic, Preferences, or other fixtures.'
@@ -323,6 +334,9 @@ if ($ExitProbeDestination) {
         throw '-ExitProbeDestination requires -CaptureConsole and -OutputDirectory.'
     }
     if ($ExitProbeDestination.Length -gt 15) { throw 'Exit map name must fit Fallout map names.' }
+    if ($ExitProbeDestination -eq 'world' -and -not $ExitExpected) {
+        throw '-ExitProbeDestination world requires -ExitExpected map:elevation:tile.'
+    }
 }
 $Root = Split-Path -Parent $PSScriptRoot
 $GameDir = if ($GameRoot) {
@@ -606,6 +620,7 @@ if ($NoEffectEmission) { $arguments += '--dev-no-effect-emission' }
 if ($EffectLightCheck) { $arguments += '--dev-effect-light-check' }
 if ($SharpText) { $arguments += '--dev-sharp-text=1' } else { $arguments += '--dev-sharp-text=0' }
 if ($ExitProbeDestination) { $arguments += "--dev-exit-probe=$ExitProbeDestination" }
+if ($ExitExpected) { $arguments += "--dev-exit-expected=$ExitExpected" }
 if ($UiFixture) { $arguments += "--dev-ui-fixture=$UiFixture" }
 if ($Font101PreviewScale) { $arguments += "--dev-font101-size-preview=$Font101PreviewScale" }
 if ($Font101PreviewWeight) { $arguments += "--dev-font101-weight-preview=$Font101PreviewWeight" }
@@ -836,12 +851,12 @@ try {
                 $probed = $exitPassed -and $arrivalCaptured
             }
             if ($ExitProbeDestination) {
-                $exitStatus = Get-SnapshotExitProbeStatus $log $ExitProbeDestination
+                $exitStatus = Get-SnapshotExitProbeStatus $log $exitArrivalMap
                 if ($exitStatus -eq 'failed') { break }
                 $probed = $exitStatus -eq 'passed'
                 if ($TransitionWatch -and $probed) {
                     $transitionLog = Join-Path $runDirectory 'logs\devtransitions.log'
-                    $arrivalSnapshot = Find-SnapshotExitArrival $log $transitionLog $ExitProbeDestination $snapshots
+                    $arrivalSnapshot = Find-SnapshotExitArrival $log $transitionLog $exitArrivalMap $snapshots
                     $probed = $null -ne $arrivalSnapshot
                 }
             }
@@ -1407,11 +1422,11 @@ if ($Probe -or $ExitProbeDestination) {
     if (Test-Path -LiteralPath $probeLog -PathType Leaf) { Get-Content -LiteralPath $probeLog }
 }
 if ($ExitProbeDestination) {
-    if ((Get-SnapshotExitProbeStatus $probeLog $ExitProbeDestination) -ne 'passed') {
-        throw "Exit probe did not reach '$ExitProbeDestination'. See the probe log in the output or run folder."
+    if ((Get-SnapshotExitProbeStatus $probeLog $exitArrivalMap) -ne 'passed') {
+        throw "Exit probe did not reach '$exitArrivalMap'. See the probe log in the output or run folder."
     }
     if ($TransitionWatch -and -not $arrivalSnapshot) {
-        throw "Exit probe reached '$ExitProbeDestination' without a copyable first 3D frame."
+        throw "Exit probe reached '$exitArrivalMap' without a copyable first 3D frame."
     }
 }
 Complete-RunFolder

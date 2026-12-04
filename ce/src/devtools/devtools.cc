@@ -309,6 +309,10 @@ char gStairsProbeDestination[16] = {};
 // hero next to it, so stage 501 can project the click a frame later.
 static int gStairsProbeTile = -1;
 char gExitProbeDestination[16] = {};
+char gExitExpectedMap[16] = {};
+int gExitExpectedElevation = -1;
+int gExitExpectedTile = -1;
+int gExitProbeLoadSerial = -1;
 char gExitProbeSource[16] = {};
 int gExitProbeSourceTile = -1;
 int gExitProbeSourceMap = -1;
@@ -1545,6 +1549,21 @@ bool parseOption(const char* arg)
         gPickProbeStage = 500;
         return true;
     }
+    const char* exitExpectedPrefix = "--dev-exit-expected=";
+    if (strncmp(arg, exitExpectedPrefix, strlen(exitExpectedPrefix)) == 0) {
+        char map[16], trailing;
+        int elevation, tile;
+        if (sscanf(arg + strlen(exitExpectedPrefix), "%15[A-Za-z0-9_]:%1d:%5d%c",
+                map, &elevation, &tile, &trailing) == 3
+            && elevation >= 0 && elevation < ELEVATION_COUNT && hexGridTileIsValid(tile)) {
+            snprintf(gExitExpectedMap, sizeof(gExitExpectedMap), "%s", map);
+            gExitExpectedElevation = elevation;
+            gExitExpectedTile = tile;
+        } else {
+            fprintf(stderr, "devtools: invalid --dev-exit-expected (use map:elevation:tile)\n");
+        }
+        return true;
+    }
     const char* exitProbePrefix = "--dev-exit-probe=";
     if (strncmp(arg, exitProbePrefix, strlen(exitProbePrefix)) == 0) {
         const char* value = arg + strlen(exitProbePrefix);
@@ -2767,23 +2786,30 @@ void update()
     }
     if (gPickProbeExitPending) {
         gPickProbeExitWaitFrames++;
-        // dest=world succeeds when the party lands anywhere but the source
-        // map: the gate only opens the world map, and the scripted route
-        // (T, then the entrance number) picks the arrival map afterwards.
-        const bool worldDest = compat_stricmp(gExitProbeDestination, "world") == 0;
-        // The stairs probe tracks a same-map elevation change through the
-        // same recorded fields, so it shares the destination branch; the
-        // else branch stays the legacy hardcoded mall return.
-        const bool tracksDestination = (gExitProbeDestination[0] != '\0' && !worldDest) || gStairsProbe;
-        const bool expectedExit = worldDest
-            ? gMapHeader.index != gExitProbeSourceMap
+        // A world gate does not encode the local arrival. Wait until the game
+        // has loaded a map before checking the independently specified target.
+        const bool explicitArrival = gExitProbeDestination[0] != '\0' && gExitExpectedMap[0] != '\0';
+        const bool loaded = mapGetLoadSerial() != gExitProbeLoadSerial;
+        const bool tracksDestination = gExitProbeDestination[0] != '\0' || gStairsProbe;
+        const char* target = explicitArrival ? gExitExpectedMap
+            : gExitProbeDestination[0] != '\0' ? gExitProbeDestination
+            : gStairsProbe && gStairsProbeDestination[0] != '\0' ? gStairsProbeDestination
+            : gStairsProbe ? gExitProbeSource : "kladwtwn";
+        const int expectedTile = explicitArrival ? gExitExpectedTile : tracksDestination ? gExitProbeTile : 25142;
+        const int expectedElevation = explicitArrival ? gExitExpectedElevation
+            : tracksDestination ? gExitProbeElevation : ELEVATION_FIRST;
+        char actualMap[16];
+        stripMapExtension(gMapHeader.name, actualMap, sizeof(actualMap));
+        const bool expectedExit = explicitArrival
+            ? loaded && compat_stricmp(actualMap, target) == 0
+                && gDude->tile == expectedTile && gDude->elevation == expectedElevation
             : tracksDestination
-                ? gMapHeader.index == gExitProbeMap && gDude->tile == gExitProbeTile
-                    && gDude->elevation == gExitProbeElevation
+                ? gMapHeader.index == gExitProbeMap && gDude->tile == expectedTile
+                    && gDude->elevation == expectedElevation
                 : strncmp(gMapHeader.name, "KLADWTWN.MAP", sizeof(gMapHeader.name)) == 0
-                    && gMapHeader.index == 9 && gDude->tile == 25142 && gDude->elevation == ELEVATION_FIRST;
-        const bool wrongExit = worldDest
-            ? false
+                    && gMapHeader.index == 9 && gDude->tile == expectedTile && gDude->elevation == expectedElevation;
+        const bool wrongExit = explicitArrival
+            ? loaded && !expectedExit
             : tracksDestination
                 ? gMapHeader.index != gExitProbeSourceMap && gMapHeader.index != gExitProbeMap
                 : strcmp(gMapHeader.name, "KLADWTWN.MAP") == 0 && !expectedExit;
@@ -2794,8 +2820,7 @@ void update()
                     gExitProbeDestination[0] != '\0' || gStairsProbe ? gExitProbeSource : "KLAMALL",
                     gExitProbeDestination[0] != '\0' || gStairsProbe ? gExitProbeSourceMap : 10,
                     gExitProbeDestination[0] != '\0' || gStairsProbe ? (gStairsProbe ? gStairsProbeTile : gExitProbeSourceTile) : 28078,
-                    gExitProbeDestination[0] != '\0' || gStairsProbe ? gExitProbeSource : "kladwtwn",
-                    gMapHeader.name, gMapHeader.index, gDude->elevation, gDude->tile, gPickProbeExitWaitFrames);
+                    target, gMapHeader.name, gMapHeader.index, gDude->elevation, gDude->tile, gPickProbeExitWaitFrames);
                 fclose(log);
             }
             finishPickProbe();
@@ -2803,8 +2828,7 @@ void update()
             if (FILE* log = fopen(devLogPath("devprobe.log").c_str(), "a")) {
                 fprintf(log, "exit probe failed: wrong arrival map=%s index=%d elevation=%d tile=%d expected=%s/%d/e%d\n",
                     gMapHeader.name, gMapHeader.index, gDude->elevation, gDude->tile,
-                    gExitProbeDestination[0] != '\0' ? gExitProbeDestination : "kladwtwn",
-                    gExitProbeTile, gExitProbeElevation);
+                    target, expectedTile, expectedElevation);
                 fclose(log);
             }
             finishPickProbe();
@@ -3373,15 +3397,19 @@ void runPickProbe()
         Object* chosen = nullptr;
         int approachTile = -1;
         int chosenDistance = 1 << 30;
-        // dest=world aims at the town gate: an exit grid whose misc.map is
-        // not a real map. 0 becomes MAP_TRANSITION (the big world map) and
-        // -1 MAP_INVALID (the town map of the current area).
+        // A world gate opens the world map, not the current area's town map.
         const bool worldDest = compat_stricmp(gExitProbeDestination, "world") == 0;
+        if (worldDest && gExitExpectedMap[0] == '\0') {
+            note("exit probe failed: world requires --dev-exit-expected=map:elevation:tile\n");
+            finishPickProbe();
+            if (log != nullptr) fclose(log);
+            return;
+        }
         for (Object* object = objectFindFirstAtElevation(gElevation); object != nullptr;
              object = objectFindNextAtElevation()) {
             if (!isExitGridProtoId(ProtoId(object->pid))) continue;
             if (worldDest) {
-                if (object->data.misc.map > 0) continue;
+                if (object->data.misc.map != MAP_FIRST && object->data.misc.map != MAP_TRANSITION) continue;
                 note("exit probe scan: world exit at %d miscMap=%d miscTile=%d miscElev=%d\n",
                     object->tile, object->data.misc.map, object->data.misc.tile,
                     static_cast<int>(object->data.misc.elevation));
@@ -3503,6 +3531,7 @@ void runPickProbe()
             _mouse_set_position(mx, my);
             gPickProbeClick[0] = mx;
             gPickProbeClick[1] = my;
+            gExitProbeLoadSerial = mapGetLoadSerial();
             gPickProbeExitPending = true;
             gPickProbeExitWaitFrames = 0;
             note("exit probe queued: source=%s/%d dest=%s/%d/e%d at (%d,%d)\n",
