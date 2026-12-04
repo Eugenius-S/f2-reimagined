@@ -1,0 +1,1383 @@
+{
+  "main_commit": "475ec2ccc3408bf12c5f5ec4186952762246ba70",
+  "tested_pr_commit": "9aae5227f4c6dba0d17cf8818c744ab757b09897",
+  "runtime_trees": {
+    "ce": "6c88d045f0d8e01dbce0cd832b625efdba54bf8f",
+    "exporter": "b5e9fff31b233aee596a80a8c1677f233f6982ff"
+  },
+  "windows_exe_sha256": {
+    "main": "7d19f5721cc84b359f2b396fce9e5fde3ed0b356759457c678302e2e56205a4e",
+    "pr": "5812f6c4af2ffb88581796761dfc445b34dc0000c11eb2554f07992ecd5390d8",
+    "clear_probe": "82b682f363bb36f8ba2e64daac23d478182791911096099484803057a1136afb"
+  },
+  "test_archive_sha256": {
+    "critter.dat": "da83d615967c0bac41fbc50e6b86b3088401ff69ed9d8b2e5be1d6ac0c125bcd",
+    "master.dat": "9b096d3035edafd4077deeb8ee7877a803b9db98497aa4596624b5c058a84711",
+    "rpu.dat": "27db830e0fb67d02b60e166e2acb772a92292f5f4dd88f733b740b406a0864ee",
+    "sfall.dat": "fd12f149de1153adb9cb9865e3a7564a1ee58434892dc30cdb3e56524db757f1"
+  },
+  "maps": {
+    "stock": {
+      "denbus2": {
+        "source": "archive:master_dat",
+        "sha256": "38aaceee131864028b06e27e9e583874756cbab6b9890a7f15c2b3dadc971a07",
+        "header_elevation": 0,
+        "header_tile": 20100,
+        "levels": {
+          "0": {
+            "non_grid_floor": 8031,
+            "objects": 2260,
+            "visible_walls": 925,
+            "emitters": 22
+          }
+        }
+      },
+      "denres1": {
+        "source": "archive:master_dat",
+        "sha256": "ffd21927bc498dbf4d122666795380eedf7e5cfdfe47bc87caf01a1c62b80a18",
+        "header_elevation": 0,
+        "header_tile": 12908,
+        "levels": {
+          "0": {
+            "non_grid_floor": 8031,
+            "objects": 1736,
+            "visible_walls": 660,
+            "emitters": 13
+          }
+        }
+      },
+      "ncrent": {
+        "source": "archive:master_dat",
+        "sha256": "00326b0d53109174c3686d06dff1ff6b89afdc11ff96f2be147be5618534a90e",
+        "header_elevation": 0,
+        "header_tile": 20877,
+        "levels": {
+          "0": {
+            "non_grid_floor": 7899,
+            "objects": 2551,
+            "visible_walls": 829,
+            "emitters": 33
+          },
+          "1": {
+            "non_grid_floor": 1122,
+            "objects": 352,
+            "visible_walls": 197,
+            "emitters": 13
+          }
+        }
+      },
+      "ncr1": {
+        "source": "archive:master_dat",
+        "sha256": "77473405d6ebf15963e4bc8c91ad57fa7198e59e851760a42c3514fe868d33fc",
+        "header_elevation": 0,
+        "header_tile": 13915,
+        "levels": {
+          "0": {
+            "non_grid_floor": 7910,
+            "objects": 3230,
+            "visible_walls": 1644,
+            "emitters": 41
+          }
+        }
+      },
+      "rndbess": {
+        "source": "archive:master_dat",
+        "sha256": "a22d16a91b8c3e0bce3be27a118e5cd0c7e94fc15f7db2b70beb056b8182cac0",
+        "header_elevation": 0,
+        "header_tile": 20100,
+        "levels": {
+          "0": {
+            "non_grid_floor": 7456,
+            "objects": 956,
+            "visible_walls": 0,
+            "emitters": 0
+          }
+        }
+      },
+      "denbus1": {
+        "source": "archive:master_dat",
+        "sha256": "9a4e97e17db8e28e631cc846f059de15c1979565915c266fd306fcd0395c08de",
+        "header_elevation": 0,
+        "header_tile": 23895,
+        "levels": {
+          "0": {
+            "non_grid_floor": 8137,
+            "objects": 2272,
+            "visible_walls": 1067,
+            "emitters": 29
+          },
+          "1": {
+            "non_grid_floor": 1372,
+            "objects": 334,
+            "visible_walls": 136,
+            "emitters": 3
+          }
+        }
+      }
+    },
+    "rpu": {
+      "denbus2": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "b83fd7f34f2b00f198ecc9330bad05b59f2ad9079ba5ee179aaad6532fe58c76",
+        "header_elevation": 0,
+        "header_tile": 20100,
+        "levels": {
+          "0": {
+            "non_grid_floor": 3673,
+            "objects": 4091,
+            "visible_walls": 923,
+            "emitters": 63
+          },
+          "1": {
+            "non_grid_floor": 83,
+            "objects": 0,
+            "visible_walls": 0,
+            "emitters": 0
+          }
+        },
+        "lower_hidden": {
+          "walls": 923,
+          "sha256": "e678568e4715053e35985798ea902c343ff145de82f84a563bbf613bc8d29df3"
+        },
+        "upper_hidden": {
+          "walls": 0,
+          "sha256": "b83fd7f34f2b00f198ecc9330bad05b59f2ad9079ba5ee179aaad6532fe58c76"
+        }
+      },
+      "denres1": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "95eb46da5ee3b266e812530240faff9149bdecaca1d66aa403fc6b4a9f2e4229",
+        "header_elevation": 0,
+        "header_tile": 11308,
+        "levels": {
+          "0": {
+            "non_grid_floor": 2610,
+            "objects": 2958,
+            "visible_walls": 617,
+            "emitters": 15
+          },
+          "1": {
+            "non_grid_floor": 3394,
+            "objects": 2987,
+            "visible_walls": 619,
+            "emitters": 24
+          }
+        },
+        "lower_hidden": {
+          "walls": 617,
+          "sha256": "ec7acb0e7be4845d496e796cd000517d9224a1b4bc0cd51dd206e4e55cdbdc7c"
+        },
+        "upper_hidden": {
+          "walls": 619,
+          "sha256": "988a81a7f534ebbcc665788b4ced2bd225e1f599fc7f250a707f9898ec0dd48b"
+        }
+      },
+      "ncrent": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "c893358e88abd26802e8c0535931d9f50deea66c5f618166e639e029687dfded",
+        "header_elevation": 0,
+        "header_tile": 20877,
+        "levels": {
+          "0": {
+            "non_grid_floor": 4317,
+            "objects": 4379,
+            "visible_walls": 865,
+            "emitters": 54
+          },
+          "1": {
+            "non_grid_floor": 1258,
+            "objects": 406,
+            "visible_walls": 198,
+            "emitters": 6
+          }
+        },
+        "lower_hidden": {
+          "walls": 865,
+          "sha256": "387f0f51813b0f9a97229c9b9203ac2c23e2cf4a61eaabc766c41fae0813f319"
+        },
+        "upper_hidden": {
+          "walls": 198,
+          "sha256": "a9f43869186c7453b7c889d9944d9f60339da42c75c18ff6257a19d2a6a23522"
+        }
+      },
+      "ncr1": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "a1373b62d823c0ea0c44928f68d69611501cb774fce359cd754058d1cc90a93d",
+        "header_elevation": 0,
+        "header_tile": 13915,
+        "levels": {
+          "0": {
+            "non_grid_floor": 8392,
+            "objects": 6362,
+            "visible_walls": 2200,
+            "emitters": 97
+          },
+          "1": {
+            "non_grid_floor": 1596,
+            "objects": 309,
+            "visible_walls": 157,
+            "emitters": 7
+          }
+        }
+      },
+      "rndbess": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "f51b7b1fbaa0162b5aba74f0f581f14bd3c5bf4b8d200012a77547227b1f0fc0",
+        "header_elevation": 0,
+        "header_tile": 20100,
+        "levels": {
+          "0": {
+            "non_grid_floor": 8136,
+            "objects": 1598,
+            "visible_walls": 0,
+            "emitters": 0
+          },
+          "1": {
+            "non_grid_floor": 7,
+            "objects": 0,
+            "visible_walls": 0,
+            "emitters": 0
+          }
+        }
+      },
+      "denbus1": {
+        "source": "archive:mods/rpu.dat",
+        "sha256": "4d8fa058f20b6ca2ffb4d5ad046a4e446b648febcde5496efa8037f6664ea1ac",
+        "header_elevation": 0,
+        "header_tile": 23895,
+        "levels": {
+          "0": {
+            "non_grid_floor": 3412,
+            "objects": 3885,
+            "visible_walls": 982,
+            "emitters": 59
+          },
+          "1": {
+            "non_grid_floor": 1106,
+            "objects": 339,
+            "visible_walls": 136,
+            "emitters": 6
+          },
+          "2": {
+            "non_grid_floor": 1286,
+            "objects": 298,
+            "visible_walls": 149,
+            "emitters": 6
+          }
+        }
+      }
+    }
+  },
+  "classic_controls": {
+    "denbus2": {
+      "lower-hidden-e0": {
+        "world_pixels": 351888,
+        "all_pixels": 351888,
+        "world_bbox": [
+          0,
+          0,
+          1920,
+          880
+        ],
+        "ambient": [
+          65536,
+          65536
+        ],
+        "game_time": [
+          302400,
+          302400
+        ]
+      },
+      "lower-hidden-e1": {
+        "world_pixels": 0,
+        "all_pixels": 0,
+        "world_bbox": null,
+        "ambient": [
+          65536,
+          65536
+        ],
+        "game_time": [
+          302400,
+          302400
+        ]
+      },
+      "upper-hidden-e1": {
+        "world_pixels": 0,
+        "all_pixels": 0,
+        "world_bbox": null,
+        "ambient": [
+          65536,
+          65536
+        ],
+        "game_time": [
+          302400,
+          302400
+        ]
+      }
+    },
+    "denbus2-brothel": {
+      "lower-hidden-e0": {
+        "world_pixels": 0,
+        "all_pixels": 0,
+        "world_bbox": null,
+        "ambient": [
+          65536,
+          65536
+        ],
+        "game_time": [
+          302400,
+          302400
+        ]
+      },
+      "lower-hidden-e1": {
+        "world_pixels": 132180,
+        "all_pixels": 132180,
+        "world_bbox": [
+          0,
+          0,
+          1474,
+          510
+        ],
+        "ambient": [
+          65536,
+          65536
+        ],
+        "game_time": [
+          302400,
+          302400
+        ]
+      }
+    },
+    "denres1": {
+      "lower-hidden-e0": {
+        "world_pixels": 91736,
+        "all_pixels": 91736,
+        "world_bbox": [
+          26,
+          478,
+          1436,
+          880
+        ],
+        "ambient": [
+          65536,
+          65536
+        ],
+        "game_time": [
+          302400,
+          302400
+        ]
+      },
+      "lower-hidden-e1": {
+        "world_pixels": 0,
+        "all_pixels": 0,
+        "world_bbox": null,
+        "ambient": [
+          65536,
+          65536
+        ],
+        "game_time": [
+          302400,
+          302400
+        ]
+      },
+      "upper-hidden-e1": {
+        "world_pixels": 91736,
+        "all_pixels": 91736,
+        "world_bbox": [
+          26,
+          478,
+          1436,
+          880
+        ],
+        "ambient": [
+          65536,
+          65536
+        ],
+        "game_time": [
+          302400,
+          302400
+        ]
+      }
+    },
+    "ncrent": {
+      "lower-hidden-e0": {
+        "world_pixels": 286416,
+        "all_pixels": 286416,
+        "world_bbox": [
+          0,
+          0,
+          1920,
+          880
+        ],
+        "ambient": [
+          65536,
+          65536
+        ],
+        "game_time": [
+          302400,
+          302400
+        ]
+      },
+      "lower-hidden-e1": {
+        "world_pixels": 0,
+        "all_pixels": 0,
+        "world_bbox": null,
+        "ambient": [
+          40960,
+          40960
+        ],
+        "game_time": [
+          302400,
+          302400
+        ]
+      },
+      "upper-hidden-e1": {
+        "world_pixels": 764,
+        "all_pixels": 764,
+        "world_bbox": [
+          0,
+          846,
+          46,
+          880
+        ],
+        "ambient": [
+          40960,
+          40960
+        ],
+        "game_time": [
+          302400,
+          302400
+        ]
+      }
+    },
+    "ncrent-22148": {
+      "lower-hidden-e1": {
+        "world_pixels": 0,
+        "all_pixels": 0,
+        "world_bbox": null,
+        "ambient": [
+          40960,
+          40960
+        ],
+        "game_time": [
+          302400,
+          302400
+        ]
+      },
+      "upper-hidden-e1": {
+        "world_pixels": 760832,
+        "all_pixels": 760832,
+        "world_bbox": [
+          0,
+          0,
+          1856,
+          880
+        ],
+        "ambient": [
+          40960,
+          40960
+        ],
+        "game_time": [
+          302400,
+          302400
+        ]
+      }
+    }
+  },
+  "buffer_replay": {
+    "shots": {
+      "normal": {
+        "map": "DENBUS2.MAP",
+        "elevation": 1,
+        "view_tile": 1110,
+        "view": "vanilla-framebuffer",
+        "exe_sha256": "7d19f5721cc84b359f2b396fce9e5fde3ed0b356759457c678302e2e56205a4e",
+        "sun": {
+          "setting": true,
+          "daylight": false,
+          "game_time": 302400,
+          "ambient": 65536,
+          "up": false,
+          "moon": false,
+          "height": 66.0,
+          "azimuth": -26.565,
+          "direction": [
+            0.3638,
+            0.91355,
+            -0.1819
+          ],
+          "color": [
+            1.0,
+            0.96,
+            0.88
+          ],
+          "strength": 0.0
+        },
+        "image_sha256": "c0bc939845fa0da696157b103f50ed09209bc78b3fbd198cc7a818c3f4c16fad"
+      },
+      "trace": {
+        "map": "DENBUS2.MAP",
+        "elevation": 1,
+        "view_tile": 1110,
+        "view": "vanilla-framebuffer",
+        "exe_sha256": "82b682f363bb36f8ba2e64daac23d478182791911096099484803057a1136afb",
+        "sun": {
+          "setting": true,
+          "daylight": false,
+          "game_time": 302400,
+          "ambient": 65536,
+          "up": false,
+          "moon": false,
+          "height": 66.0,
+          "azimuth": -26.565,
+          "direction": [
+            0.3638,
+            0.91355,
+            -0.1819
+          ],
+          "color": [
+            1.0,
+            0.96,
+            0.88
+          ],
+          "strength": 0.0
+        },
+        "image_sha256": "c0bc939845fa0da696157b103f50ed09209bc78b3fbd198cc7a818c3f4c16fad"
+      },
+      "clear": {
+        "map": "DENBUS2.MAP",
+        "elevation": 1,
+        "view_tile": 1110,
+        "view": "vanilla-framebuffer",
+        "exe_sha256": "82b682f363bb36f8ba2e64daac23d478182791911096099484803057a1136afb",
+        "sun": {
+          "setting": true,
+          "daylight": false,
+          "game_time": 302400,
+          "ambient": 65536,
+          "up": false,
+          "moon": false,
+          "height": 66.0,
+          "azimuth": -26.565,
+          "direction": [
+            0.3638,
+            0.91355,
+            -0.1819
+          ],
+          "color": [
+            1.0,
+            0.96,
+            0.88
+          ],
+          "strength": 0.0
+        },
+        "image_sha256": "d97161a7da84a44fe30c74906771c7a649dfe59e18f0dba25c6debbd660503d5"
+      },
+      "clear-hidden": {
+        "map": "DENBUS2.MAP",
+        "elevation": 1,
+        "view_tile": 1110,
+        "view": "vanilla-framebuffer",
+        "exe_sha256": "82b682f363bb36f8ba2e64daac23d478182791911096099484803057a1136afb",
+        "sun": {
+          "setting": true,
+          "daylight": false,
+          "game_time": 302400,
+          "ambient": 65536,
+          "up": false,
+          "moon": false,
+          "height": 66.0,
+          "azimuth": -26.565,
+          "direction": [
+            0.3638,
+            0.91355,
+            -0.1819
+          ],
+          "color": [
+            1.0,
+            0.96,
+            0.88
+          ],
+          "strength": 0.0
+        },
+        "image_sha256": "d97161a7da84a44fe30c74906771c7a649dfe59e18f0dba25c6debbd660503d5"
+      },
+      "e0-entry": {
+        "map": "DENBUS2.MAP",
+        "elevation": 0,
+        "view_tile": 28098,
+        "view": "vanilla-framebuffer",
+        "exe_sha256": "82b682f363bb36f8ba2e64daac23d478182791911096099484803057a1136afb",
+        "sun": {
+          "setting": true,
+          "daylight": false,
+          "game_time": 302400,
+          "ambient": 65536,
+          "up": false,
+          "moon": false,
+          "height": 66.0,
+          "azimuth": -26.565,
+          "direction": [
+            0.3638,
+            0.91355,
+            -0.1819
+          ],
+          "color": [
+            1.0,
+            0.96,
+            0.88
+          ],
+          "strength": 0.0
+        },
+        "image_sha256": "5fc9eceeb19e253ddca7fe001a652066c58ac00bce8702aa86441f5d93bb0297"
+      },
+      "e0-entry-hidden": {
+        "map": "DENBUS2.MAP",
+        "elevation": 0,
+        "view_tile": 28098,
+        "view": "vanilla-framebuffer",
+        "exe_sha256": "82b682f363bb36f8ba2e64daac23d478182791911096099484803057a1136afb",
+        "sun": {
+          "setting": true,
+          "daylight": false,
+          "game_time": 302400,
+          "ambient": 65536,
+          "up": false,
+          "moon": false,
+          "height": 66.0,
+          "azimuth": -26.565,
+          "direction": [
+            0.3638,
+            0.91355,
+            -0.1819
+          ],
+          "color": [
+            1.0,
+            0.96,
+            0.88
+          ],
+          "strength": 0.0
+        },
+        "image_sha256": "0c489290f0cfb8cbf95fa966335790b1f529e98a64178cea1b0198d6328052f9"
+      }
+    },
+    "comparisons": {
+      "normal vs trace": {
+        "world_pixels": 0,
+        "all_pixels": 0,
+        "world_bbox": null
+      },
+      "trace vs clear": {
+        "world_pixels": 603680,
+        "all_pixels": 603680,
+        "world_bbox": [
+          0,
+          0,
+          1920,
+          554
+        ]
+      },
+      "clear vs clear-hidden": {
+        "world_pixels": 0,
+        "all_pixels": 0,
+        "world_bbox": null
+      },
+      "e0-entry vs e0-entry-hidden": {
+        "world_pixels": 127952,
+        "all_pixels": 127952,
+        "world_bbox": [
+          124,
+          0,
+          1442,
+          524
+        ]
+      },
+      "retained pixels equal to e0 entry": {
+        "equal": 156292,
+        "total": 603680
+      },
+      "changed e0 entry wall pixels retained on e1": {
+        "equal": 24704,
+        "total": 125036
+      }
+    }
+  },
+  "matched_pairs": {
+    "denbus2-16497": {
+      "map": "DENBUS2.MAP",
+      "elevation": 1,
+      "hex": 16497,
+      "map_clip": {
+        "enabled": true,
+        "setting_enabled": true,
+        "variant": "authored",
+        "source": "authored",
+        "world_bounds": [
+          -99.541667,
+          -87.0625,
+          99.458333,
+          86.9375
+        ],
+        "planes": [
+          [
+            0.4472136,
+            0.8944272,
+            66.7093582
+          ],
+          [
+            -0.8320503,
+            0.5547002,
+            69.060173
+          ],
+          [
+            -0.4472136,
+            -0.8944272,
+            66.5602875
+          ],
+          [
+            0.8320503,
+            -0.5547002,
+            69.060173
+          ]
+        ]
+      },
+      "wall_triangles": 0,
+      "ambient": {
+        "classic": 65536,
+        "3d": 65536
+      },
+      "different_rgba_pixels": 0,
+      "sha256": {
+        "classic": "0450533e9274c6958a58ecf653c83f34eeecb75cf07d89b05a0a6177a3ae4627",
+        "main": "f3ad37190e9389c1459c44368925a7abd8fa84ff340186ade39bc3425ec0f11d",
+        "pr": "f3ad37190e9389c1459c44368925a7abd8fa84ff340186ade39bc3425ec0f11d"
+      }
+    },
+    "denbus2-1110": {
+      "map": "DENBUS2.MAP",
+      "elevation": 1,
+      "hex": 1110,
+      "map_clip": {
+        "enabled": true,
+        "setting_enabled": true,
+        "variant": "authored",
+        "source": "authored",
+        "world_bounds": [
+          -99.541667,
+          -87.0625,
+          99.458333,
+          86.9375
+        ],
+        "planes": [
+          [
+            0.4472136,
+            0.8944272,
+            66.7093582
+          ],
+          [
+            -0.8320503,
+            0.5547002,
+            69.060173
+          ],
+          [
+            -0.4472136,
+            -0.8944272,
+            66.5602875
+          ],
+          [
+            0.8320503,
+            -0.5547002,
+            69.060173
+          ]
+        ]
+      },
+      "wall_triangles": 0,
+      "ambient": {
+        "classic": 65536,
+        "3d": 65536
+      },
+      "different_rgba_pixels": 0,
+      "sha256": {
+        "classic": "d97161a7da84a44fe30c74906771c7a649dfe59e18f0dba25c6debbd660503d5",
+        "main": "191449e38376228721fe53c915882d714725f52fbdcb3549c2d2719f8b6dc6d5",
+        "pr": "191449e38376228721fe53c915882d714725f52fbdcb3549c2d2719f8b6dc6d5"
+      }
+    },
+    "denres1-12657": {
+      "map": "DENRES1.MAP",
+      "elevation": 1,
+      "hex": 12657,
+      "map_clip": {
+        "enabled": true,
+        "setting_enabled": true,
+        "variant": "authored",
+        "source": "authored",
+        "world_bounds": [
+          -29.541667,
+          -35.0625,
+          35.458333,
+          19.9375
+        ],
+        "planes": [
+          [
+            0.4472136,
+            0.8944272,
+            25.5657101
+          ],
+          [
+            -0.8320503,
+            0.5547002,
+            30.2311611
+          ],
+          [
+            -0.4472136,
+            -0.8944272,
+            14.6835127
+          ],
+          [
+            0.8320503,
+            -0.5547002,
+            16.9183559
+          ]
+        ]
+      },
+      "wall_triangles": 17230,
+      "ambient": {
+        "classic": 65536,
+        "3d": 65536
+      },
+      "different_rgba_pixels": 0,
+      "sha256": {
+        "classic": "76605da3e801c8b25d608633b76e449caccbdaa0424dcafa727ba9e1636cdccc",
+        "main": "9fdba6994f7e45fc754a6bd4a21f29a53a05e3506e247f8212d6092e6f3a1712",
+        "pr": "9fdba6994f7e45fc754a6bd4a21f29a53a05e3506e247f8212d6092e6f3a1712"
+      }
+    },
+    "ncrent-19314": {
+      "map": "NCRENT.MAP",
+      "elevation": 1,
+      "hex": 19314,
+      "map_clip": {
+        "enabled": true,
+        "setting_enabled": true,
+        "variant": "authored",
+        "source": "authored",
+        "world_bounds": [
+          4.458333,
+          -13.8125,
+          43.458333,
+          24.6875
+        ],
+        "planes": [
+          [
+            0.4472136,
+            0.8944272,
+            1.4161764
+          ],
+          [
+            -0.8320503,
+            0.5547002,
+            28.0123596
+          ],
+          [
+            -0.4472136,
+            -0.8944272,
+            32.5720558
+          ],
+          [
+            0.8320503,
+            -0.5547002,
+            -5.8243523
+          ]
+        ]
+      },
+      "wall_triangles": 3351,
+      "ambient": {
+        "classic": 40960,
+        "3d": 40960
+      },
+      "different_rgba_pixels": 0,
+      "sha256": {
+        "classic": "14e6859440a66fe31661b722439fa6b06a683681c41fc42dba7b6c6c217b15cb",
+        "main": "9304e176e0c7d94297b2a9d3adb563221a16c480b2547a7261830b16f7a284c6",
+        "pr": "9304e176e0c7d94297b2a9d3adb563221a16c480b2547a7261830b16f7a284c6"
+      }
+    },
+    "ncrent-22148": {
+      "map": "NCRENT.MAP",
+      "elevation": 1,
+      "hex": 22148,
+      "map_clip": {
+        "enabled": true,
+        "setting_enabled": true,
+        "variant": "authored",
+        "source": "authored",
+        "world_bounds": [
+          4.458333,
+          -13.8125,
+          43.458333,
+          24.6875
+        ],
+        "planes": [
+          [
+            0.4472136,
+            0.8944272,
+            1.4161764
+          ],
+          [
+            -0.8320503,
+            0.5547002,
+            28.0123596
+          ],
+          [
+            -0.4472136,
+            -0.8944272,
+            32.5720558
+          ],
+          [
+            0.8320503,
+            -0.5547002,
+            -5.8243523
+          ]
+        ]
+      },
+      "wall_triangles": 3351,
+      "ambient": {
+        "classic": 40960,
+        "3d": 40960
+      },
+      "different_rgba_pixels": 0,
+      "sha256": {
+        "classic": "b00883b0f1daf01ed51434ea65a3c6a3e38deb50825eaf93a46bc0f9587e51ed",
+        "main": "476a5880c38301846dbdbec2953a2b045bab7f6c2e6c3e905992616aa4ac8ee7",
+        "pr": "476a5880c38301846dbdbec2953a2b045bab7f6c2e6c3e905992616aa4ac8ee7"
+      }
+    }
+  },
+  "scene_file_sha256": {
+    "denbus2/0": {
+      "baked.bin": "ef0bce281c9496a566c320ae54b6334cf3af3baeff3177947746dd49f1c54817",
+      "floor.bin": "ad3616f72fb661a6e84be2af7eac560d33cd25b96cea5a34ce3b8bd7aaed6bcb",
+      "light.png": "78b3ae5646489d385d75a8692c7fdc61773009517f92b018e4c8bf7d7f138ee4",
+      "projection.bin": "16f764c8c14820b57e37ccfe40d70712dae31376b7ac2b9b8a26853e7199c059",
+      "provenance.json": "ccb05262813cd8176e055371bd5ebe132701e754ca38ccbacfa6a83319efbfa0",
+      "roof_fringe.png": "726a1daeda94c90a467ff2ce55533995b9d5e1d96e17941eedfec6a73c794d10",
+      "scene.json": "ca0135cc92989de0abb6c6692f003a71e8ebb3360d0931952a5a031cf5feb10f",
+      "shadows.bin": "25b1a01e7e4d1b047016341170289ea28fdf7bffc41819d2945259442a2f4e57",
+      "sprites0.png": "168aff324a2c08cf7669236ddf0f253e1090aa37772e95f68f8df72d48549f2a",
+      "sprites1.png": "7ce4368273f7d6963d6c672cc2ff79e2b7c83350492e7855da737b056379d7a2",
+      "sprites2.png": "fb4b66b245a2329a857b33967cbce03178aabeb4d64e108224afea84c52179c8",
+      "tiles.png": "363b0b59f2fa37981ba65955f5837a48b415cdc98c72a0de1876e210126b7a9d",
+      "walls.bin": "766b402adae08512108c2cafb93e5faa81cfd63ac2f4060d1439d65dbdd84798"
+    },
+    "denbus2/1": {
+      "baked.bin": "d54439997c14027184cc8e99d429011b5c76121ff133074913c6b67d44139e84",
+      "floor.bin": "62f9a247da5a0aa354c51047bad5bf31d4929656db72ace56b069c46b6836994",
+      "light.png": "73ca60b9b184cfd9103a68f7d95620ace197cdb4b615792823573f767a74c309",
+      "projection.bin": "16f764c8c14820b57e37ccfe40d70712dae31376b7ac2b9b8a26853e7199c059",
+      "provenance.json": "20932f2dd0f2fe71fbd4840b6b75e69f9cc927e86403b993d3de02039e5ac8ba",
+      "scene.json": "496d6d4c3e01fb1c568cec56c3744f7e3a0c44dba930a0d37584d6eb24c9ad05",
+      "shadows.bin": "0d489992b279d82b37c1c6802d2879ae1f6be580be75efd068d3a6ad3127850e",
+      "sprites0.png": "759bdbe15d657184231b4edcffe329a096ce16bc926a5fe7412d925823d17917",
+      "tiles.png": "d22e05451fa504e63e72ea2100f32aa6353c5e6f4d3c2d5554deaac55352e71d",
+      "walls.bin": "671afcecc49160b0aed447acbfd083d16f9ec3d7977b68356d1094f770651efd"
+    },
+    "denres1/0": {
+      "baked.bin": "140ed94caa1dd3088c16bee99d6bed23c179316a1c88be36b2cd4f197b19945c",
+      "floor.bin": "1bdf1ab816e0c908b4d5e031ae1b50ea560970e58540140829b2d84ff0099143",
+      "light.png": "74307af1a314175fe30b0922c3c8845fe44e5aa74c37441439b5b38ea2033bd8",
+      "projection.bin": "16f764c8c14820b57e37ccfe40d70712dae31376b7ac2b9b8a26853e7199c059",
+      "provenance.json": "9f9fb4d5f342a93243f5c3255614750edb87a0bba061338f6b2c0ef9fa4183d4",
+      "roof_fringe.png": "92ae3eeeb4321bc127a3319e794d1088306444dbb0ca08e3a7700ed7fbe813f1",
+      "scene.json": "c61b1628ad347199ecc280cecb9f10df44547d87561230db78b9a66ebea55a13",
+      "shadows.bin": "475efebc9916fbc094b383b1f7a007183f867546f7670998bd643aa6a8c0a75a",
+      "sprites0.png": "ed784bcce47b0c35a2fa0c9a8d5cd83e6aca554c2907156f96d0d403874c1c59",
+      "sprites1.png": "955824263107ce24b283dce46cf786fa620e46e5afe59d7e0e48b31139bbeed0",
+      "sprites2.png": "1f0550ce9f6982b95cd0f9b2163cb474a8687026a522299a0a4b7fb3dc3512ff",
+      "tiles.png": "d353169d50fbb45b49dd37e25e6e635bb358107678ae3a37400586256767a9c8",
+      "walls.bin": "568377aded87a912a4c1c09cae25615d3a6be64949c8496f2fa50f1526e702aa"
+    },
+    "denres1/1": {
+      "baked.bin": "65339aa96f4b4d49919c5dfa6f025212c539b33356e8845db35540ca7bc8f4e4",
+      "floor.bin": "119d69d3ccbbb2b1ae08a50572cc9e0b86b0a74ca8ddd1ea910d88aaafe112b0",
+      "light.png": "1db8a5fb59169b5cf0b6a4ac040b5b73c94a2fd7973c2d9ed841208a29eb3d9e",
+      "projection.bin": "16f764c8c14820b57e37ccfe40d70712dae31376b7ac2b9b8a26853e7199c059",
+      "provenance.json": "a571b2799330434decb4b6754b9c445a0b08387aa424c2318c99d1c76829f182",
+      "roof_fringe.png": "888a3fb837fce4ecf5fe40410eb9d689ff39a3ba3a65738443b09edc72e36f6c",
+      "scene.json": "fa7ed5333e6ed61c789e4b8bb22fcd608b2be1d4ca92be47178f640d18bd5ce5",
+      "shadows.bin": "ed2ad689b60860b4c69088f33b25d31d242d43643874e7a6945b63818c43c756",
+      "sprites0.png": "d7cb653505a12e6d738e06282219d3bd0bf6dbadd2a3424a5213d47585c59b15",
+      "sprites1.png": "f8398d4e682b7b6f6325e0d3628dab266b17170a79a8d330499f8aae94c38dfe",
+      "sprites2.png": "1f0550ce9f6982b95cd0f9b2163cb474a8687026a522299a0a4b7fb3dc3512ff",
+      "tiles.png": "f9094c06f2b0786bafc8975f8cc4eb60bb1073e3f8b6a25f3851ac29fbaa024e",
+      "walls.bin": "d3996a269e5d57a27e5a644c3622dfe893b9f341457930c931c3c874e48f78c7"
+    },
+    "ncrent/0": {
+      "baked.bin": "47c306edfb0dbabf3afc58a008b644a0771f4b2775cc92e91da2da9d86955d24",
+      "floor.bin": "f65fe5b72c3c20c35cd1869d6ea1dee0609dc5bf6822a0e289f8cf10f5a3adcc",
+      "light.png": "bd81c76fee36557dac517acc5a6e6ad01f6ccf727fad4622b237ecc0d7fa4907",
+      "projection.bin": "16f764c8c14820b57e37ccfe40d70712dae31376b7ac2b9b8a26853e7199c059",
+      "provenance.json": "07d0e9c63cc827d7b0d4769a564fd57784e8930c2eb6070d773e47a3b2974b89",
+      "roof_fringe.png": "35445dcaef2f09cad1a07da33c027ac4ceae33c97726e3121480596093717d0f",
+      "scene.json": "a4b56e672bb0da1d2eea76276ccce23987ab206f64257c8f238feb9cf0826178",
+      "shadows.bin": "10e9312ca4ca0d47244b80fa7eef14b19f9a82f6547fa034681c3c558aef11b4",
+      "sprites0.png": "66c41b2679ce33c505d7f79026df7b641003c30a71127d0e0d5dff61b5c1eb0f",
+      "sprites1.png": "17efa1adffd6627c3f60d393f14b170b9a7a1c4eff953930fd9ab091b1a8ee7a",
+      "sprites2.png": "8a52242c9d928bab42b8428fea9a9bc5ecac0f095189381d07816605fd0bb31c",
+      "sprites3.png": "2aae8a35b83276d7931b6d956ce3b3639c327dcc293b0b0e6ab96129ecfbc205",
+      "tiles.png": "019737f4e4da7574aa3ec2d0f20e4385b6fcdffd67d615f91fd79269a33aa19e",
+      "walls.bin": "598973bfa645be8d0e26d6e7b0587299f2c309dd842a109593a8afe80d00563d"
+    },
+    "ncrent/1": {
+      "baked.bin": "73be5228ab2df48179069c4f5598146652f1d6de63277d5424d0bf485d98268f",
+      "floor.bin": "79427e221240644fd67c37d929e020ff6ac8d1e39eb92a145a69dafa989b6549",
+      "light.png": "c7d39eb7c941aee4df793efc55d45fab4e93c3d6eb4c5efee9466feff54e0ed3",
+      "projection.bin": "16f764c8c14820b57e37ccfe40d70712dae31376b7ac2b9b8a26853e7199c059",
+      "provenance.json": "f62122ca9d643e919f8181cc2b37ffe251d688a6ea0f79c4822614c0aea3a0b5",
+      "scene.json": "b37efd3d66059591a03743d36c6899cd55f1bb3132ddaed13c4568168867e34f",
+      "shadows.bin": "740e34515f89c554f90e243d8cc883a723c3fb8769506b288cf21d2727bdadf1",
+      "sprites0.png": "5f280629443af3e83df74fbc358eec114db4b200e152e21aecb01a074f62f829",
+      "sprites1.png": "48d7c77ea5d699c32faf07ff16106c58779b1758577b64b1f2f540d7abff982a",
+      "tiles.png": "0379e786d965f179e7e31cd3778fe1a1e1ccf3a54a34b82c9cff11e519f0796d",
+      "walls.bin": "c674ae6642eaf368d5e06b02fb26dd9ff1a32a0802612871f5cd850dbfd76f4b"
+    },
+    "rndbess/0": {
+      "baked.bin": "f6a9c32ef0eb5022a8e0a55ec3f33d5a58e622dd9efbfea5664ad669c4d6a2b8",
+      "floor.bin": "c34bc4b2cbadf204a6e062ce4db9167bf21f558fbb5ed70ff15eceea390c38eb",
+      "light.png": "3cf4f573f1b68e1c575f2c1d721281f7f87bcacd5f287e6017dd03be9a256e1c",
+      "projection.bin": "16f764c8c14820b57e37ccfe40d70712dae31376b7ac2b9b8a26853e7199c059",
+      "provenance.json": "481f63477959c06afe10bed8d4eedfa1a508ebf9d5d74f3181eaf16e19bfcda8",
+      "scene.json": "6f9afc67f777fe96f9bbde7fc0718e0b976144aaa3971a5842c64229e01fbeba",
+      "shadows.bin": "0d489992b279d82b37c1c6802d2879ae1f6be580be75efd068d3a6ad3127850e",
+      "sprites0.png": "0110325c64684f49e0c6ad2a51f2edaf35799cbee80883cb8ee3ee4c06300e3c",
+      "tiles.png": "fe032f5fdfe6ba746791d06f69892ff0dce1eb7a16278d64cde18cea0d63f36e",
+      "walls.bin": "a02d7a11addcef13e22bc4d5f89926a162a7184eed55ae7b30cb9080cd45ec1c"
+    },
+    "rndbess/1": {
+      "baked.bin": "d54439997c14027184cc8e99d429011b5c76121ff133074913c6b67d44139e84",
+      "floor.bin": "bb8c0ee559707ecab9b33578c155c7e5ca1f87a290700a35f4ef3cd93a0aef27",
+      "light.png": "73ca60b9b184cfd9103a68f7d95620ace197cdb4b615792823573f767a74c309",
+      "projection.bin": "16f764c8c14820b57e37ccfe40d70712dae31376b7ac2b9b8a26853e7199c059",
+      "provenance.json": "5305aa43b698bda3782977043bee00dcbcce65b771ea97c825a55577573c3c85",
+      "scene.json": "3f50a039ed478a892059965dedd2b13217779f74e47c3d7bd294437ebadca69a",
+      "shadows.bin": "0d489992b279d82b37c1c6802d2879ae1f6be580be75efd068d3a6ad3127850e",
+      "sprites0.png": "759bdbe15d657184231b4edcffe329a096ce16bc926a5fe7412d925823d17917",
+      "tiles.png": "25b0d9bc4f8ac33e595b0b7471b1aaebaf015fe20bee3e6fcc093acedc34daa6",
+      "walls.bin": "671afcecc49160b0aed447acbfd083d16f9ec3d7977b68356d1094f770651efd"
+    },
+    "ncr1/1": {
+      "baked.bin": "059f3f37b2c3cbd993fa0e81e97006826d4c33c30c9ddf9036675ecde513bab6",
+      "floor.bin": "7bc702f4c80ee8e5b43506262ecf7740cbd2615635dbd505704c764079c7acd1",
+      "light.png": "bc7985daa81303a45b50cbe057a32601923e990dad6b9004dba48511dddf4f6b",
+      "projection.bin": "16f764c8c14820b57e37ccfe40d70712dae31376b7ac2b9b8a26853e7199c059",
+      "provenance.json": "bda274fb120186d62820188c11676495ba9301f3661395e855320043596d780f",
+      "scene.json": "eeaeb25eac0cbe4a5a55101314bec0f48ee51fe2340957d9fd3628fe3d461ecf",
+      "shadows.bin": "18fcdf9910bfdc58e0903c472453d201b4af057dcc616c20f6fc72dab06c3d30",
+      "sprites0.png": "2cb88dff021dac3f03bc4a6199630543180acbdd4c4148e6bb2acb2c24068046",
+      "sprites1.png": "909be2b59bc6f9e65c6ad79e3a5113e0bc92e9e53ed77442f9e3474e8f28a220",
+      "tiles.png": "7e4f7c790212779b5ae6f8e0a151c16e10e5e40fbb0de9d614d0efb25cceed3c",
+      "walls.bin": "23bc66d4501b414674b045668e9f30a4ce405410bcf2384cf8574c48f1be9207"
+    },
+    "denbus1/0": {
+      "baked.bin": "70936788b44c28d62f2b8d496ab4e5eafae1dad3c1dba0c97f32df479ee5385b",
+      "floor.bin": "0aa04d1fab225e03c03a537123abf235965b1c88e159fbe3c207e0a8020733e2",
+      "light.png": "e1cbdf353004662a5a7600f4227d0c583512159b5f05de1c3f6f290e44cd86bb",
+      "projection.bin": "16f764c8c14820b57e37ccfe40d70712dae31376b7ac2b9b8a26853e7199c059",
+      "provenance.json": "b21b693c52ec5aa6a4a543ecb2ea67716206996f7ea7f734b969196da391d876",
+      "roof_fringe.png": "c02198da453676c3dc2bff2d45448cc0d4d4883f43938636f62ab324699815d7",
+      "scene.json": "099bfb0603f304d25600c8ea855bf767cae1ee9cfd88c1c28c94f965bcf2ff6b",
+      "shadows.bin": "58f37b4a07a67fae34bbeb62580ab128b843b3ea0df69cbc41c8f1d59776ad0a",
+      "sprites0.png": "bb210c4e093ed6b41a084c423393a1ce8778fbccee18fc3617207416a5cdf425",
+      "sprites1.png": "0596f7e9331edb4baf51cf7274836907ff54f0ae037e88f2924a9e6b3d21698d",
+      "sprites2.png": "36514c300c245f694c73ca15e12ae12551ef78c47efeb9a27f38bf0c1a67954c",
+      "tiles.png": "db63a903363d45f1a7f8ef42b493def2dd83a0cabf573996c8663c2187ebf47c",
+      "walls.bin": "6ecd045851d7b8891a01a489e39a1864d2650624d7be519f39578b8582f60c01"
+    }
+  },
+  "historical_jpg_sha256": {
+    "denbus2-e1-classic-vs-3d.jpg": "aa1a73d8328bea18a3797bfa80aaa88e5c5542862de0845cadcf4fb06e9138c4",
+    "denres1-e1-classic-vs-3d.jpg": "b4800f56c9910eee96e10ce870d311f3a968de8aefb890480ee39430eb79f775",
+    "ncrent-e1-classic-vs-3d.jpg": "95b3f3599a8d1fa6ede013f278aa825aac15924c6007d80cf462b489166b58aa"
+  },
+  "pixel_regression": {
+    "spot_manifest_sha256": "cc51f6fd4f4cfbfd7543083a42dbfd48344912eb12879fefbce79d96a6e1eaf6",
+    "committed_reference_tree": "595b2a655c48e98f7d9e0af52a0933e28a81b2d4",
+    "channel_tolerance": 2,
+    "max_changed_fraction": 1e-05,
+    "spots": [
+      {
+        "spot": "entrance",
+        "fixture": "stock",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 517359
+        },
+        "pr_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 517359
+        }
+      },
+      {
+        "spot": "klamall-e0",
+        "fixture": "rpu",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 12692
+        },
+        "pr_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 12692
+        }
+      },
+      {
+        "spot": "den-business",
+        "fixture": "rpu",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 112292
+        },
+        "pr_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 112292
+        }
+      },
+      {
+        "spot": "den-business-upper",
+        "fixture": "rpu",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 47
+        },
+        "pr_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 47
+        }
+      },
+      {
+        "spot": "den-brothel",
+        "fixture": "rpu",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 247171
+        },
+        "pr_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 247171
+        }
+      },
+      {
+        "spot": "den-brothel-upstairs",
+        "fixture": "rpu",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "pass",
+          "changed_pixels": 0
+        },
+        "pr_vs_committed_reference": {
+          "status": "pass",
+          "changed_pixels": 0
+        }
+      },
+      {
+        "spot": "den-residential",
+        "fixture": "rpu",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 41372
+        },
+        "pr_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 41372
+        }
+      },
+      {
+        "spot": "den-catpaw-sign",
+        "fixture": "rpu",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 18918
+        },
+        "pr_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 18918
+        }
+      },
+      {
+        "spot": "ncr-ncr1-e1",
+        "fixture": "rpu",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 6488
+        },
+        "pr_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 6488
+        }
+      },
+      {
+        "spot": "ncr-ncrent-e0",
+        "fixture": "rpu",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 166939
+        },
+        "pr_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 166939
+        }
+      },
+      {
+        "spot": "ncr-ncrent-e1",
+        "fixture": "rpu",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 9272
+        },
+        "pr_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 9272
+        }
+      },
+      {
+        "spot": "sanfran-tanker-deck",
+        "fixture": "rpu",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 24728
+        },
+        "pr_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 24728
+        }
+      },
+      {
+        "spot": "enc-cave2",
+        "fixture": "stock",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 2072203
+        },
+        "pr_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 2072203
+        }
+      },
+      {
+        "spot": "enc-cave5-top",
+        "fixture": "stock",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 2069456
+        },
+        "pr_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 2069456
+        }
+      },
+      {
+        "spot": "encsp-bess",
+        "fixture": "rpu",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 62398
+        },
+        "pr_vs_committed_reference": {
+          "status": "fail",
+          "changed_pixels": 62398
+        }
+      },
+      {
+        "spot": "encsp-bess-top",
+        "fixture": "rpu",
+        "main_vs_pr": {
+          "status": "pass",
+          "changed_pixels": 0,
+          "max_channel_delta": 0
+        },
+        "main_vs_committed_reference": {
+          "status": "pass",
+          "changed_pixels": 0
+        },
+        "pr_vs_committed_reference": {
+          "status": "pass",
+          "changed_pixels": 0
+        }
+      }
+    ]
+  },
+  "standalone_exporter_sha256": "7b5088c3f89ea3aa8645bcc5d98e96b164a2652bd0f03a977cf912f04ed81469"
+}

@@ -2,7 +2,7 @@
 id: 274
 title: An upper floor shows the tall walls of the floor below, as the original does
 milestone: M1
-status: doing
+status: blocked
 owner: gpt
 suggested: gpt
 priority: normal
@@ -84,3 +84,48 @@ Roofs (190) and the floors' own tiles.
   remained. The retained wall pixels already contain the e0 draw's light.
   See the buffer comparison and instrumentation in
   [the run](../runs/274-upper-floors-show-lower-walls/README.md).
+
+- Disposition: retire the draft carry and clip union. The engine,
+  exporter, version 1.14.0, and face masks match integrated main
+  `475ec2ccc3408bf12c5f5ec4186952762246ba70`. Git preserves both
+  main and the historical PR head `d9cb8e04e3cc4ee9adabc7c6013883c97a37d7e0`.
+- Reproduce: use the isolated stock and RPU fixtures, run Classic and
+  3D snapshots with the same map, elevation and view hex, then repeat
+  with the lower or upper walls hidden or the diagnostic clear forced.
+  The [run](../runs/274-upper-floors-show-lower-walls/README.md) gives
+  exact commands and includes new pairs for DENBUS2, DENRES1 and NCRENT.
+  Five matched 3D cameras have zero differing pixels against main,
+  with the authored clip active.
+- Byte check: independently export both revisions on the same RPU
+  fixture. Compare the complete file list and every byte for the ten
+  scenes, including the no-wall RNDBESS e1. All 118 files match.
+  [Input and output SHA-256s](../runs/274-upper-floors-show-lower-walls/verification.json)
+  include the MAP, captures, scene files and executable hashes.
+- Windows Release tested `9aae5227f4c6dba0d17cf8818c744ab757b09897`
+  with executable SHA-256
+  `5812f6c4af2ffb88581796761dfc445b34dc0000c11eb2554f07992ecd5390d8`.
+  CTest 39/39, Python exporter 184/184, regression checker 12/12.
+  The cold stock DENBUS1 e0 run reached full 3D from an empty cache.
+  Stock DENBUS2 e1 was rejected. The final changes after the tested
+  runtime commit are evidence and task documentation.
+- Pixel regression: 16 of 154 spots, same input and camera per spot,
+  separately rendered on main and the PR. All 16 comparisons passed
+  with zero differing pixels. Against the committed references, both
+  builds matched 2/16 and reproduced the same 14 mismatches.
+  The reference tree was preserved. Coverage and per-spot counts are
+  in the run data. The stock tests used Fallout 2 CE Classic mode.
+- Independent review: `/root/terra_274_review`, gpt-6.1-terra, XHigh.
+  The reviewer confirmed the framebuffer and lighting explanation,
+  historical pair preservation, byte comparison and matched regression.
+  See [PR #541](https://github.com/Eugenius-S/f2-reimagined/pull/541)
+  for the CI on the final head.
+
+- Blocked on the card's historical pixel gate. The same 14 selected
+  references fail on independent main and PR builds with exactly the
+  same pixels and counts, while the matched comparison passes 16/16.
+  The full 154-spot historical comparison has no passing result on the
+  available isolated fixtures. To close the card, supply the historical
+  reference fixture/configuration that passes the baseline and rerun
+  the full gate, or have Main explicitly accept the diagnostic-only
+  disposition with the recorded targeted check. The old references
+  were left intact.
