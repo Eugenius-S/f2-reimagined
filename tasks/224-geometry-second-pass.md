@@ -2,7 +2,7 @@
 id: 224
 title: Geometry second pass: re-walk the 3D-live maps hunting and fixing flaws
 milestone: M1
-status: doing
+status: done
 owner: gpt
 suggested: gpt
 priority: normal
@@ -10,7 +10,7 @@ tier: 3
 claude-only: no
 user-check: no
 depends-on: []
-reviewed: no
+reviewed: yes
 ---
 
 ## Goal
@@ -117,3 +117,16 @@ maps entering 3D (187), view-persistence (173, the owner's draft).
 - 2026-11-27 glm: the boulders leftover probed with one control pair from a separate stock install (Main's slot free): artemple e0 view 17288 hour 12, 1920x1080 both sides. The top grey pile (roks3.frm, tiles 17103/17104/17106/17304) renders in both engines, so the original "3D looks bare" does not reproduce there; the pair's cameras do not pixel-align (the 3D static preview frames wider and shifted versus the classic's centre-tile camera), so the classic's bottom-right rock stays inconclusive and no rule or mask changed. Pair, SHAs and the art linkage recorded in runs/224-geometry-second-pass/README.md ("The right-edge boulders pair"). Frame SHAs: classic e90522aa4cb362dcb8b3effe2ef3c9a1183d55656686715fa4cd4d8d11fb6318, 3D 01680412191bc91fa77c3be3a5a885f41cfd5dd82dbfc27e27c096fd4af6ee0f.
 
 - 2026-12-04 GPT Main: PRs #621 and #623 retain the right-edge boulder comparison. Match Classic and 3D framing on ARTEMPLE e0 tile 17288 at noon and identify the lower-right object before proposing a geometry change.
+
+### 2026-12-05 gpt
+
+- At ARTEMPLE e0, view tile 17288 at noon, the historical lower-right rock
+  matches the fresh Classic frame pixel for pixel. It is the stone scenery
+  object at tile 21281, ID 472, PID `0x0200005A`, `rock07.frm`, distinct
+  from the upper pile. The registered Classic and 3D crops both show it.
+- Removing just that MAP object removes the rock in both engines. With
+  standard 3D perspective the wider frame shows the same object beyond
+  the original right edge in the compared strip. The geometry defect did
+  not reproduce.
+- [Paired crops, registration, controls and capture receipts](../runs/224-geometry-second-pass/artemple-noon/README.md).
+  Windows Release CTest 39/39, exporter 184/184, regression tool 12/12.
