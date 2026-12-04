@@ -17,14 +17,13 @@ enum class PreviewBlockReason {
 // (isoDisable: loading, fades), a movie. Combat, a disabled interface (the
 // enemies' turn, scripted moments) and windows over the map keep the 3D view:
 // a window covers the scene as it covers the 2D map (the overlay mask).
-// Dialogue keeps the 3D view too: 066 puts an opaque black backdrop over the
-// whole screen under the dialogue windows, which covers the scene as the
-// original 640x480 dialogue window covers the 2D map.
+// Dialogue keeps the 3D view too; the classic opaque backdrop is omitted in 3D.
 struct PreviewRuntimeState {
     bool gameNormal;
     bool gameModeShowsMap;
     bool isoEnabled;
     bool noMovie;
+    bool mapVisibleUnderModal = false;
 };
 
 // The game modes (GameMode flags) that show no map: the world map.
@@ -32,6 +31,11 @@ constexpr unsigned int kGameModesWithoutMap = 0x1;
 inline bool gameModeShowsMap(unsigned int gameMode)
 {
     return (gameMode & kGameModesWithoutMap) == 0;
+}
+
+inline bool mapVisibleUnderLocalModal(bool modal, bool special, bool mapTransition, bool dialogueTransition)
+{
+    return !mapTransition && (modal || dialogueTransition) && (!special || dialogueTransition);
 }
 
 PreviewBlockReason previewBlockReason(const PreviewRuntimeState& state);

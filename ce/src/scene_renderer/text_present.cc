@@ -13,6 +13,7 @@
 #include "../scene/scene_view.h"
 #include "../scene/text_capture.h"
 #include "../settings.h"
+#include "../svga.h"
 #include "../window_manager.h"
 #include "context.h"
 #include "post.h"
@@ -26,7 +27,7 @@ bool gSharpTextFailureLogged = false;
 // 219: the keys of the two cached layers and whether one is stored.
 // - The static layer (the masked game picture) changes only when the shown
 //   pixels' indices or the non-cycling palette colors do.
-// - The glyph layer changes only when the captured text records do.
+// - The glyph layer changes when captured text or cursor occlusion changes.
 // The palette's cycling entries (cycle.cc recolors 229-254, the bar's
 // pulsing lights) change color every frame while their indices stay; those
 // pixels ride the dynamic box instead of the keys.
@@ -183,6 +184,8 @@ SharpFrameScan sharpScanFrame(const unsigned char* indices, int width, int heigh
         excludeBox[1] = gSharpCursorBox[1];
         excludeBox[2] = gSharpCursorBox[2];
         excludeBox[3] = gSharpCursorBox[3];
+    } else if (gSharpPrevCursorBox[2] >= gSharpPrevCursorBox[0]) {
+        std::copy(gSharpPrevCursorBox, gSharpPrevCursorBox + 4, excludeBox);
     } else {
         excludeBox[0] = 0;
         excludeBox[1] = 0;
@@ -301,6 +304,15 @@ unsigned long long sharpGlyphKey(unsigned long long staticKey, const std::vector
             hash = (hash ^ bytes[index]) * 1099511628211ull;
         }
     };
+    // The base overlay patches mouse movement separately, but the cached
+    // glyph texture contains the cursor's old per-pixel clipping mask.
+    TextCursorSnapshot cursor = {};
+    const std::uint64_t cursorCoverage = textCaptureGetCursorSnapshot(&cursor) && cursor.visible
+        ? scene::textCursorCoverageKey(
+              { cursor.pixels, cursor.width, cursor.height, cursor.pitch, cursor.x, cursor.y },
+              cursor.transparentIndex, records)
+        : 0;
+    mix(&cursorCoverage, sizeof(cursorCoverage));
     const size_t recordCount = records.size();
     mix(&recordCount, sizeof(recordCount));
     for (const scene::TextRecord& record : records) {
@@ -365,6 +377,17 @@ void patchCyclingRegion(SDL_Surface* indexedSurface, SDL_Surface* rgbaSurface,
     const int indexPitch = indexedSurface->pitch;
     unsigned char* rgba = static_cast<unsigned char*>(rgbaSurface->pixels);
     const int rgbaPitch = rgbaSurface->pitch;
+    PreparedSharpTextFrame& frame = preparedFrameStorage();
+    // A partial upload must also advance the saved source and restored
+    // pixels used by capture and by the next overlay fallback.
+    for (int y = y0; y <= y1; ++y) {
+        const size_t indexOffset = static_cast<size_t>(y) * indexPitch + x0;
+        const size_t savedRgbaOffset = static_cast<size_t>(y) * frame.rgbaPitch + x0 * 4;
+        const auto* rgbaRow = rgba + static_cast<size_t>(y) * rgbaPitch + x0 * 4;
+        std::memcpy(frame.originalIndices.data() + indexOffset, indices + indexOffset, rect.w);
+        std::memcpy(frame.restoredIndices.data() + indexOffset, indices + indexOffset, rect.w);
+        std::memcpy(frame.originalRgba.data() + savedRgbaOffset, rgbaRow, rect.w * 4);
+    }
     // The text restores inside the box: the same rule the full prepare
     // applies, restricted to it.
     for (size_t index = 0; index < records.size() && index < masks.size(); index++) {
@@ -377,6 +400,7 @@ void patchCyclingRegion(SDL_Surface* indexedSurface, SDL_Surface* rgbaSurface,
                 || !mask.visibleAt(pixel.x, pixel.y)
                 || indices[static_cast<size_t>(pixel.y) * indexPitch + pixel.x] != pixel.after
                 || pixel.before >= paletteEntries) continue;
+            frame.restoredIndices[static_cast<size_t>(pixel.y) * indexPitch + pixel.x] = pixel.before;
             unsigned char* rgbaPixel = rgba + static_cast<size_t>(pixel.y) * rgbaPitch + pixel.x * 4;
             const unsigned char* color = paletteRgb + pixel.before * 3;
             rgbaPixel[0] = color[0];
@@ -393,6 +417,8 @@ void patchCyclingRegion(SDL_Surface* indexedSurface, SDL_Surface* rgbaSurface,
         const unsigned char* index = indices + static_cast<size_t>(y) * indexPitch;
         const unsigned char* shown = gSharpShownMask.data() + static_cast<size_t>(y) * width;
         unsigned char* pixel = rgba + static_cast<size_t>(y) * rgbaPitch + static_cast<size_t>(x0) * 4;
+        auto* saved = frame.restoredRgba.data() + static_cast<size_t>(y) * frame.rgbaPitch + x0 * 4;
+        std::memcpy(saved, pixel, rect.w * 4);
         for (int x = x0; x <= x1; x++, pixel += 4) {
             if (shown[x] != 0 && index[x] == COLOR_FIRST) {
                 pixel[0] = pixel[1] = pixel[2] = pixel[3] = 0;
@@ -491,23 +517,28 @@ bool prepareSharpTextForPresent(SDL_Surface* indexedSurface, SDL_Surface* rgbaSu
     const bool cacheAllowed = SDL_getenv("F2CE_NO_SHARP_CACHE") == nullptr;
     const bool staticHit = cacheAllowed && gSharpStaticKeyValid && gSharpStaticKey == scan.staticKey && sameFrame;
     const bool glyphHit = cacheAllowed && gSharpGlyphKeyValid && gSharpGlyphKey == glyphKey && sameFrame;
+    const auto patchChanges = [&]() {
+        if (!scan.maskAvailable) return;
+        if (scan.hasDynamic()) {
+            patchCyclingRegion(indexedSurface, rgbaSurface, output.records, output.masks,
+                paletteRgb, paletteEntries, scan);
+        }
+        const bool sameCursorBox = std::equal(gSharpPrevCursorBox, gSharpPrevCursorBox + 4, gSharpCursorBox);
+        for (const int* box : { gSharpPrevCursorBox, gSharpCursorBox }) {
+            if (sameCursorBox && box == gSharpPrevCursorBox) continue;
+            if (box[2] < box[0]) continue;
+            SharpFrameScan cursorPatch;
+            cursorPatch.dynamicX0 = box[0]; cursorPatch.dynamicY0 = box[1];
+            cursorPatch.dynamicX1 = box[2]; cursorPatch.dynamicY1 = box[3];
+            patchCyclingRegion(indexedSurface, rgbaSurface, output.records, output.masks,
+                paletteRgb, paletteEntries, cursorPatch);
+        }
+    };
     if (staticHit && glyphHit) {
         // The picture is byte-for-byte the one the cached layers were built
         // from. The moving small parts patch straight over the cached
         // texture: the palette's cycling colors and the mouse cursor.
-        if (scan.maskAvailable && scan.hasDynamic()) {
-            patchCyclingRegion(indexedSurface, rgbaSurface, output.records, output.masks,
-                paletteRgb, paletteEntries, scan);
-        }
-        if (scan.maskAvailable && gSharpCursorBox[2] >= gSharpCursorBox[0]) {
-            SharpFrameScan cursorPatch;
-            cursorPatch.dynamicX0 = gSharpCursorBox[0];
-            cursorPatch.dynamicY0 = gSharpCursorBox[1];
-            cursorPatch.dynamicX1 = gSharpCursorBox[2];
-            cursorPatch.dynamicY1 = gSharpCursorBox[3];
-            patchCyclingRegion(indexedSurface, rgbaSurface, output.records, output.masks,
-                paletteRgb, paletteEntries, cursorPatch);
-        }
+        patchChanges();
         output.active = true;
         output.drawn = false;
         output.cached = true;
@@ -539,6 +570,7 @@ bool prepareSharpTextForPresent(SDL_Surface* indexedSurface, SDL_Surface* rgbaSu
             disableSharpText("capture or glyph rendering failed");
             return false;
         }
+        patchChanges();
         const PreparedSharpTextFrame& frame = preparedSharpTextFrame();
         if (!uploadSharpTextOverlay(frame.overlay.pixels.data(), frame.overlay.width,
                 frame.overlay.height, frame.overlay.pitch)) {
@@ -705,13 +737,16 @@ void presentFrameWithSharpText(SDL_Surface* indexedSurface, SDL_Surface* rgbaSur
         }
     }
     if (ready) {
-        const PreparedSharpTextFrame& frame = preparedSharpTextFrame();
+        PreparedSharpTextFrame& frame = preparedFrameStorage();
+        renderCompositeRgbaBackground(frame.restoredRgba.data(), frame.width, frame.height, frame.rgbaPitch);
         presentFrame(frame.restoredRgba.data(), frame.width, frame.height, frame.rgbaPitch);
         if (drawPreparedSharpTextOverlay()) return;
         disableSharpText("OpenGL draw failed");
     }
 
     SDL_BlitSurface(indexedSurface, nullptr, rgbaSurface, nullptr);
+    renderCompositeRgbaBackground(static_cast<unsigned char*>(rgbaSurface->pixels),
+        rgbaSurface->w, rgbaSurface->h, rgbaSurface->pitch);
     presentFrame(static_cast<const unsigned char*>(rgbaSurface->pixels),
         rgbaSurface->w, rgbaSurface->h, rgbaSurface->pitch);
 }

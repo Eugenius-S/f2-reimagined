@@ -1,0 +1,124 @@
+baseline frame=0 ms=2202 mode=2d key=/e0/gm0#0 state=0 iso=1 view=off available=not-requested hero=-1
+change /e0/gm0#0 -> artemple/e0/gm0#0 frames=16
+first-2d-capture result=pass status=snapshot: devshot-20261129-112843.json
+first-3d-capture result=none superseded=1
+change artemple/e0/gm0#0 -> kladwtwn/e0/gm0#1 frames=200
+first-2d-capture result=pass status=snapshot: devshot-20261129-112843-001.json
+first-3d-capture result=none superseded=1
+change kladwtwn/e0/gm0#1 -> kladwtwn/e0/gm0#2 frames=38
+before frame=534 ms=10450 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+before frame=535 ms=10458 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+before frame=536 ms=10465 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+before frame=537 ms=10472 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+before frame=538 ms=10479 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+before frame=539 ms=10486 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+before frame=540 ms=10493 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+before frame=541 ms=10500 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+before frame=542 ms=10507 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+before frame=543 ms=10514 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+before frame=544 ms=10521 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+before frame=545 ms=10528 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+before frame=546 ms=10536 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+before frame=547 ms=10543 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+before frame=548 ms=10550 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+before frame=549 ms=10898 mode=3d key=kladwtwn/e0/gm0#2 state=0 iso=0 view=full available=available hero=25075
+frame=512 ms=10150 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=513 ms=10307 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=514 ms=10312 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=515 ms=10317 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=516 ms=10323 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=517 ms=10330 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=518 ms=10337 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=519 ms=10344 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=520 ms=10351 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=521 ms=10358 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=522 ms=10365 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=523 ms=10372 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=524 ms=10380 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=525 ms=10386 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=526 ms=10394 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=527 ms=10401 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=528 ms=10408 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=529 ms=10415 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=530 ms=10422 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=531 ms=10429 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=532 ms=10436 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=533 ms=10443 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=534 ms=10450 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=535 ms=10458 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=536 ms=10465 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=537 ms=10472 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=538 ms=10479 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=539 ms=10486 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=540 ms=10493 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=541 ms=10500 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=542 ms=10507 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=543 ms=10514 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=544 ms=10521 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=545 ms=10528 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=546 ms=10536 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=547 ms=10543 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=548 ms=10550 mode=2d key=kladwtwn/e0/gm0#2 state=0 iso=1 view=off available=not-requested hero=25075
+frame=549 ms=10898 mode=3d key=kladwtwn/e0/gm0#2 state=0 iso=0 view=full available=available hero=25075
+first-2d-capture result=pass status=snapshot: devshot-20261129-112847.json
+first-3d-capture result=pass map=kladwtwn elevation=0 hero=25075 status=snapshot: devshot-20261129-112847-000.json
+first-3d-frame-capture result=pass status=snapshot: devshot-20261129-112848.json
+change kladwtwn/e0/gm0#2 -> mountn1/e0/gm1#2 frames=200
+first-2d-capture result=pass status=snapshot: devshot-20261129-112848-001.json
+first-3d-capture result=none superseded=1
+change mountn1/e0/gm1#2 -> mountn1/e0/gm0#3 frames=16
+before frame=1683 ms=31353 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+before frame=1684 ms=31540 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+before frame=1685 ms=31542 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+before frame=1686 ms=31548 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+before frame=1687 ms=31555 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+before frame=1688 ms=31562 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+before frame=1689 ms=31570 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+before frame=1690 ms=31577 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+before frame=1691 ms=31584 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+before frame=1692 ms=31591 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+before frame=1693 ms=31598 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+before frame=1694 ms=31605 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+before frame=1695 ms=31612 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+before frame=1696 ms=31619 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+before frame=1697 ms=31626 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+before frame=1698 ms=31654 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+frame=1683 ms=31353 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+frame=1684 ms=31540 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+frame=1685 ms=31542 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+frame=1686 ms=31548 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+frame=1687 ms=31555 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+frame=1688 ms=31562 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+frame=1689 ms=31570 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+frame=1690 ms=31577 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+frame=1691 ms=31584 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+frame=1692 ms=31591 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+frame=1693 ms=31598 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+frame=1694 ms=31605 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+frame=1695 ms=31612 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+frame=1696 ms=31619 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+frame=1697 ms=31626 mode=2d key=mountn1/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=18688
+frame=1698 ms=31654 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+first-2d-capture result=pass status=snapshot: devshot-20261129-112908.json
+first-3d-capture result=pass map=mountn1 elevation=0 hero=18688 status=snapshot: devshot-20261129-112908-000.json
+first-3d-frame-capture result=pass status=snapshot: devshot-20261129-112908-001.json
+change mountn1/e0/gm0#3 -> mountn1/e0/gm4#3 frames=1
+before frame=1704 ms=32653 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+before frame=1705 ms=32688 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+before frame=1706 ms=32725 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+before frame=1707 ms=32760 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+before frame=1708 ms=32796 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+before frame=1709 ms=32831 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+before frame=1710 ms=32866 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+before frame=1711 ms=32902 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+before frame=1712 ms=32938 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+before frame=1713 ms=32973 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+before frame=1714 ms=33009 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+before frame=1715 ms=33044 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+before frame=1716 ms=33079 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+before frame=1717 ms=33115 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+before frame=1718 ms=33151 mode=3d key=mountn1/e0/gm0#3 state=0 iso=0 view=full available=available hero=18688
+before frame=1719 ms=33192 mode=3d key=mountn1/e0/gm4#3 state=0 iso=0 view=full available=available hero=18688
+frame=1719 ms=33192 mode=3d key=mountn1/e0/gm4#3 state=0 iso=0 view=full available=available hero=18688
+first-3d-capture result=pass map=mountn1 elevation=0 hero=18688 status=snapshot: devshot-20261129-112910-000.json
+first-3d-frame-capture result=pass status=snapshot: devshot-20261129-112910.json

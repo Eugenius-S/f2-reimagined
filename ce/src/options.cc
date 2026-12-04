@@ -4,6 +4,8 @@
 #include "color.h"
 #include "cycle.h"
 #include "debug.h"
+#include "devtools/devtools.h"
+#include "devtools/preferences_probe.h"
 #include "draw.h"
 #include "game.h"
 #include "game_mouse.h"
@@ -137,6 +139,14 @@ int showOptions()
     while (rc == -1) {
         sharedFpsLimiter.mark();
 
+        // The options window runs its own loop, where the main loop's
+        // devtools::update() never runs: pump a scene script per presented
+        // frame, like the world map and the preferences panel do.
+        devtools::scriptedInputPump();
+        if (devtools::scriptedInputTakeSnapshotRequest()) {
+            devtools::takeScriptedModalSnapshot();
+        }
+
         int keyCode = inputGetInput();
 
         if (keyCode == KEY_ESCAPE || keyCode == OPTIONS_MENU_BUTTON_DONE || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
@@ -192,9 +202,6 @@ int showOptions()
             case KEY_UNDERSCORE:
             case KEY_MINUS:
                 brightnessDecrease();
-                break;
-            case KEY_F12:
-                takeScreenshot();
                 break;
             case KEY_UPPERCASE_E:
             case KEY_LOWERCASE_E:

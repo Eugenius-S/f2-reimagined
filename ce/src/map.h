@@ -80,6 +80,10 @@ extern MapHeader gMapHeader;
 extern TileData* _square[ELEVATION_COUNT];
 extern int gIsoWindow;
 
+// 273: repaint the whole map into its window buffer; the tick leaves it
+// empty while the 3D view presents.
+void mapRenderWholeIsoWindow();
+
 int isoInit();
 void isoReset();
 void isoExit();
@@ -88,6 +92,9 @@ void mapExit();
 void isoEnable();
 bool isoDisable();
 bool isoIsDisabled();
+bool mapIsTransitioning();
+// Counts maps whose view and hero are in place.
+int mapGetLoadSerial();
 int mapSetElevation(MapElevation elevation);
 int mapSetGlobalVar(int var, ProgramValue& value);
 int mapGetGlobalVar(int var, ProgramValue& value);

@@ -314,6 +314,7 @@ set(FALLOUT_PLATFORM_SOURCES
     "src/scene/preview_policy.h"
     "src/scene/dialogue_backdrop.cc"
     "src/scene/dialogue_backdrop.h"
+    "src/scene/dialogue_fade.h"
     "src/scene/dialogue_layout.cc"
     "src/scene/dialogue_layout.h"
     "src/scene/scene_lights.cc"
@@ -336,8 +337,12 @@ set(FALLOUT_PLATFORM_SOURCES
     "src/scene/scene_objects.h"
     "src/scene/scene_overlay.cc"
     "src/scene/scene_overlay.h"
+    "src/scene/scene_build.cc"
+    "src/scene/scene_build.h"
     "src/scene/scene_view.cc"
     "src/scene/scene_view.h"
+    "src/scene_renderer/build_wait.cc"
+    "src/scene_renderer/build_wait.h"
     "src/scene/camera_turn.h"
     "src/scene/scene_settings.cc"
     "src/scene/menu_text.cc"
@@ -345,6 +350,7 @@ set(FALLOUT_PLATFORM_SOURCES
     "src/scene/scene_settings.h"
     "src/devtools/devtools.h"
     "src/devtools/fixed_screen_options.h"
+    "src/devtools/snapshot_json.h"
     "src/devtools/snapshot_rows.h"
     "src/devtools/snapshot_palette.h"
     "src/devtools/preferences_probe.h"
@@ -479,11 +485,24 @@ if(BUILD_TESTING)
     target_include_directories(launcher_uninstall_tests PRIVATE "src")
     add_test(NAME launcher_uninstall_tests COMMAND launcher_uninstall_tests)
 
+    add_executable(launcher_update_tests
+        "tests/launcher_progress/launcher_update_test.cc"
+    )
+    target_include_directories(launcher_update_tests PRIVATE "src")
+    if (MSVC)
+        target_compile_options(launcher_update_tests PRIVATE /utf-8)
+    endif()
+    add_test(NAME launcher_update_tests COMMAND launcher_update_tests)
+
     add_executable(launcher_rp_tests
         "tests/launcher_progress/launcher_rp_test.cc"
     )
     target_include_directories(launcher_rp_tests PRIVATE "src")
     add_test(NAME launcher_rp_tests COMMAND launcher_rp_tests)
+
+    add_executable(launcher_translations_tests "tests/launcher_progress/launcher_translations_test.cc")
+    target_include_directories(launcher_translations_tests PRIVATE "src")
+    add_test(NAME launcher_translations_tests COMMAND launcher_translations_tests)
 
     add_executable(preview_policy_tests
         "src/scene/preview_policy.cc"
@@ -491,6 +510,10 @@ if(BUILD_TESTING)
     )
     target_include_directories(preview_policy_tests PRIVATE "src/scene")
     add_test(NAME preview_policy_tests COMMAND preview_policy_tests)
+
+    add_executable(dialogue_fade_tests "tests/dialogue_fade/dialogue_fade_test.cc")
+    target_include_directories(dialogue_fade_tests PRIVATE "src/scene")
+    add_test(NAME dialogue_fade_tests COMMAND dialogue_fade_tests)
 
     add_executable(ground_pick_tests
         "src/scene_renderer/ground_pick.cc"
@@ -517,6 +540,7 @@ if(BUILD_TESTING)
     add_subdirectory(tests/map_clip)
     add_subdirectory(tests/fixed_screen_options)
     add_subdirectory(tests/snapshot_rows)
+    add_subdirectory(tests/scene_build)
     add_subdirectory(tests/dev_output)
     add_subdirectory(tests/embedded_fonts)
     add_subdirectory(tests/clean_edges_boundary_mask)
@@ -804,6 +828,43 @@ if((NOT ANDROID) AND (NOT IOS) AND (NOT CMAKE_SYSTEM_NAME MATCHES "Emscripten"))
         )
     endif()
 
+    set(F2R_TEXT_1C_URL "https://drive.usercontent.google.com/download?id=1CYsykbLD8_7abn_vO_rC7H-hmgl9E7b5&export=download&confirm=t" CACHE STRING "1C text DAT URL")
+    set(F2R_TEXT_FARGUS_URL "https://drive.usercontent.google.com/download?id=1xnTnMjvY44LxbNJvqEHJp2logm0xERJq&export=download&confirm=t" CACHE STRING "Fargus text DAT URL")
+    set(F2R_TEXT_LEVY_URL "https://drive.usercontent.google.com/download?id=16VQ-LjZsBZ92DdSU5KTbeCpHA2JptzXx&export=download&confirm=t" CACHE STRING "Levy text DAT URL")
+    set(F2R_TEXT_RP_1C_URL "https://drive.usercontent.google.com/download?id=1xNCskczmQ8N3Pe4AErtTg2mJJ6U4SNGo&export=download&confirm=t" CACHE STRING "RP 1C text DAT URL")
+    set(F2R_TEXT_RP_FARGUS_URL "https://drive.usercontent.google.com/download?id=1qyKT7QWqOaFBlFJqsqFuF5iukO91e88l&export=download&confirm=t" CACHE STRING "RP Fargus text DAT URL")
+    set(F2R_TEXT_RP_LEVY_URL "https://drive.usercontent.google.com/download?id=18-rb63pI6MYyubqaI2Uj-pdO7_aXcPga&export=download&confirm=t" CACHE STRING "RP Levy text DAT URL")
+    set(F2R_TEXT_FONTS_URL "https://drive.usercontent.google.com/download?id=1R2Hq2ndvZGE0Q63Tcmq8ocnqZYw7ZbYR&export=download&confirm=t" CACHE STRING "Shared font DAT URL")
+    foreach(url F2R_TEXT_1C_URL F2R_TEXT_FARGUS_URL F2R_TEXT_LEVY_URL F2R_TEXT_RP_1C_URL F2R_TEXT_RP_FARGUS_URL F2R_TEXT_RP_LEVY_URL F2R_TEXT_FONTS_URL)
+        if("${${url}}" MATCHES "[\"\r\n]")
+            message(FATAL_ERROR "Invalid URL in ${url}")
+        endif()
+    endforeach()
+    foreach(voice VANILLA_1C RP_1C RP_LEVY VANILLA_FARGUS VANILLA_LEVY)
+        if(voice MATCHES "_1C$")
+            set(voice_url "https://drive.usercontent.google.com/download?id=1xQxdGieQlRRwqt8hdnW99muM2p3IOTLf&export=download&confirm=t")
+            set(voice_hash "042414243fdd3dd55a81916f974d120f0292aee954d77a2d3397b2265e0edd2a")
+            set(voice_size "97331522")
+        elseif(voice MATCHES "_LEVY$")
+            set(voice_url "https://drive.usercontent.google.com/download?id=1PztXbIoQL9LtSGLZyH9K70HGeU7oLshv&export=download&confirm=t")
+            set(voice_hash "62a63b60d5b4884eb390797dccaa4f4f69985286b35696b49436a43d4284839e")
+            set(voice_size "92496256")
+        else()
+            set(voice_url "")
+            set(voice_hash "")
+            set(voice_size "0")
+        endif()
+        set(F2R_VOICE_${voice}_URL "${voice_url}" CACHE STRING "Voice DAT URL")
+        set(F2R_VOICE_${voice}_SHA256 "${voice_hash}" CACHE STRING "Voice DAT SHA256")
+        set(F2R_VOICE_${voice}_SIZE "${voice_size}" CACHE STRING "Voice DAT byte length")
+        if("${F2R_VOICE_${voice}_URL}" MATCHES "[\"\r\n]" OR
+           NOT "${F2R_VOICE_${voice}_SHA256}" MATCHES "^[0-9a-f]*$" OR
+           NOT "${F2R_VOICE_${voice}_SIZE}" MATCHES "^[0-9]+$")
+            message(FATAL_ERROR "Invalid voice package metadata for ${voice}")
+        endif()
+    endforeach()
+    configure_file(src/launcher_translation_urls.h.in generated/launcher_translation_urls.h @ONLY)
+
     # The player-facing launcher (task 091): installs the build from the
     # rolling latest release onto a clean Fallout 2 and starts the game.
     add_executable(fallout2-ce-3d-launcher
@@ -811,7 +872,7 @@ if((NOT ANDROID) AND (NOT IOS) AND (NOT CMAKE_SYSTEM_NAME MATCHES "Emscripten"))
         "src/launcher_ui.cc"
         "src/launcher.rc"
     )
-    target_include_directories(fallout2-ce-3d-launcher PRIVATE "src")
+    target_include_directories(fallout2-ce-3d-launcher PRIVATE "src" "${CMAKE_CURRENT_BINARY_DIR}/generated")
     if(WIN32)
         target_link_libraries(fallout2-ce-3d-launcher winhttp bcrypt advapi32 ole32 uuid comctl32 shell32)
         if(MSVC)
@@ -822,10 +883,31 @@ if((NOT ANDROID) AND (NOT IOS) AND (NOT CMAKE_SYSTEM_NAME MATCHES "Emscripten"))
     endif()
     if(WIN32 AND BUILD_TESTING)
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        add_test(NAME launcher_voice_tests COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_progress/launcher_voice_test.py"
+            "$<TARGET_FILE:fallout2-ce-3d-launcher>")
+        add_test(NAME launcher_text_lock_tests COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_progress/launcher_text_lock_test.py"
+            "$<TARGET_FILE:fallout2-ce-3d-launcher>")
+        add_test(NAME launcher_text_ui_tests COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_progress/launcher_text_ui_test.py"
+            "$<TARGET_FILE:fallout2-ce-3d-launcher>")
+        add_test(NAME launcher_rp_text_external_tests COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_progress/launcher_rp_text_external_test.py"
+            "$<TARGET_FILE:fallout2-ce-3d-launcher>")
+        set_tests_properties(launcher_rp_text_external_tests PROPERTIES TIMEOUT 300)
         add_test(NAME launcher_install_tests COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_progress/launcher_install_test.py"
             "$<TARGET_FILE:fallout2-ce-3d-launcher>")
         set_tests_properties(launcher_install_tests PROPERTIES TIMEOUT 180)
+        add_test(NAME launcher_recovery_tests COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_progress/launcher_recovery_test.py"
+            "$<TARGET_FILE:fallout2-ce-3d-launcher>")
+        set_tests_properties(launcher_recovery_tests PROPERTIES TIMEOUT 180)
+        add_test(NAME launcher_lock_tests COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_progress/launcher_lock_test.py"
+            "$<TARGET_FILE:fallout2-ce-3d-launcher>" "$<TARGET_FILE:launcher_rp_exporter_stub>")
+        set_tests_properties(launcher_lock_tests PROPERTIES TIMEOUT 180)
         add_executable(launcher_rp_exporter_stub "tests/launcher_progress/launcher_rp_exporter_stub.cc")
         add_test(NAME launcher_rp_install_tests COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_progress/launcher_rp_install_test.py"

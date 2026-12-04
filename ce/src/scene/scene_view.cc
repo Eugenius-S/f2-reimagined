@@ -16,6 +16,7 @@
 #include <SDL.h>
 
 #include "preview_policy.h"
+#include "scene_build.h"
 #include "scene_settings.h"
 #include "scene_lights.h"
 #include "scene_objects.h"
@@ -32,6 +33,8 @@
 #include "../scene_renderer/picking.h"
 #include "../combat.h"
 #include "../game.h"
+#include "../game_dialog.h"
+#include "../game_mouse.h"
 #include "../interface.h"
 #include "../map.h"
 #include "../movie.h"
@@ -39,6 +42,7 @@
 #include "../scene_renderer/camera.h"
 #include "../scene_renderer/live_objects.h"
 #include "../scene_renderer/map_clip.h"
+#include "../scene_renderer/build_wait.h"
 #include "../scene_renderer/static_scene.h"
 #include "../scene_renderer/sprite_card.h"
 #include "../settings.h"
@@ -273,15 +277,20 @@ bool readDaylight(const std::filesystem::path& cacheDirectory)
 
 // The map's scene cache directory: the dev cache override when the dev
 // tools run, the game's mod-cache otherwise.
-static std::filesystem::path sceneCacheDirectory(const std::string& map, int elevation)
+static std::filesystem::path scenesRootPath()
 {
     // F2CE_SCENE_CACHE (dev tools only): a worktree's own scene cache, so a test
     // run of a new exporter leaves the cache of a game running alongside alone.
     const char* devCache = devtools::isEnabled() ? SDL_getenv("F2CE_SCENE_CACHE") : nullptr;
-    const std::filesystem::path scenes = devCache != nullptr && devCache[0] != '\0'
-        ? std::filesystem::path(devCache)
-        : gameRootPath() / "mod-cache" / "scene";
-    return scenes / map / std::to_string(elevation);
+    if (devCache != nullptr && devCache[0] != '\0') {
+        return std::filesystem::path(devCache);
+    }
+    return gameRootPath() / "mod-cache" / "scene";
+}
+
+static std::filesystem::path sceneCacheDirectory(const std::string& map, int elevation)
+{
+    return scenesRootPath() / map / std::to_string(elevation);
 }
 
 // The 3D toggle's refusal (211) goes to the game's status line, in the
@@ -320,7 +329,7 @@ bool loadScene(View view, const std::string& map, int elevation, std::string* me
     scene_renderer::PerfScope total("scene_total");
     {
         scene_renderer::PerfScope stage("floor");
-        if (!scene_renderer::loadStaticFloor(cacheDirectory, &error)) {
+        if (!scene_renderer::loadStaticFloor(cacheDirectory, view != View::Floor, &error)) {
             *message = "floor preview unavailable: " + error;
             return false;
         }
@@ -394,11 +403,21 @@ void updateRoofsFromGame()
 
 PreviewRuntimeState runtimeState()
 {
+    const unsigned int mode = static_cast<unsigned int>(GameMode::getCurrentGameMode());
+    const bool dialogueTransition = gameDialogWindowTransitionActive();
+    const bool dialog = (mode & GameMode::kDialog) != 0 || dialogueTransition;
+    const bool modal = (mode & (GameMode::kInventory | GameMode::kEditor | GameMode::kDialog | GameMode::kPipboy)) != 0;
+    const bool coveringTransition = (mode & (GameMode::kWorldmap | GameMode::kSaveGame | GameMode::kLoadGame)) != 0
+        || mapIsTransitioning();
+    // Scripted dialogue can remain finished through combat and the return to the map.
     return {
-        gameGetState() == GameState::Normal,
-        gameModeShowsMap(static_cast<unsigned int>(GameMode::getCurrentGameMode())),
+        gameGetState() == GameState::Normal || gameGetState() == GameState::DialogFinished
+            || (dialog && gameGetState() == GameState::DialogActive),
+        gameModeShowsMap(mode),
         !isoIsDisabled(),
         _moviePlaying() == 0,
+        mapVisibleUnderLocalModal(modal || gameMouseActionMenuIsOpen(), (mode & GameMode::kSpecial) != 0,
+            coveringTransition, dialogueTransition),
     };
 }
 
@@ -432,9 +451,31 @@ PreviewBlockReason currentBlockReason()
 
 } // namespace
 
+// 273: the one on-entry exporter run. The game keeps drawing while it works.
+scene_build::SceneBuild gSceneBuild;
+// The map whose scene cache is being built on entry; the 3D view stays up
+// and the map's 2D art lies on the ground plane until it finishes.
+std::string gBuildWaitingMap;
+
 bool showsCurrentMap()
 {
     return !gLoadedMap.empty() && gLoadedMap == currentMapName() && gLoadedElevation == static_cast<int>(gElevation);
+}
+
+// 273: the current map's cache is being built and the waiting state (its 2D
+// art on the ground plane) stands in for the scene.
+bool buildWaiting()
+{
+    return !gBuildWaitingMap.empty() && gBuildWaitingMap == currentMapName();
+}
+
+static void waitForBuild(const std::string& map, int elevation, const std::string& message)
+{
+    if (!buildWaiting()) scene_renderer::setWaitPlane(true);
+    gBuildWaitingMap = map;
+    gFailedMap = map;
+    gFailedElevation = elevation;
+    gFailure = message;
 }
 
 bool bottomViewHasDrawnGround(int tile)
@@ -524,14 +565,56 @@ bool bottomViewHasDrawnGround(int tile)
     return true;
 }
 
+// One line to the console and scene.log, the way the load fallback lines go.
+static void logSceneLine(const std::string& line)
+{
+    printf("%s\n", line.c_str());
+    fflush(stdout);
+    // A file too: the Windows build has no console.
+    if (FILE* log = fopen((dev_output::outputDirectory("logs") / "scene.log").string().c_str(), "a")) {
+        fprintf(log, "%s\n", line.c_str());
+        fclose(log);
+    }
+}
+
 void syncToMap()
 {
     const std::string map = currentMapName();
     const int elevation = static_cast<int>(gElevation);
+    bool justBuilt = false;
+    if (gSceneBuild.status() == scene_build::SceneBuild::Status::Running && !mapIsTransitioning()) {
+        const auto result = gSceneBuild.poll();
+        if (result != scene_build::SceneBuild::Status::Running) {
+            justBuilt = result == scene_build::SceneBuild::Status::Succeeded && gSceneBuild.map() == map;
+            if (result == scene_build::SceneBuild::Status::Succeeded) {
+                logSceneLine("scene: " + gSceneBuild.map() + " scene data built in "
+                    + std::to_string(gSceneBuild.elapsedMs()) + " ms; loading it");
+            } else {
+                logSceneLine("scene: " + gSceneBuild.map() + " scene data could not be built");
+            }
+            if (result == scene_build::SceneBuild::Status::Succeeded || gSceneBuild.map() != gBuildWaitingMap) {
+                if (buildWaiting()) {
+                    gFailedMap.clear();
+                    gFailedElevation = -1;
+                }
+            } else if (buildWaiting()) {
+                logSceneLine("scene: " + map + " stays 2D: scene exporter failed");
+            }
+            gBuildWaitingMap.clear();
+            scene_renderer::setWaitPlane(false);
+        }
+    }
     if (!gLoadedMap.empty() && (gLoadedMap != map || gLoadedElevation != elevation)) {
         scene_renderer::unloadStaticScene();
         gLoadedMap.clear();
         gLoadedElevation = -1;
+    }
+    if (!gBuildWaitingMap.empty() && gBuildWaitingMap != map) {
+        // The player went elsewhere mid-build: the waiting state belongs to
+        // the map it was started for. The run itself keeps going; entering
+        // that map again finds the cache ready.
+        gBuildWaitingMap.clear();
+        scene_renderer::setWaitPlane(false);
     }
     if (gFailedMap != map || gFailedElevation != elevation) {
         gFailedMap.clear();
@@ -539,9 +622,18 @@ void syncToMap()
     }
     // Floor < Walls < Full: a view needs what the smaller ones load, and more.
     const bool loaded = !gLoadedMap.empty() && static_cast<int>(gLoadedView) >= static_cast<int>(gView);
-    if (gView != View::Off && !map.empty() && gFailedMap.empty() && !loaded) {
+    if (settings.scene3d.enabled && gView != View::Off && !map.empty() && gFailedMap.empty() && !loaded) {
+        const bool exporting = gSceneBuild.status() == scene_build::SceneBuild::Status::Running;
+        if (exporting && gSceneBuild.map() == map) {
+            // The exporter can be partway through writing this map's files.
+            if (!mapIsTransitioning()) waitForBuild(map, elevation, gFailure);
+            updateMapClip();
+            return;
+        }
+        const auto state = scene_build::cacheState(sceneCacheDirectory(map, elevation));
+        const bool current = state == scene_build::CacheState::Current;
         std::string message;
-        if (loadScene(gView, map, elevation, &message)) {
+        if (current && loadScene(gView, map, elevation, &message)) {
             gLoadedMap = map;
             gLoadedElevation = elevation;
             gLoadedView = gView;
@@ -552,7 +644,9 @@ void syncToMap()
             // Keep a usable 3D ground plane when a map's wall or projection
             // sidecar is missing or damaged. This is also the fallback for
             // incomplete exports; it must not silently turn the whole map 2D.
-            if (gView != View::Floor && loadScene(View::Floor, map, elevation, &floorError)) {
+            // A stale-version cache takes neither: it is rebuilt whole.
+            if (current && gView != View::Floor
+                && loadScene(View::Floor, map, elevation, &floorError)) {
                 gLoadedMap = map;
                 gLoadedElevation = elevation;
                 gLoadedView = View::Floor;
@@ -570,15 +664,32 @@ void syncToMap()
             } else {
                 gLoadedMap.clear();
                 gLoadedElevation = -1;
-                gFailedMap = map;
-                gFailedElevation = elevation;
-                gFailure = message;
-                printf("scene: %s elevation %d stays 2D: %s\n", map.c_str(), elevation, message.c_str());
-                fflush(stdout);
-                // A file too: the Windows build has no console.
-                if (FILE* log = fopen((dev_output::outputDirectory("logs") / "scene.log").string().c_str(), "a")) {
-                    fprintf(log, "scene: %s elevation %d stays 2D: %s\n", map.c_str(), elevation, message.c_str());
-                    fclose(log);
+                // The first gameplay present has the final center, art and palette.
+                // Earlier presents belong to the map loader.
+                if (mapIsTransitioning()) {
+                    updateMapClip();
+                    return;
+                }
+                const std::string entry = "scene: " + map + " elevation " + std::to_string(elevation);
+                const bool missing = state == scene_build::CacheState::Missing;
+                if (missing) message = "no scene data";
+                if (state == scene_build::CacheState::StaleVersion) {
+                    const auto version = scene_build::readExporterVersion(sceneCacheDirectory(map, elevation));
+                    message = "scene data from exporter " + (version.empty() ? "unknown" : version)
+                        + ", expected " + scene_build::kExpectedExporterVersion;
+                }
+                if (exporting) {
+                    waitForBuild(map, elevation, message);
+                } else if (!justBuilt && gSceneBuild.start(map, scene_build::exporterPath(), gameRootPath(),
+                               scenesRootPath(), !missing)) {
+                    logSceneLine(entry + " " + message + "; building it with the shipped exporter"
+                        + (!missing ? " (--force)" : ""));
+                    waitForBuild(map, elevation, message);
+                } else {
+                    gFailedMap = map;
+                    gFailedElevation = elevation;
+                    gFailure = message;
+                    logSceneLine(entry + " stays 2D: " + message);
                 }
             }
         }
@@ -615,10 +726,14 @@ bool enable(View view, std::string* message)
     }
     gView = view;
     gOriginalShown = false;
-    gFailedMap.clear();
-    gFailedElevation = -1;
+    // 273: a running build keeps its failure bookkeeping; a re-enable while
+    // it works must not log a bogus stays-2D line or refuse the toggle.
+    if (!buildWaiting()) {
+        gFailedMap.clear();
+        gFailedElevation = -1;
+    }
     syncToMap();
-    if (!showsCurrentMap()) {
+    if (!showsCurrentMap() && !buildWaiting()) {
         *message = gFailure.empty() ? "no map is loaded" : gFailure;
         reportToggleRefusal(*message);
         return false;
@@ -632,6 +747,7 @@ bool disable()
     if (gView == View::Off) return false;
     gView = View::Off;
     tileSetFreeScroll(false);
+    tileRestoreAfterManual3dScroll();
     resetHeroLog();
     scene_renderer::clearStaticHero();
     scene_renderer::clearStaticObjects();
@@ -658,12 +774,15 @@ View requestedView()
 
 View activeView()
 {
-    return settings.scene3d.enabled && gView != View::Off && showsCurrentMap() ? gLoadedView : View::Off;
+    if (!settings.scene3d.enabled || gView == View::Off) return View::Off;
+    if (buildWaiting()) return View::Full;
+    return showsCurrentMap() ? gLoadedView : View::Off;
 }
 
 bool shouldPresent()
 {
-    return activeView() != View::Off && currentBlockReason() == PreviewBlockReason::None;
+    return activeView() != View::Off && !(buildWaiting() && mapIsTransitioning())
+        && currentBlockReason() == PreviewBlockReason::None;
 }
 
 const char* availability()
@@ -842,6 +961,9 @@ double shownZoom()
 RefreshResult refreshForPresent()
 {
     if (activeView() != View::Full) return { false, 0.0 };
+    // 273: while the cache builds there is no scene to refresh; the waiting
+    // plane draws the game's own picture instead of the hero and the walls.
+    if (buildWaiting()) return { false, 0.0 };
     const Uint64 start = SDL_GetPerformanceCounter();
     // Follow the stored zoom every frame, so a changed setting applies live;
     // a wheel step glides there instead (see adjustZoom).
