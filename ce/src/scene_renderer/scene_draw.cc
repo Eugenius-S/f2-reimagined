@@ -89,12 +89,11 @@ bool ensureGroundBake(int width, int height)
 void drawStaticPreview(bool withWalls, bool withHero)
 {
     if (!gInitialized) return;
-    if (!gFloorLoaded) {
-        // 273: the map's 2D art on the ground plane while its scene cache
-        // builds; without a wait in progress this draws nothing.
+    if (waitPlaneActive()) {
         drawWaitPlane();
         return;
     }
+    if (!gFloorLoaded) return;
     if (withWalls && !gWallsLoaded) return;
     SDL_GL_GetDrawableSize(gWindow, &gWindowWidth, &gWindowHeight);
     glViewport(0, 0, gWindowWidth, gWindowHeight);

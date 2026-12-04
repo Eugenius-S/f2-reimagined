@@ -469,6 +469,15 @@ bool buildWaiting()
     return !gBuildWaitingMap.empty() && gBuildWaitingMap == currentMapName();
 }
 
+static void waitForBuild(const std::string& map, int elevation, const std::string& message)
+{
+    if (!buildWaiting()) scene_renderer::setWaitPlane(true);
+    gBuildWaitingMap = map;
+    gFailedMap = map;
+    gFailedElevation = elevation;
+    gFailure = message;
+}
+
 bool bottomViewHasDrawnGround(int tile)
 {
     if (!mapEdgeTilePastBottomStop(tile) || !showsCurrentMap() || activeView() != View::Full
@@ -572,22 +581,25 @@ void syncToMap()
 {
     const std::string map = currentMapName();
     const int elevation = static_cast<int>(gElevation);
-    // 273: an on-entry build that finished clears the failure so the load
-    // below retries with the fresh cache in the same frame.
+    bool justBuilt = false;
     if (gSceneBuild.status() == scene_build::SceneBuild::Status::Running) {
-        const scene_build::SceneBuild::Status built = gSceneBuild.poll();
-        if (built == scene_build::SceneBuild::Status::Succeeded) {
-            logSceneLine("scene: " + gSceneBuild.map() + " scene data built in "
-                + std::to_string(gSceneBuild.elapsedMs()) + " ms; loading it");
-            gFailedMap.clear();
-            gFailedElevation = -1;
-            // The waiting plane yields to the real scene this frame; if the
-            // fresh cache still fails to load below, the rebuild that starts
-            // then puts it back up.
-            gBuildWaitingMap.clear();
-            scene_renderer::setWaitPlane(false);
-        } else if (built == scene_build::SceneBuild::Status::Failed) {
-            logSceneLine("scene: " + gSceneBuild.map() + " scene data could not be built; it stays 2D");
+        const auto result = gSceneBuild.poll();
+        if (result != scene_build::SceneBuild::Status::Running) {
+            justBuilt = result == scene_build::SceneBuild::Status::Succeeded && gSceneBuild.map() == map;
+            if (result == scene_build::SceneBuild::Status::Succeeded) {
+                logSceneLine("scene: " + gSceneBuild.map() + " scene data built in "
+                    + std::to_string(gSceneBuild.elapsedMs()) + " ms; loading it");
+            } else {
+                logSceneLine("scene: " + gSceneBuild.map() + " scene data could not be built");
+            }
+            if (result == scene_build::SceneBuild::Status::Succeeded || gSceneBuild.map() != gBuildWaitingMap) {
+                if (buildWaiting()) {
+                    gFailedMap.clear();
+                    gFailedElevation = -1;
+                }
+            } else if (buildWaiting()) {
+                logSceneLine("scene: " + map + " stays 2D: scene exporter failed");
+            }
             gBuildWaitingMap.clear();
             scene_renderer::setWaitPlane(false);
         }
@@ -611,20 +623,17 @@ void syncToMap()
     // Floor < Walls < Full: a view needs what the smaller ones load, and more.
     const bool loaded = !gLoadedMap.empty() && static_cast<int>(gLoadedView) >= static_cast<int>(gView);
     if (gView != View::Off && !map.empty() && gFailedMap.empty() && !loaded) {
+        const bool exporting = gSceneBuild.status() == scene_build::SceneBuild::Status::Running;
+        if (exporting && gSceneBuild.map() == map) {
+            // The exporter can be partway through writing this map's files.
+            waitForBuild(map, elevation, gFailure);
+            updateMapClip();
+            return;
+        }
+        const auto state = scene_build::cacheState(sceneCacheDirectory(map, elevation));
+        const bool current = state == scene_build::CacheState::Current;
         std::string message;
-        // 273: a cache written by another exporter version is rebuilt, not
-        // loaded: the load attempts are skipped for one, so its old floor
-        // never shows while the fresh scene is built.
-        const bool staleVersion = scene_build::cacheState(sceneCacheDirectory(map, elevation))
-            == scene_build::CacheState::StaleVersion;
-        if (staleVersion) {
-            message = "scene data is from another exporter version";
-        }
-        bool sceneLoaded = false;
-        if (!staleVersion) {
-            sceneLoaded = loadScene(gView, map, elevation, &message);
-        }
-        if (sceneLoaded) {
+        if (current && loadScene(gView, map, elevation, &message)) {
             gLoadedMap = map;
             gLoadedElevation = elevation;
             gLoadedView = gView;
@@ -636,7 +645,7 @@ void syncToMap()
             // sidecar is missing or damaged. This is also the fallback for
             // incomplete exports; it must not silently turn the whole map 2D.
             // A stale-version cache takes neither: it is rebuilt whole.
-            if (!staleVersion && gView != View::Floor
+            if (current && gView != View::Floor
                 && loadScene(View::Floor, map, elevation, &floorError)) {
                 gLoadedMap = map;
                 gLoadedElevation = elevation;
@@ -653,48 +662,34 @@ void syncToMap()
                     fclose(log);
                 }
             } else {
-                // 273: with the shipped exporter beside the game, a missing
-                // or stale cache is built on entry instead of staying 2D. A
-                // cache whose provenance still matches but whose files do
-                // not load is damaged: only --force rewrites it. While the
-                // build runs the map keeps drawing as it does now; the
-                // waiting state on the 3D ground plane is the visual step.
-                const scene_build::CacheState state = scene_build::cacheState(sceneCacheDirectory(map, elevation));
-                // Stale-version caches need --force too: the exporter's own
-                // staleness reads fingerprints, not the version field, so a
-                // cache whose files match its tampered provenance would come
-                // back "current" and never rewrite the version (a rebuild
-                // loop).
-                const bool damaged = state != scene_build::CacheState::Missing;
-                const char* why = state == scene_build::CacheState::Missing ? "has no scene data"
-                    : state == scene_build::CacheState::StaleVersion ? "has scene data from another exporter version"
-                    : "has damaged scene data";
-                if (gSceneBuild.start(map, scene_build::exporterPath(), gameRootPath(),
-                        scenesRootPath(), damaged)) {
-                    logSceneLine("scene: " + map + " elevation " + std::to_string(elevation) + " "
-                        + why + " (" + message + "); building it with the shipped exporter");
-                    gLoadedMap.clear();
-                    gLoadedElevation = -1;
-                    gFailedMap = map;
-                    gFailedElevation = elevation;
-                    gFailure = message;
-                    // 273: the 3D view stays up; the map's 2D art lies on the
-                    // ground plane until the build finishes.
-                    gBuildWaitingMap = map;
-                    scene_renderer::setWaitPlane(true);
+                gLoadedMap.clear();
+                gLoadedElevation = -1;
+                // The first gameplay present has the final center, art and palette.
+                // Earlier presents belong to the map loader.
+                if (mapIsTransitioning()) {
+                    updateMapClip();
+                    return;
+                }
+                const std::string entry = "scene: " + map + " elevation " + std::to_string(elevation);
+                const bool missing = state == scene_build::CacheState::Missing;
+                if (missing) message = "no scene data";
+                if (state == scene_build::CacheState::StaleVersion) {
+                    const auto version = scene_build::readExporterVersion(sceneCacheDirectory(map, elevation));
+                    message = "scene data from exporter " + (version.empty() ? "unknown" : version)
+                        + ", expected " + scene_build::kExpectedExporterVersion;
+                }
+                if (exporting) {
+                    waitForBuild(map, elevation, message);
+                } else if (!justBuilt && gSceneBuild.start(map, scene_build::exporterPath(), gameRootPath(),
+                               scenesRootPath(), !missing)) {
+                    logSceneLine(entry + " " + message + "; building it with the shipped exporter"
+                        + (!missing ? " (--force)" : ""));
+                    waitForBuild(map, elevation, message);
                 } else {
-                    gLoadedMap.clear();
-                    gLoadedElevation = -1;
                     gFailedMap = map;
                     gFailedElevation = elevation;
                     gFailure = message;
-                    printf("scene: %s elevation %d stays 2D: %s\n", map.c_str(), elevation, message.c_str());
-                    fflush(stdout);
-                    // A file too: the Windows build has no console.
-                    if (FILE* log = fopen((dev_output::outputDirectory("logs") / "scene.log").string().c_str(), "a")) {
-                        fprintf(log, "scene: %s elevation %d stays 2D: %s\n", map.c_str(), elevation, message.c_str());
-                        fclose(log);
-                    }
+                    logSceneLine(entry + " stays 2D: " + message);
                 }
             }
         }
@@ -780,13 +775,14 @@ View requestedView()
 View activeView()
 {
     if (!settings.scene3d.enabled || gView == View::Off) return View::Off;
-    if (buildWaiting()) return gView; // 273: the waiting plane stands in for the scene
+    if (buildWaiting()) return View::Full;
     return showsCurrentMap() ? gLoadedView : View::Off;
 }
 
 bool shouldPresent()
 {
-    return activeView() != View::Off && currentBlockReason() == PreviewBlockReason::None;
+    return activeView() != View::Off && !(buildWaiting() && mapIsTransitioning())
+        && currentBlockReason() == PreviewBlockReason::None;
 }
 
 const char* availability()

@@ -15,7 +15,7 @@ namespace scene_build {
 
 // export.py writes this into every provenance.json it produces; the sync
 // test keeps the pair together.
-const char kExpectedExporterVersion[] = "1.13.0";
+const char kExpectedExporterVersion[] = "1.14.0";
 
 // One map export takes seconds to a minute; the launcher's full first
 // install (every map) is the only thing measured in tens of minutes.

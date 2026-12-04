@@ -1416,7 +1416,11 @@ $probeLog = Join-Path $runDirectory 'logs\devprobe.log'
 if ($OutputDirectory) {
     # -ShadowDebug 6 writes the depth map dump.
     $keptFiles = @($probeLog, (Join-Path $runDirectory 'shadowmap-dump.pgm'))
-    if ($TransitionWatch) { $keptFiles += Join-Path $runDirectory 'logs\devtransitions.log' }
+    if ($TransitionWatch) {
+        $keptFiles += Join-Path $runDirectory 'logs\devtransitions.log'
+        $keptFiles += @(Get-ChildItem -LiteralPath (Join-Path $runDirectory 'logs') -Filter 'first-wait-*.png' -ErrorAction SilentlyContinue |
+            Select-Object -ExpandProperty FullName)
+    }
     foreach ($kept in $keptFiles) {
         if (Test-Path -LiteralPath $kept) { Copy-Item -LiteralPath $kept -Destination $OutputDirectory }
     }

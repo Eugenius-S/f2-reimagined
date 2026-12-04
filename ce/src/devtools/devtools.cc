@@ -64,6 +64,7 @@
 #include "../scene/scene_objects.h"
 #include "../scene/scene_settings.h"
 #include "../scene/scene_view.h"
+#include "../scene_renderer/build_wait.h"
 #include "../scene_renderer/perf.h"
 #include "../scene_renderer/game_view.h"
 #include "../scene_renderer/camera.h"
@@ -3847,6 +3848,10 @@ void runPickProbe()
 
 void scenePresented(const scene::RefreshResult& refreshed)
 {
+    if (scene_renderer::waitPlaneActive()) {
+        observeTransitionFrame("3d-wait");
+        return;
+    }
     observeTransitionFrame("3d");
     if (!sceneStartupReady() && !(gCombatFixtureRequested && gStartupFloorPreviewAttempted && !gPendingElevation)) return;
     if (scene::activeView() != scene::View::Full) return;
@@ -4673,6 +4678,29 @@ void dialogFixtureBeforePresent()
 
 void sceneLiveFrameReady()
 {
+    if (scene_renderer::waitPlaneActive()) {
+        if (gTransitionMonitor) {
+            static int waitCaptureLoad = -1;
+            static int waitCaptureElevation = -1;
+            const int load = mapGetLoadSerial();
+            const int elevation = static_cast<int>(gElevation);
+            if (waitCaptureLoad != load || waitCaptureElevation != elevation) {
+                waitCaptureLoad = load;
+                waitCaptureElevation = elevation;
+                char name[64];
+                snprintf(name, sizeof(name), "first-wait-%d-e%d.png", load, elevation);
+                std::string error;
+                const bool captured = scene_renderer::capturePresentedFramePng(
+                    devLogPath(name), nullptr, nullptr, &error);
+                if (FILE* log = fopen(devLogPath("devtransitions.log").c_str(), "a")) {
+                    fprintf(log, "first-wait-frame result=%s map=%s load=%d elevation=%d ms=%u image=%s %s\n",
+                        captured ? "pass" : "fail", gMapHeader.name, load, elevation, SDL_GetTicks(), name, error.c_str());
+                    fclose(log);
+                }
+            }
+        }
+        return;
+    }
     if (gTransitionLiveCapturePending) {
         // The back buffer holds the frame about to be shown: read it back.
         gTransitionLiveCapturePending = false;
