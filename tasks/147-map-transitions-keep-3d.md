@@ -53,9 +53,9 @@ from the old map, no long 2D frame, the camera on the hero.
   20090, KLARATCV/e1/13478, KLARATCV/e2/17072 and 18712, and
   KLATOXCV/e1/15148. [Attempt arguments, expected destinations and outcomes](../runs/147-map-transitions-keep-3d/authored-20261204/ladder-attempts.log)
   The targeted retest of KLARATCV/e2/17072 below reached the normal
-  climb approach at 17272. Two exact attempts found no usable cursor
-  point from there. Continue that row when the private fixture provides
-  a visible point that picks this ladder from a walkable position with
+  climb approach at 17272. Two exact attempts found no usable point
+  among the cursor positions sampled from there. Resume when the private
+  fixture provides a visible point that picks this ladder from a walkable position with
   a normal route to its southeast climb hex.
 - **Three e1 regression views.** The private installation has only e0
   data for DENBUS2, NCR1 and RNDBESS. At DENBUS2/e1/1110,
@@ -786,7 +786,7 @@ from camera scroll markers.
 | Authored object | Expected destination | Actual selection and result |
 | --- | --- | --- |
 | KLARATCV/e1/14918, ladder down, PID `0x020003d1` | KLARATCV/e2/17674 | Selected and clicked object 284 at (449,185). The hero moved from approach 15117 to e2/17674. Frame 731 was the first e2 present, in 3D with the hero and HUD visible. No 2D present intervened. |
-| KLARATCV/e2/17072, ladder up, PID `0x0200008b` | KLARATCV/e1/15119 | Selected object 5238 with the hero at the southeast approach, 17272. Both exact attempts reported `no usable point on selected stairs=17072`. The capture shows the source floor. There was no use dispatch or e1 arrival. |
+| KLARATCV/e2/17072, ladder up, PID `0x0200008b` | KLARATCV/e1/15119 | Selected object 5238 with the hero at the southeast approach, 17272. Neither grid of sampled cursor positions picked the ladder. Both exact attempts logged `no usable point on selected stairs=17072`. The capture shows the source floor. There was no use dispatch or e1 arrival. |
 
 Before the pick change the ground-hex click for 17072 resolved to
 another scenery object (ID 240, PID `0x020003ce`, tile 18676).

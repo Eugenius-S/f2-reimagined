@@ -305,8 +305,10 @@ bool gStairsProbe = false;
 // bare flag (same-map elevation change only).
 char gStairsProbeDestination[16] = {};
 int gStairsProbeRequestedTile = -1;
-// Stage 501 picks the object selected by stage 500 after the view recentres.
-Object* gStairsProbeObject = nullptr;
+// A map load can free the selected object before the next 3D frame.
+int gStairsProbeObjectId = -1;
+int gStairsProbeObjectPid = 0;
+MapElevation gStairsProbeSourceElevation = ELEVATION_FIRST;
 char gExitProbeDestination[16] = {};
 char gExitExpectedMap[16] = {};
 int gExitExpectedElevation = -1;
@@ -1896,6 +1898,18 @@ void fly()
 
 void finishPickProbe();
 
+static Object* selectedStairsObject()
+{
+    if (gStairsProbeObjectId < 0 || gMapHeader.index != gExitProbeSourceMap
+        || gElevation != gStairsProbeSourceElevation || mapGetLoadSerial() != gExitProbeLoadSerial) return nullptr;
+
+    for (Object* object = objectFindFirstAtLocation(gElevation, gExitProbeSourceTile);
+         object != nullptr; object = objectFindNextAtLocation()) {
+        if (object->id == gStairsProbeObjectId && object->pid == gStairsProbeObjectPid) return object;
+    }
+    return nullptr;
+}
+
 void listMaps()
 {
     rebuildMapList();
@@ -2774,17 +2788,18 @@ void update()
             _mouse_set_position(gPickProbeClick[0], gPickProbeClick[1]);
             if (gStairsProbe) {
                 const Object* pointed = gameMouseGetObjectUnderCursor(OBJ_TYPE_INVALID, true, gElevation);
+                const bool matches = pointed != nullptr && pointed == selectedStairsObject();
                 if (FILE* log = fopen(devLogPath("devprobe.log").c_str(), "a")) {
                     fprintf(log, "stairs use target: id=%d pid=%08x tile=%d at (%d,%d)\n",
                         pointed != nullptr ? pointed->id : -1,
                         pointed != nullptr ? static_cast<unsigned int>(pointed->pid) : 0,
                         pointed != nullptr ? pointed->tile : -1, gPickProbeClick[0], gPickProbeClick[1]);
-                    if (pointed != gStairsProbeObject) {
+                    if (!matches) {
                         fprintf(log, "stairs probe failed: use target changed before dispatch\n");
                     }
                     fclose(log);
                 }
-                if (pointed != gStairsProbeObject) {
+                if (!matches) {
                     gPickProbeClick[0] = gPickProbeClick[1] = -1;
                     finishPickProbe();
                     return;
@@ -3238,7 +3253,7 @@ void finishPickProbe()
     }
     gPickProbeExitPending = false;
     gPickProbeStage = 0;
-    gStairsProbeObject = nullptr;
+    gStairsProbeObjectId = -1;
 }
 
 // The point must sit inside an object's hex on the scene's picture: the
@@ -3715,7 +3730,10 @@ void runPickProbe()
             gExitProbeTile = builtTileGetTile(chosenBuiltTile);
             gExitProbeElevation = builtTileGetElevation(chosenBuiltTile);
             gExitProbeSourceMap = gMapHeader.index;
-            gStairsProbeObject = chosen;
+            gStairsProbeObjectId = chosen->id;
+            gStairsProbeObjectPid = chosen->pid;
+            gStairsProbeSourceElevation = gElevation;
+            gExitProbeLoadSerial = mapGetLoadSerial();
             gExitProbeSourceTile = chosen->tile;
             stripMapExtension(gMapHeader.name, gExitProbeSource, sizeof(gExitProbeSource));
             note("stairs selected: source=%s/e%d/%d id=%d pid=%08x approach=%d dest=map%d/e%d/%d\n",
@@ -3731,10 +3749,14 @@ void runPickProbe()
             // The projection and the click wait for the next tick: the scene
             // needs a frame around the new centre before a hex pick lands.
         }
-    } else if (stage == 501 && gStairsProbeObject != nullptr) {
+    } else if (stage == 501 && gStairsProbe) {
+        Object* stairs = selectedStairsObject();
         int mx, my;
-        if (!findStairsUsePoint(gStairsProbeObject, &mx, &my)) {
-            note("stairs probe failed: no usable point on selected stairs=%d\n", gExitProbeSourceTile);
+        if (stairs == nullptr) {
+            note("stairs probe failed: selected stairs=%d no longer present on source load and floor\n", gExitProbeSourceTile);
+            finishPickProbe();
+        } else if (!findStairsUsePoint(stairs, &mx, &my)) {
+            note("stairs probe failed: no sampled point picked selected stairs=%d\n", gExitProbeSourceTile);
             finishPickProbe();
         } else {
             // An interactive object: the arrow lets the hover pick the
