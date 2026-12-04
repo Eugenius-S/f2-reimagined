@@ -1,0 +1,16 @@
+# KLADWTWN gate -> world map -> Arroyo marker -> enter.
+# Test display 1920x1080, logical 960x540. Mouse positions are logical.
+waitms 10000
+snap
+move 356 174
+down 356 174
+waitms 150
+up 356 174
+waitms 9000
+snap
+move 356 174
+down 356 174
+waitms 150
+up 356 174
+waitms 3500
+snap

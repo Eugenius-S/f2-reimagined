@@ -1,0 +1,39 @@
+stairs scan: ladder up at 17072 destMap=0 destBuiltTile=738212623
+stairs scan: ladder up at 18712 destMap=0 destBuiltTile=201346883
+stairs selected: source=KLARATCV/e2/17072 id=5238 pid=0200008b approach=16872 dest=map11/e1/15119
+stairs probe queued: source=KLARATCV/11 stairs=17072 dest=map11/e1/15119 at (517,233)
+stairs use target: id=5238 pid=0200008b tile=17072 at (517,233)
+stairs click dispatched: map=KLARATCV.MAP hero=16872->16872 busy=0->0 at (517,233)
+probe click: hero busy=0 tile=16872
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=60
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=120
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=180
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=240
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=300
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=360
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=420
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=480
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=540
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=600
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=660
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=720
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=780
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=840
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=900
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=960
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=1020
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=1080
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=1140
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=1200
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=1260
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=1320
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=1380
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=1440
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=1500
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=1560
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=1620
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=1680
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=1740
+exit transition waiting: map=KLARATCV.MAP elevation=2 hero=16872 busy=0 frames=1800
+stairs probe failed: exit transition timed out at map=KLARATCV.MAP elevation=2 hero=16872
+probe done: hero tile=16872 busy=0 scene=available
