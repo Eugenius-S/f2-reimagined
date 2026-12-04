@@ -693,6 +693,15 @@ bool rpContained(const fs::path& root, const fs::path& relative);
 bool ordinaryTree(const fs::path& root, const fs::path& relative);
 constexpr const char* kLauncherWork = "launcher-swap";
 
+constexpr const char* kRecoveryLauncher = "Recover F2R.exe";
+
+fs::path modulePath()
+{
+    wchar_t path[32768] = {};
+    DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
+    return length > 0 && length < std::size(path) ? fs::path(path) : fs::path();
+}
+
 // Reserve an unused name on the same volume. Never claim a pre-existing .old.
 fs::path reserveLauncherFile(const fs::path& root, const wchar_t* prefix)
 {
@@ -806,27 +815,39 @@ bool copyLauncher(const fs::path& source, const fs::path& target)
     // over a mapped image, whose old copy must move aside first.
     if (!error && MoveFileExW(temporary.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
         return true;
+    const fs::path rescue = work / kRecoveryLauncher;
     fs::path aside;
     HANDLE oldFile = INVALID_HANDLE_VALUE;
+    bool stagedRescue = false;
     bool moved = false;
+    bool keepRescue = false;
     if (!error) {
         oldFile = openOwnedLauncher(target);
         const DWORD openError = GetLastError();
         if (oldFile == INVALID_HANDLE_VALUE && openError != ERROR_FILE_NOT_FOUND)
             error = std::error_code(openError, std::system_category());
         if (oldFile != INVALID_HANDLE_VALUE) {
-            aside = reserveLauncherFile(work, L"f2r");
-            if (aside.empty() || !renameOpenedLauncher(oldFile, aside, TRUE))
-                error = std::error_code(GetLastError(), std::system_category());
-            else moved = true;
+            // Windows needs two renames for a mapped EXE. Leave a runnable
+            // copy that knows this journal before the installed name can disappear.
+            const fs::path self = modulePath();
+            const bool alreadyRescuing = self == rescue;
+            if (!alreadyRescuing) stagedRescue = fs::copy_file(self, rescue, fs::copy_options::none, error);
+            if (stagedRescue || alreadyRescuing) {
+                aside = reserveLauncherFile(work, L"f2r");
+                if (aside.empty() || !renameOpenedLauncher(oldFile, aside, TRUE))
+                    error = std::error_code(GetLastError(), std::system_category());
+                else moved = true;
+            }
         }
     }
     if (!error && !MoveFileExW(temporary.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH))
         error = std::error_code(GetLastError(), std::system_category());
     if (error) {
         logf("  %s: staged replacement failed (%s)", kRootLauncher, error.message().c_str());
-        if (moved && !renameOpenedLauncher(oldFile, target, FALSE))
-            logf("  %s: could not restore the previous executable; it remains at %s", kRootLauncher, wideToUtf8(aside.filename().wstring()).c_str());
+        if (moved && !renameOpenedLauncher(oldFile, target, FALSE)) {
+            keepRescue = true;
+            log("  start f2reimagined-backups/launcher-swap/Recover F2R.exe to recover the previous build");
+        }
         std::error_code ignored;
         fs::remove(temporary, ignored);
         if (!moved && !aside.empty()) fs::remove(aside, ignored);
@@ -834,6 +855,10 @@ bool copyLauncher(const fs::path& source, const fs::path& target)
         logf("  previous launcher cleanup could not be scheduled; it remains at %s", wideToUtf8(aside.filename().wstring()).c_str());
     }
     if (oldFile != INVALID_HANDLE_VALUE) CloseHandle(oldFile);
+    if (stagedRescue && !keepRescue) {
+        std::error_code ignored;
+        fs::remove(rescue, ignored);
+    }
     return !error;
 }
 
@@ -1002,6 +1027,19 @@ bool matchesHash(const fs::path& file, const std::string& expected)
     return sha256File(file, &actual) && actual == expected;
 }
 
+bool copyVerifiedAsset(const fs::path& source, const fs::path& target, const std::string& hash, bool replace)
+{
+    if (matchesHash(target, hash)) return true;
+    const fs::path temporary = reserveLauncherFile(target.parent_path(), L"f2a");
+    if (temporary.empty()) return false;
+    std::error_code error;
+    fs::copy_file(source, temporary, fs::copy_options::overwrite_existing, error);
+    const DWORD flags = MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0);
+    if (!error && matchesHash(temporary, hash) && MoveFileExW(temporary.c_str(), target.c_str(), flags)) return true;
+    fs::remove(temporary, error);
+    return false;
+}
+
 bool removeIdentifiedLauncherAlias(const fs::path& root, const fs::path& reference)
 {
     std::string identity;
@@ -1035,17 +1073,7 @@ bool recordAsset(const fs::path& root, const fs::path& stage, const std::string&
             if (!rpContained(root, stored.lexically_relative(root))) return false;
             fs::create_directories(stored.parent_path(), error);
             if (error) return false;
-            if (!fs::exists(stored, error)) {
-                const fs::path temporary = reserveLauncherFile(stored.parent_path(), L"f2a");
-                if (error || temporary.empty()) return false;
-                fs::copy_file(root / relative, temporary, fs::copy_options::overwrite_existing, error);
-                if (error || !matchesHash(temporary, original)
-                    || !MoveFileExW(temporary.c_str(), stored.c_str(), MOVEFILE_WRITE_THROUGH)) {
-                    fs::remove(temporary, error);
-                    return false;
-                }
-            }
-            if (!matchesHash(stored, original)) return false;
+            if (!copyVerifiedAsset(root / relative, stored, original, false)) return false;
         }
     } else if (error) {
         return false;
@@ -1067,21 +1095,29 @@ bool removeOwnedAssets(const fs::path& root)
         if (!rpContained(root, relative)) continue;
         const fs::path target = root / relative;
         std::error_code error;
-        if (!fs::exists(target, error) && !error) continue;
+        const bool present = fs::exists(target, error);
         std::string actual;
-        if (!sha256File(target, &actual)) {
+        if (error || (present && !sha256File(target, &actual))) {
             logf("  cannot read %s during removal", name.c_str());
             return false;
         }
-        if (actual != record.installed) continue;
-        if (record.original != "-" && record.original != actual) {
+        if (record.original != "-" && actual != record.original) {
             const auto original = launcher_update::backupsRoot(root) / kAssetOriginals / record.original;
-            if (!rpContained(root, original.lexically_relative(root)) || !matchesHash(original, record.original)
-                || !launcher_uninstall::writeFileAtomic(target, readWholeFile(original), nullptr)) {
-                logf("  cannot restore the original %s during removal", name.c_str());
+            fs::path destination = target;
+            const bool edited = present && actual != record.installed;
+            if (edited) {
+                // Keep the user's current edit at its path and return the original alongside it.
+                destination += ".before-f2r-" + record.original.substr(0, 12);
+            }
+            fs::create_directories(destination.parent_path(), error);
+            if (error || !rpContained(root, original.lexically_relative(root))
+                || !rpContained(root, destination.lexically_relative(root))
+                || !copyVerifiedAsset(original, destination, record.original, present && !edited)) {
+                logf("  cannot restore the original %s during removal; the backup is kept", name.c_str());
                 return false;
             }
-        } else if (record.original == "-") {
+            if (edited) logf("  kept the edited %s and restored its original alongside it", name.c_str());
+        } else if (present && record.original == "-" && actual == record.installed) {
             if (!fs::remove(target, error) && error) {
                 logf("  cannot remove %s (%s)", name.c_str(), error.message().c_str());
                 return false;
@@ -1191,10 +1227,10 @@ void removeAbandonedLauncherSwaps(const fs::path& root)
     if (!rpContained(root, work.lexically_relative(root))) return;
     std::error_code error;
     for (fs::directory_iterator it(work, error), end; !error && it != end; it.increment(error)) {
-        const auto name = it->path().filename().native();
-        if ((name.rfind(L"f2s", 0) != 0 && name.rfind(L"f2r", 0) != 0)
-            || it->path().extension() != L".tmp"
-            || !rpContained(root, it->path().lexically_relative(root))) continue;
+        const auto name = it->path().filename();
+        const bool temp = (name.native().rfind(L"f2s", 0) == 0 || name.native().rfind(L"f2r", 0) == 0)
+            && name.extension() == L".tmp";
+        if ((!temp && name != kRecoveryLauncher) || !rpContained(root, it->path().lexically_relative(root))) continue;
         std::error_code ignored;
         if (it->is_regular_file(ignored)) fs::remove(it->path(), ignored);
     }
@@ -3010,11 +3046,13 @@ bool knownActiveManualVoice(const std::filesystem::path& root)
 // The folder of this exe when it is a game root (the launcher installed there), else empty.
 std::string ownGameRoot()
 {
-    wchar_t path[MAX_PATH] = {};
-    if (GetModuleFileNameW(nullptr, path, MAX_PATH) == 0) return std::string();
-    fs::path folder = fs::path(path).parent_path();
+    const fs::path executable = modulePath();
+    fs::path folder = executable.parent_path();
+    const bool rescue = executable.filename() == kRecoveryLauncher && folder.filename() == kLauncherWork
+        && folder.parent_path().filename() == launcher_update::kBackupsFolder;
+    if (rescue) folder = folder.parent_path().parent_path();
     std::error_code error;
-    if (!looksLikeFallout2(folder) || !fs::exists(folder / kVersionTxt, error)) return std::string();
+    if (!looksLikeFallout2(folder) || (!rescue && !fs::exists(folder / kVersionTxt, error))) return {};
     return wideToUtf8(folder.wstring());
 }
 

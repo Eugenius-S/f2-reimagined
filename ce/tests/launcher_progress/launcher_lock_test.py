@@ -232,7 +232,7 @@ class LockTests(LauncherFixture):
         self.assert_unchanged(before, "pre-existing lock name")
 
     @contextlib.contextmanager
-    def gui(self, exe=LAUNCHER, auto=False, settings=None, default_settings=False):
+    def gui(self, exe=LAUNCHER, auto=False, settings=None, default_settings=False, discover_root=False):
         if default_settings:
             settings = Path(self.env["APPDATA"]) / "Fallout2Reimagined/launcher.ini"
             settings.parent.mkdir(parents=True, exist_ok=True)
@@ -241,8 +241,10 @@ class LockTests(LauncherFixture):
         elif settings is None:
             settings = self.base / "launcher-test.ini"
             settings.write_text(f"[launcher]\nlanguage=en\nauto_updates={int(auto)}\n", encoding="ascii")
-        args = [str(exe), "--ui", "--no-activate", "--game-root", str(self.root),
-                "--update-url", self.url, "--release-info-url", self.url + "/notes.json"]
+        args = [str(exe), "--ui", "--no-activate", "--update-url", self.url,
+                "--release-info-url", self.url + "/notes.json"]
+        if not discover_root:
+            args += ["--game-root", str(self.root)]
         if not default_settings:
             args += ["--settings-file", str(settings)]
         with subprocess.Popen(args, env=self.env) as process:
@@ -370,6 +372,35 @@ class LockTests(LauncherFixture):
             self.assertEqual(installed.read_bytes(), newer)
         print("installed older SHA256", hashlib.sha256(older).hexdigest(), flush=True)
         print("relaunched replacement SHA256", hashlib.sha256(newer).hexdigest(), flush=True)
+
+    def test_recovery_exe_opens_if_the_installed_launcher_name_is_missing(self):
+        self.seed_recovery()
+        marker = self.root / BACKUPS / MARKER
+        backup = marker.parent / marker.read_text().strip()
+        launcher = self.root / "Fallout 2 Reimagined.exe"
+        original = LAUNCHER.read_bytes() + b"previous installed launcher"
+        (backup / launcher.name).write_bytes(original)
+        write_receipt(backup)
+        journal = marker.parent / MANIFEST
+        paths = journal.read_text().splitlines()[:-1]
+        paths.append("Y " + launcher.name)
+        journal.write_text("\n".join(paths + [f"END {len(paths)}", ""]), encoding="ascii")
+        swap = marker.parent / "launcher-swap"
+        swap.mkdir()
+        # The old file has been moved aside and the candidate is staged.
+        # Stop at this exact disk state, before the second rename.
+        (swap / "f2r1234.tmp").write_bytes(original)
+        shutil.copyfile(LAUNCHER, swap / "f2s1234.tmp")
+        rescue = swap / "Recover F2R.exe"
+        shutil.copyfile(LAUNCHER, rescue)
+        self.assertFalse(launcher.exists())
+        with self.gui(exe=rescue, discover_root=True) as (window, _):
+            self.wait_until(lambda: self.status_is(window, "Previous build restored"))
+            self.assertEqual(launcher.read_bytes(), original)
+            self.assertFalse(marker.exists())
+        code, output = self.run_at("--recover-update")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(list(swap.iterdir()), [])
 
     def test_keyboard_moves_the_active_row_in_the_open_text_dropdown(self):
         (self.root / "fallout2-ce.exe").unlink()

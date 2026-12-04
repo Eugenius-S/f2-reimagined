@@ -498,7 +498,9 @@ class InstallTests(LauncherFixture):
             "data/savegame/slot01.sav": b"player save",
             "mods/other-mod.dat": b"another mod",
             "data/art/splash/splash1.rix": b"pre-existing loose splash",
+            "data/art/russian/splash/splash2.rix": b"pre-existing Russian splash",
             "user-assets/fullscreen-20261028/player-custom.png": b"player art",
+            "user-assets/fullscreen-20261028/edited.png": b"pre-existing player wallpaper",
         }
         for name, content in originals.items():
             target = self.root / name
@@ -506,14 +508,19 @@ class InstallTests(LauncherFixture):
             target.write_bytes(content)
         splash = "data/art/splash/splash1.rix"
         edited = "user-assets/fullscreen-20261028/edited.png"
-        self.payload.update({splash: b"packaged splash", edited: b"packaged art"})
+        removed_by_player = "data/art/russian/splash/splash2.rix"
+        self.payload.update({splash: b"packaged splash", edited: b"packaged art",
+                             removed_by_player: b"packaged Russian splash"})
         self.package()
         code, output = self.run_launcher()
         self.assertEqual(code, 0, output)
         self.assertEqual((self.root / splash).read_bytes(), b"packaged splash")
         self.assertEqual((self.root / ART).read_bytes(), self.payload[ART])
         (self.root / edited).write_bytes(b"player edited the installed art")
+        original_hash = hashlib.sha256(originals[edited]).hexdigest()
+        originals[f"{edited}.before-f2r-{original_hash[:12]}"] = originals[edited]
         originals[edited] = b"player edited the installed art"
+        (self.root / removed_by_player).unlink()
         cache = self.root / "mod-cache/scene/test/0"
         cache.mkdir(parents=True, exist_ok=True)
         (cache / "fixture.bin").write_bytes(b"mod cache")
