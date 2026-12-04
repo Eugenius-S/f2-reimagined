@@ -145,11 +145,14 @@ class LauncherFixture(unittest.TestCase):
     def tombstones(self):
         return set(self.root.glob("f2r*.tmp")) | set(self.root.glob("f2reimagined-backups/launcher-swap/f2r*.tmp"))
 
-    def wait_for_tombstones(self, expected):
-        deadline = time.monotonic() + 10
-        while self.tombstones() != expected and time.monotonic() < deadline:
-            time.sleep(0.1)
-        self.assertEqual(self.tombstones(), expected)
+    def wait_for_launcher_cleanup(self):
+        # The helper owns both the deferred image and the per-game lock.
+        lock = self.root / "f2reimagined.lock"
+        deadline = time.monotonic() + 15
+        while (self.tombstones() or lock.exists()) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(self.tombstones(), set())
+        self.assertFalse(lock.exists(), "the deferred launcher helper retained the writer lock")
 
     @contextlib.contextmanager
     def held_image(self, launcher):
@@ -189,7 +192,7 @@ class InstallTests(LauncherFixture):
         self.assertEqual(code, 0, output)
         self.assertIn("installed build: new-build", output)
         self.assertIn("matches the release", output)
-        self.wait_for_tombstones(set())
+        self.wait_for_launcher_cleanup()
         self.assertFalse((self.root / "Fallout 2 Reimagined.exe.old").exists())
 
     def test_same_game_version_still_refills_a_stale_launcher(self):
@@ -430,7 +433,7 @@ class InstallTests(LauncherFixture):
             self.assertIsNone(holder.poll(), "old image must still be running during replacement")
             self.assertEqual(launcher.read_bytes(), self.payload["fallout2-ce-3d-launcher.exe"])
             self.assertEqual([hash_during_removal(p) for p in self.tombstones()], [hashlib.sha256(previous).hexdigest()])
-        self.wait_for_tombstones(set())
+        self.wait_for_launcher_cleanup()
 
     @unittest.skipUnless(PUBLISHED_BOOTSTRAP, "exact published bootstrap fixture not provided")
     def test_published_launcher_can_move_to_fixed_package_in_console_mode(self):
@@ -475,10 +478,7 @@ class InstallTests(LauncherFixture):
             self.assertEqual(code, 3, output)
             self.assertIn("game folder is busy", output)
             self.assertFalse(launcher.exists())
-        deadline = time.monotonic() + 10
-        while (self.root / "f2reimagined.lock").exists() and time.monotonic() < deadline:
-            time.sleep(0.05)
-        self.wait_for_tombstones(set())
+        self.wait_for_launcher_cleanup()
         code, output = self.run_launcher()
         self.assertEqual(code, 0, output)
         self.assertEqual(launcher.read_bytes(), self.payload["fallout2-ce-3d-launcher.exe"])
@@ -486,7 +486,7 @@ class InstallTests(LauncherFixture):
             code, output = self.run_launcher(extra_args=("--uninstall",), env=env)
             self.assertEqual(code, 0, output)
             self.assertIn("launcher removal is pending", output)
-        self.wait_for_tombstones(set())
+        self.wait_for_launcher_cleanup()
 
     def test_uninstall_removes_only_mod_files_settings_and_delayed_launcher(self):
         launcher = self.root / "Fallout 2 Reimagined.exe"
@@ -533,7 +533,7 @@ class InstallTests(LauncherFixture):
         settings_before = self.inventory(settings.parent)
         code, output = self.run_launcher(launcher=launcher, extra_args=("--uninstall",))
         self.assertEqual(code, 0, output)
-        self.wait_for_tombstones(set())
+        self.wait_for_launcher_cleanup()
         after = self.inventory(self.root)
         settings_after = self.inventory(settings.parent)
         self.assertEqual(after, originals)
@@ -619,12 +619,12 @@ class InstallTests(LauncherFixture):
         settings = self.base / "appdata" / "Fallout2Reimagined" / "launcher.ini"
         settings.parent.mkdir(parents=True)
         settings.write_text(f"[launcher]\ngame_root={root_b}\nauto_updates=1\n", encoding="utf-8")
-        env = os.environ.copy()
-        env["APPDATA"] = str(settings.parents[1])
-        code, output = self.run_launcher(launcher=launcher, extra_args=("--uninstall",), env=env)
+        settings_bytes = settings.read_bytes()
+        code, output = self.run_launcher(launcher=launcher, extra_args=("--uninstall",))
         self.assertEqual(code, 0, output)
-        self.assertTrue(settings.exists())
-        self.assertIn(str(root_b), settings.read_text(encoding="utf-8"))
+        self.wait_for_launcher_cleanup()
+        self.assertFalse(launcher.exists())
+        self.assertEqual(settings.read_bytes(), settings_bytes)
 
     def test_corrupt_zip_tries_fallback(self):
         (self.release / ZIP).write_bytes(b"this is not a zip")
@@ -928,7 +928,7 @@ class UpdateRecoveryTests(LauncherFixture):
         self.assertTrue(marker.exists())
         code, output = self.run_launcher("en", "--recover-update", launcher=installed)
         self.assertEqual(code, 0, output)
-        self.wait_for_tombstones(set())
+        self.wait_for_launcher_cleanup()
         self.assert_restored(baseline)
         print("after killed update", hashlib.sha256(new_launcher).hexdigest(),
               "after recovery", hashlib.sha256(old_launcher).hexdigest(), flush=True)
