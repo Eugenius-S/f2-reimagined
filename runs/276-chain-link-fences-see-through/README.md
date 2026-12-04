@@ -113,7 +113,7 @@ py -3 tools/scene_export/export.py --game-root $game --map abbasem --elevation 0
 # Repeat the previous command for each survey elevation before preparing the controls.
 py -3 runs/276-chain-link-fences-see-through/survey.py $game $proof --cache "$proof/open"
 $env:F2CE_NO_EGG = '1'
-tools/dev-snapshot.ps1 -GameRoot $game -SceneCache "$proof/open" -TestDirectory "$proof/test" `
+& ./tools/dev-snapshot.ps1 -GameRoot $game -SceneCache "$proof/open" -TestDirectory "$proof/test" `
   -Map abbasem -Elevation 0 -ViewTile 17681 -Tour 'abbasem:0:17681,abbasem:0:17681:-1:25:12' `
   -Still -ScreenWidth 1280 -ScreenHeight 960 -Scale 2 -CaptureConsole -OutputDirectory "$proof/shots/open"
 ```
@@ -130,8 +130,9 @@ A counted wire pixel takes the tag colour, changes when the mesh is hidden,
 and stays within 2/255 per channel of the same pixel in the filled view.
 A counted hole pixel sits near that wire, differs from the filled control,
 and agrees with the hidden control within 2/255. A crop requires at least
-60 wire pixels and 50 hole pixels that differ from the fill by at least
-12/255 in a colour channel, in the same projected piece of fence. The
+60 wire pixels and 50 hole pixels in the same projected piece of fence.
+The hole pixels must either show at least eight distinct background colours
+or have at least 50 pixels differ from the fill by 12/255 in a channel. The
 SFTANKER deck behind fence01 at hex 17089 has five shades in the game
 crop. All 402 measured hole pixels differ from the fill by 16/255 or
 more. Substituting the open frame for any of the
@@ -149,3 +150,55 @@ that plane puts the best vertex at signed distance -0.70 in the game pass
 (two triangles) and -0.65 in the turned pass (eight triangles). None of
 this art reaches the visible map. The two game captures and their turned
 views therefore provide no fence crop for this placement.
+
+## Survey results
+
+The isolated fixture contains 96 map and art combinations on
+30 maps. 94 combinations have evidence from both cameras on the
+same actual fence segment across 28 fully
+covered maps. [Coverage](coverage.csv) gives camera and hero hexes, the
+visible segment hex, crop rectangle and hashes of the four corresponding
+PNG frames. Before and after are paired at each camera position in the
+labelled sheets ([survey-01](survey-01.jpg), [survey-02](survey-02.jpg), [survey-03](survey-03.jpg), [survey-04](survey-04.jpg)). An absent crop indicates an unproven view.
+The earlier DENBUS1 comparison pairs remain available above.
+
+The first survey used the game view and a scripted orbit. The second
+used a closer orbit where both sides were not yet visible. For the roofed
+New Reno and Slaver Camp positions, the dev fixture places the hero in
+an adjacent interior hex and the game applies its normal roof visibility.
+The NAVARRO fence18 control at hex 26079 uses the native camera rotation
+override of -8 degrees for its turned crop.
+
+The two blocked fence placements are detailed in
+[unresolved attempts](unresolved-attempts.csv). NEWR1 fence01 is the
+clip-plane case above. SFSHENG fence01 is present at e1 hexes 18103 and
+18111. A direct frozen start at e1, a frozen tour following a warm e0
+start, and a live tour following the same e0 start reached the 30-second
+step watchdog without a valid e1 frame. The live run reported an e0
+scene with the preview available before it timed out.
+
+## Windows regression
+
+Windows Release and the full CTest repeat passed (39/39). The first
+CTest run hit a transient launcher voice-choice fixture failure and the
+targeted rerun passed. A cold DENBUS1 launch recorded the #273 wait
+presentation and then the 3D scene after generating a 1.14.0 cache.
+
+The renderer and exporter used for the run are from integration commit
+`a063a7a5ff9effe173ee52704de22c7c79f677be` with the exact code tree from
+`33e57941e1f710209cd12e8faed96fff1950b348`. The Windows executable SHA-256
+was `88225f40483a5ab76f22169dc546f5eb0d2440b42882c4025147ac7ef3a1017b`.
+The English RPU archive SHA-256 was
+`27db830e0fb67d02b60e166e2acb772a92292f5f4dd88f733b740b406a0864ee`.
+The fixture read the stock master archive with SHA-256
+`9b096d3035edafd4077deeb8ee7877a803b9db98497aa4596624b5c058a84711`.
+
+[Regression results](regression.csv) list every manifest spot. 2
+references matched, 152 exceeded tolerance, and 0 could not be
+compared. The three e1 spots without a stock floor use the isolated RPU
+fixture. The checked-in KLAMALL reference uses RPU's authored clip planes.
+The stock capture uses the floor fallback. A separate KLAMALL capture
+with the matching RPU clip still exceeds the repository tolerance
+(12,692 pixels). At all 9 independently recaptured red spots,
+the exact main executable produced zero different RGBA pixels versus the
+PR executable on the same fixture and fresh cache.

@@ -2,7 +2,7 @@
 id: 276
 title: Chain-link fences show what is behind them
 milestone: M1
-status: doing
+status: blocked
 owner: gpt
 suggested: gpt
 priority: high
@@ -49,3 +49,22 @@ Other fence kinds that already look right.
 - Follow-up: removed the separate displaced mesh ribbons in the turned camera. See the [matched native and fly evidence](../runs/276-chain-link-fences-see-through/README.md#follow-up-keep-the-mesh-upright-in-a-turned-camera). Coverage remains representative and the full map survey is not closed.
 
 - 2026-12-04 GPT Main: Continue coverage in PR #542 against the fixes already on main. Check fence01/04/15/18 across the 30 listed maps, including a turned view. Keep the accepted DENBUS1 pairs.
+
+- 2026-12-05 gpt: Blocked. PR #542 integrates main
+  `33e57941e1f710209cd12e8faed96fff1950b348` with the original PR commits
+  and the DENBUS1 pairs intact. The [survey record](../runs/276-chain-link-fences-see-through/README.md)
+  contains the fixture and executable hashes, cache version and provenance,
+  replay commands, coordinates, crops and the list of changed regression
+  spots. The stock/RPU survey verified 94/96 combinations
+  on the same fence segment with both cameras. Windows Release, CTest
+  39/39, exporter 184/184, regression checker 12/12 and the #273 cold
+  DENBUS1 3D launch passed. The 154-spot reference gate has 152 red
+  spots. At 9 independently repeated red spots the PR and
+  current main frames match pixel for pixel. The upright turned fence
+  check also passed on DENBUS1, KLAMALL and NCRENT.
+
+  Continue when a valid engine capture is available for SFSHENG e1 at
+  the listed fence01 positions and NEWR1 has a fixture with fence01
+  inside the authored playable clip, or those placements are explicitly
+  removed from acceptance. The pixel gate requires reference-matched
+  fixture inputs or a separately accepted reference update.
