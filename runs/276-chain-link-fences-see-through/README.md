@@ -105,15 +105,16 @@ archive to a private game directory, list only `rpu.dat` in its
 `mods/mods_order.txt`, and build Release. Use the map, elevation, camera
 hex and yaw in the survey; for each elevation containing a target placement, run the current
 exporter into `$proof/open` and prepare the controls with the survey
-script. Keep the archives and the output cache outside tracked files.
+script. The script checks the source cache against the supplied game
+root before making any controls. Keep the archives and the output cache outside tracked files.
 
 ```powershell
-py -3 tools/scene_export/export.py --game-root $game --map denbus1 --elevation 0 --cache-root "$proof/open"
+py -3 tools/scene_export/export.py --game-root $game --map abbasem --elevation 0 --cache-root "$proof/open"
 # Repeat the previous command for each survey elevation before preparing the controls.
 py -3 runs/276-chain-link-fences-see-through/survey.py $game $proof --cache "$proof/open"
 $env:F2CE_NO_EGG = '1'
 tools/dev-snapshot.ps1 -GameRoot $game -SceneCache "$proof/open" -TestDirectory "$proof/test" `
-  -Map denbus1 -Elevation 0 -ViewTile 14532 -Tour 'denbus1:0:14532,denbus1:0:14532:-1:150:-1' `
+  -Map abbasem -Elevation 0 -ViewTile 17681 -Tour 'abbasem:0:17681,abbasem:0:17681:-1:25:12' `
   -Still -ScreenWidth 1280 -ScreenHeight 960 -Scale 2 -CaptureConsole -OutputDirectory "$proof/shots/open"
 ```
 
