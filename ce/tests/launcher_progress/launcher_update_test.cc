@@ -57,8 +57,8 @@ int main()
 {
     // The marker names the backup an interrupted update restores from; its
     // file's existence is the pending state, whatever the file says.
-    fs::path root = fs::temp_directory_path() / "f2r-update-test";
-    fs::remove_all(root);
+    fs::path root = fs::temp_directory_path() /
+        ("f2r-update-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(root);
     check(!markerExists(root) && !hasPendingUpdate(root), "no marker, no pending update");
     check(writeMarker(root, "v1"), "the marker is written");
@@ -76,29 +76,33 @@ int main()
     // with its replaced/introduced marks.
     check(writeIntendedSet(root, {{"fallout2-ce.exe", true}, {"data/art/splash/new.png", false}}),
         "the intended set is written");
-    check(readIntendedSet(root).size() == 2 && readIntendedSet(root)[0].existed
-        && !readIntendedSet(root)[1].existed, "the intended set keeps its marks");
+    std::vector<PendingPath> pending;
+    auto readPending = [&]() {
+        pending.clear();
+        return readUpdatePaths(backupsRoot(root) / kManifestName, &pending);
+    };
+    check(readPending() && pending.size() == 2 && pending[0].existed
+        && !pending[1].existed, "the intended set keeps its marks");
     check(!fs::exists(backupsRoot(root) / "update-manifest.txt.tmp"), "no manifest temp file is left");
     // A damaged or absent journal says the touched set is unknown, not
     // empty: with a marker standing, recovery blocks on all of these.
     writeMarker(root, "v1");  // corruption only matters while an update pends
-    check(!intendedSetCorrupt(root), "a good journal is not corruption");
+    check(readPending(), "a good journal is not corruption");
     put(backupsRoot(root) / "update-manifest.txt", "Y a.png\ngarbage\n");
-    check(intendedSetCorrupt(root), "a corrupt journal blocks the restore");
+    check(!readPending(), "a corrupt journal blocks the restore");
     put(backupsRoot(root) / "update-manifest.txt", "");
-    check(intendedSetCorrupt(root), "an empty journal file is an unknown set, not an empty transaction");
+    check(!readPending(), "an empty journal file is an unknown set, not an empty transaction");
     put(backupsRoot(root) / "update-manifest.txt", "Y a.png\n");
-    check(intendedSetCorrupt(root), "a valid prefix cut at EOF has no END count");
+    check(!readPending(), "a valid prefix cut at EOF has no END count");
     put(backupsRoot(root) / "update-manifest.txt", "Y a.png\nEND 2\n");
-    check(intendedSetCorrupt(root), "an END count that disagrees with the entries");
+    check(!readPending(), "an END count that disagrees with the entries");
     put(backupsRoot(root) / "update-manifest.txt", "Y a.png\nEND 1\njunk\n");
-    check(intendedSetCorrupt(root), "anything after the END line breaks the transaction");
+    check(!readPending(), "anything after the END line breaks the transaction");
     std::error_code journalError;
     fs::remove_all(backupsRoot(root) / "update-manifest.txt", journalError);
-    check(intendedSetCorrupt(root), "a missing journal under a standing marker is an unknown set");
+    check(!readPending(), "a missing journal under a standing marker is an unknown set");
     check(clearMarker(root), "the clear takes the journal with it");
-    check(readIntendedSet(root).empty(), "the journal is gone");
-    check(!intendedSetCorrupt(root), "no marker, no journal, nothing pending");
+    check(!readPending() && pending.empty(), "the journal is gone");
 
     // An interrupted update: the marker and the intended set stand, the game
     // folder holds new and old files mixed, and the restore puts the saved
@@ -115,14 +119,14 @@ int main()
     std::vector<std::string> trees = {"user-assets"};
     check(writeBackupReceipt(backup, files, stubHash, nullptr), "the receipt is written");
     put(root / "fallout2-ce.exe", "new-exe");                                     // replaced (Y)
-    put(root / "Fallout 2 Reimagined.exe", "old-launcher");                       // replaced (Y)
+    put(root / "Fallout 2 Reimagined.exe", "new-launcher");                       // replaced (Y)
     put(root / "ce.dat", "old-dat");                                              // not reached yet
     put(root / "version.txt", "v2\n");                                            // not written yet
     put(root / "user-assets/fullscreen-20261028/wallpapers/art.png", "new-art");  // replaced (Y)
     put(root / "user-assets/fullscreen-20261028/wallpapers/introduced.png", "new"); // introduced (N)
     put(root / "user-assets/fullscreen-20261028/wallpapers/player.png", "mine");  // the player's own file
     writeMarker(root, "v1");
-    writeIntendedSet(root, {{"fallout2-ce.exe", true}, {"Fallout 2 Reimagined.exe", true},
+    writeIntendedSet(root, {{"fallout2-ce.exe", true}, {"Fallout 2 Reimagined.exe", true}, {"version.txt", true},
         {"user-assets/fullscreen-20261028/wallpapers/art.png", true},
         {"user-assets/fullscreen-20261028/wallpapers/introduced.png", false}});
 
@@ -132,14 +136,16 @@ int main()
         "the fresh backup validates against its receipt");
 
     std::string blocked;
-    check(restoreSavedBuild(root, backup, files, trees, &blocked), "the restore succeeds");
+    check(readPending() && validateRecoveryPaths(backup, files, trees, pending, &blocked),
+        "the recovery paths match the saved build");
+    check(restoreSavedBuild(root, backup, files, stubHash, pending, &blocked), "the restore succeeds");
     check(blocked.empty(), "nothing is blocked");
     // restoreSavedBuild repairs the files only: the caller decides when the
     // interrupted state (marker and journal) may go, so a failed caller can
     // still retry; the recovery clears it after a whole restore.
     check(readMarker(root) == "v1", "the restore itself leaves the marker standing");
     clearMarker(root);
-    check(!markerExists(root) && readIntendedSet(root).empty(), "the recovery's clear removes the whole state");
+    check(!markerExists(root) && !readPending(), "the recovery's clear removes the whole state");
     check(get(root / "fallout2-ce.exe") == "old-exe", "the overwritten exe comes back whole");
     check(get(root / "Fallout 2 Reimagined.exe") == "old-launcher",
         "the replaced launcher comes back through the rename-aside path, not by removing it first");
@@ -158,11 +164,13 @@ int main()
     std::error_code error;
     fs::remove(root / "ce.dat", error);
     fs::create_directories(root / "ce.dat");  // a directory where a file must stand
-    check(!restoreSavedBuild(root, backup, files, trees, &blocked), "the restore fails on the blocked path");
+    writeIntendedSet(root, {{"ce.dat", true}});
+    check(readPending(), "the blocked path is journaled");
+    check(!restoreSavedBuild(root, backup, files, stubHash, pending, &blocked), "the restore fails on the blocked path");
     check(blocked == "ce.dat", "the blocked file is named");
     check(readMarker(root) == "v1", "the marker stays so the next start retries");
     fs::remove_all(root / "ce.dat", error);
-    check(restoreSavedBuild(root, backup, files, trees, &blocked), "the retry finishes the restore");
+    check(restoreSavedBuild(root, backup, files, stubHash, pending, &blocked), "the retry finishes the restore");
     clearMarker(root);  // the repair is done; the selection tests below start clean
 
     // A corrupted backup is refused before any destructive step: the receipt

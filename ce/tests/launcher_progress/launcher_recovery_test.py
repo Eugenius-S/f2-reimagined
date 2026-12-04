@@ -101,12 +101,26 @@ class RecoveryTests(RecoveryFixture):
         self.assertEqual(code, 0, output)
         self.assert_restored()
 
+    def test_legacy_backup_restores_core_without_touching_player_art(self):
+        for path in (self.root / BACKUPS / MARKER, self.root / BACKUPS / MANIFEST, self.backup / RECEIPT):
+            path.unlink()
+        (self.root / "version.txt").write_bytes(b"v2")
+        player = self.root / "user-assets" / "player.txt"
+        player.parent.mkdir()
+        player.write_bytes(b"current player asset")
+        (self.backup / "user-assets").mkdir()
+        (self.backup / "user-assets" / "player.txt").write_bytes(b"older bytes")
+        code, output = self.run_rollback()
+        self.assertEqual(code, 0, output)
+        self.assert_restored()
+        self.assertEqual(player.read_bytes(), b"current player asset")
+
     def test_empty_marker_is_blocked_not_skipped(self):
         (self.root / BACKUPS / MARKER).write_text("", encoding="ascii")
         before = {p.name: p.read_bytes() for p in self.root.iterdir() if p.is_file()}
         code, output = self.run_rollback()
         self.assertNotEqual(code, 0, output)
-        self.assertIn("marker", output)
+        self.assertIn(MARKER, output)
         self.assertEqual({p.name: p.read_bytes() for p in self.root.iterdir() if p.is_file()}, before)
         self.assertTrue((self.root / BACKUPS / MARKER).exists())
 
@@ -128,7 +142,7 @@ class RecoveryTests(RecoveryFixture):
         before = {p.name: p.read_bytes() for p in self.root.iterdir() if p.is_file()}
         code, output = self.run_rollback()
         self.assertNotEqual(code, 0, output)
-        self.assertIn("journal", output)
+        self.assertIn(MANIFEST, output)
         self.assertEqual({p.name: p.read_bytes() for p in self.root.iterdir() if p.is_file()}, before)
         self.assertTrue((self.root / BACKUPS / MARKER).exists())
 
@@ -140,7 +154,7 @@ class RecoveryTests(RecoveryFixture):
         before = {p.name: p.read_bytes() for p in self.root.iterdir() if p.is_file()}
         code, output = self.run_rollback()
         self.assertNotEqual(code, 0, output)
-        self.assertIn("journal", output)
+        self.assertIn(MANIFEST, output)
         self.assertEqual({p.name: p.read_bytes() for p in self.root.iterdir() if p.is_file()}, before)
         self.assertTrue((self.root / BACKUPS / MARKER).exists())
 

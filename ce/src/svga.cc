@@ -21,9 +21,11 @@
 #include "memory.h"
 #include "mouse.h"
 #include "movie.h"
+#include "rgba_background_cursor.h"
 #include "scan_unimplemented.h"
 #include "settings.h"
 #include "scene/text_capture.h"
+#include "scene/dialogue_backdrop.h"
 #include "devtools/devtools.h"
 #include "devtools/owner_shot.h"
 #include "scene/scene_overlay.h"
@@ -89,22 +91,37 @@ void renderClearRgbaBackground()
     gRgbaBackgroundHeight = 0;
 }
 
-static void renderApplyRgbaBackground()
+void renderCompositeRgbaBackground(unsigned char* pixels, int width, int height, int pitch)
 {
-    if (gSdlTextureSurface == nullptr || gRgbaBackground.empty()
-        || gSdlTextureSurface->w != gRgbaBackgroundWidth || gSdlTextureSurface->h != gRgbaBackgroundHeight) {
+    if (pixels == nullptr || gRgbaBackground.empty()
+        || width != gRgbaBackgroundWidth || height != gRgbaBackgroundHeight) {
         return;
     }
 
-    for (int y = 0; y < gRgbaBackgroundHeight; y++) {
-        unsigned char* dst = static_cast<unsigned char*>(gSdlTextureSurface->pixels) + y * gSdlTextureSurface->pitch;
-        const unsigned char* src = gRgbaBackground.data() + static_cast<size_t>(y) * gRgbaBackgroundWidth * 4;
-        const unsigned char* mask = gRgbaBackgroundMask.data() + static_cast<size_t>(y) * gRgbaBackgroundWidth;
-        for (int x = 0; x < gRgbaBackgroundWidth; x++) {
-            if (mask[x] != 0) {
+    TextCursorSnapshot snapshot = {};
+    const bool cursorVisible = textCaptureGetCursorSnapshot(&snapshot) && snapshot.visible;
+    const RgbaBackgroundCursor cursor { cursorVisible ? snapshot.pixels : nullptr,
+        snapshot.x, snapshot.y, snapshot.width, snapshot.height, snapshot.pitch, snapshot.transparentIndex };
+    for (int y = 0; y < height; y++) {
+        unsigned char* dst = pixels + static_cast<size_t>(y) * pitch;
+        const unsigned char* src = gRgbaBackground.data() + static_cast<size_t>(y) * width * 4;
+        const unsigned char* mask = gRgbaBackgroundMask.data() + static_cast<size_t>(y) * width;
+        const bool cursorRow = cursorVisible && y >= cursor.y && y < cursor.y + cursor.height;
+        for (int x = 0; x < width; x++) {
+            // The cursor is already on the indexed foreground. Paint the
+            // wallpaper only where it cannot replace an opaque cursor pixel.
+            if (mask[x] != 0 && (!cursorRow || !cursor.covers(x, y))) {
                 memcpy(dst + x * 4, src + x * 4, 4);
             }
         }
+    }
+}
+
+static void renderApplyRgbaBackground()
+{
+    if (gSdlTextureSurface != nullptr) {
+        renderCompositeRgbaBackground(static_cast<unsigned char*>(gSdlTextureSurface->pixels),
+            gSdlTextureSurface->w, gSdlTextureSurface->h, gSdlTextureSurface->pitch);
     }
 }
 
@@ -496,7 +513,12 @@ bool screenIsExclusiveFullscreen()
 
 static bool createRenderer(int width, int height)
 {
-    gSdlRenderer = SDL_CreateRenderer(gSdlWindow, -1, 0);
+    const Uint32 flags = settings.screen.vsync ? SDL_RENDERER_PRESENTVSYNC : 0;
+    gSdlRenderer = SDL_CreateRenderer(gSdlWindow, -1, flags);
+    if (gSdlRenderer == nullptr && flags != 0) {
+        // Do not block startup on a driver without a synchronized renderer.
+        gSdlRenderer = SDL_CreateRenderer(gSdlWindow, -1, 0);
+    }
     if (gSdlRenderer == nullptr) {
         return false;
     }
@@ -562,9 +584,9 @@ void handleWindowSizeChanged()
     mouseDeviceRefreshWindowMapping();
 }
 
-// 209: the display-mode pick applies the moment the menu closes. The picture
-// itself keeps its size and letterboxes, so the engine buffers stay intact;
-// only the resolution and the interface scale still need a restart.
+// Apply window mode and physical resolution when the menu closes. A
+// borderless window continues to use the desktop's physical resolution.
+// Keep the logical canvas intact so local 3D, UI and input stay live.
 void applyWindowModeLive()
 {
     if (gSdlWindow == nullptr || SDL_getenv("F2CE_DEV_BACKGROUND") != nullptr) {
@@ -579,6 +601,17 @@ void applyWindowModeLive()
     }
 
     const WindowMode mode = settings.screen.windowed;
+    const Uint32 flags = SDL_GetWindowFlags(gSdlWindow);
+    const bool fullscreen = (flags & SDL_WINDOW_FULLSCREEN) != 0;
+    const bool borderless = (flags & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP;
+    if (mode == WindowMode::WindowedFullscreen && borderless) return;
+    if ((!fullscreen && mode == WindowMode::Windowed) || (fullscreen && !borderless && mode == WindowMode::Fullscreen)) {
+        int currentWidth = 0, currentHeight = 0;
+        SDL_GetWindowSize(gSdlWindow, &currentWidth, &currentHeight);
+        // Other preferences and unchanged output choices must not move or
+        // resize the player's window.
+        if (width == currentWidth && height == currentHeight) return;
+    }
     if (mode == WindowMode::WindowedFullscreen) {
         SDL_SetWindowFullscreen(gSdlWindow, SDL_WINDOW_FULLSCREEN_DESKTOP);
     } else if (mode == WindowMode::Fullscreen) {
@@ -653,6 +686,12 @@ void renderFpsCounter()
 }
 
 static void renderPresentBody();
+
+static void swapSceneFrame()
+{
+    owner_shot::captureRequestedPresentedShot();
+    scene_renderer::swap();
+}
 
 void renderPresent()
 {
@@ -780,7 +819,7 @@ static void renderPresentBody()
             // Read the current hero frame at each scene presentation; nested
             // modal presents yield below and never advance movement observers.
             const Uint64 refreshStart = SDL_GetPerformanceCounter();
-            devtools::scenePresented(scene::refreshForPresent());
+            if (!owner_shot::markMode()) devtools::scenePresented(scene::refreshForPresent());
             const Uint64 refreshEnd = SDL_GetPerformanceCounter();
             // 172: the chain's split of the first present (the between-presents gap).
             scene_renderer::perfLoadMark("ff_refresh_done");
@@ -844,8 +883,9 @@ static void renderPresentBody()
                             fpsX, 8, overlayWidth, overlayHeight);
                     }
                     owner_shot::drawSceneOverlay();
+                    owner_shot::verifySceneOverlayPresented();
                     devtools::sceneLiveFrameReady();
-                    scene_renderer::swap();
+                    swapSceneFrame();
                     scene_renderer::perfEnd();
                     devtools::sceneOverlayPresented();
                     return;
@@ -862,11 +902,12 @@ static void renderPresentBody()
                     scene_renderer::drawSceneOverlay(
                         static_cast<const unsigned char*>(gSdlTextureSurface->pixels),
                         gSdlTextureSurface->w, gSdlTextureSurface->h, gSdlTextureSurface->pitch);
-                    scene_renderer::swap();
+                    swapSceneFrame();
                     scene_renderer::perfEnd();
                     devtools::sceneOverlayPresented();
                     return;
                 }
+                scene::drawDialogueBackdrop();
                 // The game's interface, mouse cursor and floating text over it.
                 scene_renderer::drawSceneOverlayWithSharpText(gSdlSurface, gSdlTextureSurface, sharpTextReady);
                 scene_renderer::perfMark("overlay");
@@ -879,19 +920,19 @@ static void renderPresentBody()
                 // where the overlay has just landed.
                 owner_shot::verifySceneOverlayPresented();
                 devtools::sceneLiveFrameReady();
-                scene_renderer::swap();
+                swapSceneFrame();
                 scene_renderer::perfEnd();
                 devtools::sceneOverlayPresented();
                 return;
             }
             if (view == scene::View::Walls) {
                 scene_renderer::drawStaticWallPreview();
-                scene_renderer::swap();
+                swapSceneFrame();
                 return;
             }
             if (view == scene::View::Floor) {
                 scene_renderer::drawStaticFloor();
-                scene_renderer::swap();
+                swapSceneFrame();
                 return;
             }
         }
@@ -899,10 +940,9 @@ static void renderPresentBody()
         // path performs every frame, so palette fades and cycling behave
         // identically under the OpenGL presentation.
         scene_renderer::presentFrameWithSharpText(gSdlSurface, gSdlTextureSurface, sharpTextReady);
-        renderApplyRgbaBackground();
         // render movie frame if present
         movieRenderDirectOverlay();
-        scene_renderer::swap();
+        swapSceneFrame();
         devtools::vanillaPresented();
         return;
     }
@@ -913,6 +953,7 @@ static void renderPresentBody()
     SDL_RenderCopy(gSdlRenderer, gSdlTexture, nullptr, nullptr);
     // render movie SDL texture if present
     movieRenderDirectOverlay();
+    owner_shot::captureRequestedPresentedShot();
     SDL_RenderPresent(gSdlRenderer);
     devtools::vanillaPresented();
 }

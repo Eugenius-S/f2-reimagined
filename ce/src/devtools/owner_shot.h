@@ -18,6 +18,13 @@ namespace owner_shot {
 // keep their devshot format), so this handler runs after devtools::handleKey
 // and only answers the keys left over.
 bool handleKey(int key);
+void requestPresentedShot();
+void captureRequestedPresentedShot();
+int observeKeyRelease(int scancode);
+void observeKeyPress(int scancode, int effectiveScancode);
+void observeKeyVeto(int scancode);
+bool suppressKeyRepeat(int scancode);
+bool suppressNativeKeyRepeat(int scancode);
 
 // The teleport (step 3): dev-teleport.txt next to the exe, one line
 // "map.elev" (the safe pick) or "map.elev.hex" (the named hex), is consumed

@@ -1,4 +1,6 @@
 #include "map_clip.h"
+#include "../../src/map_edge_recovery.h"
+#include "../../src/map_scroll_step.h"
 
 #include <algorithm>
 #include <cmath>
@@ -29,6 +31,46 @@ void pixelToWorld(double px, double py, const double squ[2], const double sqv[2]
 
 int main()
 {
+    using fallout::MapScrollAttempt;
+    using fallout::MapScrollStep;
+    const auto legal = [](MapScrollStep step) {
+        return step.x == 0 && step.y == -24 ? MapScrollAttempt::Blit : MapScrollAttempt::Blocked;
+    };
+    const auto testedCorner = fallout::chooseMapScrollStep({32, -24}, true, legal);
+    if (!check(testedCorner.attempt == MapScrollAttempt::Blit
+            && testedCorner.step.x == 0 && testedCorner.step.y == -24,
+            "3D diagonal requests slide along an edge when one axis is blocked")) return 1;
+    const auto classicCorner = fallout::chooseMapScrollStep({32, -24}, false, legal);
+    if (!check(classicCorner.attempt == MapScrollAttempt::Blocked,
+            "classic scroll retains its existing blocked diagonals")) return 1;
+    const auto allLegal = [](MapScrollStep) { return MapScrollAttempt::Blit; };
+    const auto diagonal = fallout::chooseMapScrollStep({-32, 24}, true, allLegal);
+    if (!check(diagonal.step.x == -32 && diagonal.step.y == 24,
+            "an available diagonal is preferred to either axis")) return 1;
+    int tries = 0;
+    const auto redraw = fallout::chooseMapScrollStep({32, -24}, true, [&](MapScrollStep) {
+        ++tries;
+        return MapScrollAttempt::Redrawn;
+    });
+    if (!check(tries == 1 && redraw.attempt == MapScrollAttempt::Redrawn,
+            "a committed diagonal REDRAW must stop before attempting a second move")) return 1;
+    tries = 0;
+    const auto axialRedraw = fallout::chooseMapScrollStep({32, -24}, true, [&](MapScrollStep step) {
+        ++tries;
+        return step.y == 0 ? MapScrollAttempt::Redrawn : MapScrollAttempt::Blocked;
+    });
+    if (!check(tries == 2 && axialRedraw.attempt == MapScrollAttempt::Redrawn,
+            "a committed horizontal REDRAW must stop before trying vertical")) return 1;
+    const fallout::Rect bounds { 100, 20, 0, 80 };
+    if (!check(fallout::mapEdgePastAuthoredBottom(bounds, 50, 90), "floor extension inside authored sides")) return 1;
+    if (!check(!fallout::mapEdgePastAuthoredBottom(bounds, 110, 90), "expanded camera side does not expand the floor clip")) return 1;
+    if (!check(fallout::mapEdgeRecoveryStep(bounds, 140, 10, 130, 10, true, true), "recover one corner axis")) return 1;
+    if (!check(fallout::mapEdgeRecoveryStep(bounds, 140, 10, 140, 20, true, true), "recover the other corner axis")) return 1;
+    if (!check(!fallout::mapEdgeRecoveryStep(bounds, 140, 10, 150, 20, true, true), "reject worsening another axis")) return 1;
+    if (!check(!fallout::mapEdgeRecoveryStep(bounds, 140, 50, 150, 50, true, true), "reject outward movement after shrinking")) return 1;
+    if (!check(!fallout::mapEdgeRecoveryStep(bounds, 140, 50, 130, 90, true, false), "reject a new bottom violation")) return 1;
+    if (!check(!fallout::mapEdgeRecoveryStep(bounds, 90, 30, 110, 30, true, true), "reject new outward travel")) return 1;
+    if (!check(fallout::mapEdgeRecoveryStep(bounds, 50, 110, 50, 100, false, false), "recover past bottom")) return 1;
     using namespace fallout::scene_renderer;
 
     // EDG v2's format may store X backwards (for example left=99,right=0).
@@ -86,6 +128,15 @@ int main()
     pixelToWorld(14.1, 1.0, squ, sqv, origin, &outsideX, &outsideZ);
     if (!check(projectedFloor.enabled && projectedFloor.source == MapClipSource::Floor,
             "diamond floor mask produces a projected four-sided floor cut")) return 1;
+    double floorBounds[4], zoomBounds[4];
+    if (!check(floorScrollPixelBounds(projectedFloor, squ, sqv, origin, 6, 6, 1.0, floorBounds)
+            && floorScrollPixelBounds(projectedFloor, squ, sqv, origin, 6, 6, 1.28, zoomBounds),
+            "floor scroll bounds use the actual projection")) return 1;
+    if (!check(zoomBounds[0] > floorBounds[0] && zoomBounds[2] < floorBounds[2]
+            && zoomBounds[1] > floorBounds[1] && zoomBounds[3] < floorBounds[3],
+            "zoom-in contracts both floor scroll axes")) return 1;
+    if (!check(!floorScrollPixelBounds({}, squ, sqv, origin, 6, 6, 1.0, floorBounds),
+            "missing floor does not produce unbounded scrolling")) return 1;
     if (!check(mapClipContains(projectedFloor, insideX, insideZ)
             && !mapClipContains(projectedFloor, outsideX, outsideZ),
             "projected cell centers and half-cell inset produce the straight pixel rectangle")) return 1;

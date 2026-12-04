@@ -19,6 +19,7 @@
 #include "game_sound.h"
 #include "graph_lib.h"
 #include "input.h"
+#include "interface.h"
 #include "kb.h"
 #include "mainmenu.h"
 #include "message.h"
@@ -885,10 +886,6 @@ int _SavePrefs(bool save)
 
     if (save) {
         settingsSave();
-        // 209: the display mode takes effect the moment the menu closes. The
-        // resolution and the interface scale still need the restart the panel
-        // notes on their rows.
-        applyWindowModeLive();
     }
 
     return 0;
@@ -1323,6 +1320,7 @@ static int preferencesWindowFree()
 // 0x490798 do_prefscreen
 int doPreferences(bool animated)
 {
+    const int previousHudStyle = settings.ui.hud_style;
     ScopedGameMode gm(GameMode::kPreferences);
 
     if (preferencesWindowInit() == -1) {
@@ -1395,9 +1393,6 @@ int doPreferences(bool animated)
         case KEY_UNDERSCORE:
             brightnessDecrease();
             break;
-        case KEY_F12:
-            takeScreenshot();
-            break;
         case 527:
             preferencesSetDefaults(true);
             break;
@@ -1418,7 +1413,7 @@ int doPreferences(bool animated)
         }
 
         renderPresent();
-        if (devtools::scriptedInputTakeSnapshotRequest()) devtools::takeSnapshot();
+        if (devtools::scriptedInputTakeSnapshotRequest()) devtools::takeSnapshot(true);
         sharedFpsLimiter.throttle();
     }
 
@@ -1429,6 +1424,11 @@ int doPreferences(bool animated)
     }
 
     preferencesWindowFree();
+    // Modern display choices commit independently of legacy preferences.
+    if (rc == 1) {
+        applyWindowModeLive();
+        if (settings.ui.hud_style != previousHudStyle) interfaceRefreshSidePanels();
+    }
 
     return rc;
 }

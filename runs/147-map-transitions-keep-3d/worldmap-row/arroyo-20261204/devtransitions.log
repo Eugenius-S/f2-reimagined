@@ -1,0 +1,38 @@
+change arbridge/e0/gm1#2 -> arbridge/e0/gm0#3 frames=18
+before frame=1612 ms=29471 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+before frame=1613 ms=29475 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+before frame=1614 ms=29478 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+before frame=1615 ms=29481 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+before frame=1616 ms=29485 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+before frame=1617 ms=29489 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+before frame=1618 ms=29492 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+before frame=1619 ms=29495 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+before frame=1620 ms=29498 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+before frame=1621 ms=29500 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+before frame=1622 ms=29503 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+before frame=1623 ms=29506 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+before frame=1624 ms=29509 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+before frame=1625 ms=29512 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+before frame=1626 ms=29515 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+before frame=1627 ms=29537 mode=3d key=arbridge/e0/gm0#3 state=0 iso=0 view=full available=available hero=16686
+frame=1610 ms=29333 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1611 ms=29468 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1612 ms=29471 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1613 ms=29475 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1614 ms=29478 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1615 ms=29481 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1616 ms=29485 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1617 ms=29489 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1618 ms=29492 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1619 ms=29495 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1620 ms=29498 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1621 ms=29500 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1622 ms=29503 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1623 ms=29506 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1624 ms=29509 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1625 ms=29512 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1626 ms=29515 mode=2d key=arbridge/e0/gm1#3 state=0 iso=1 view=full available=game-mode hero=16686
+frame=1627 ms=29537 mode=3d key=arbridge/e0/gm0#3 state=0 iso=0 view=full available=available hero=16686
+first-2d-capture result=pass status=snapshot: devshot-20261204-184656.json
+first-3d-capture result=pass map=arbridge elevation=0 hero=16686 status=snapshot: devshot-20261204-184656-000.json
+first-3d-frame-capture result=pass status=snapshot: devshot-20261204-184657.json

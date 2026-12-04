@@ -1,134 +1,333 @@
-"""The per-root writer lock (309): aliases collide, separate roots do not,
-a dead holder's lock is gone, and the release check never takes the lock.
-
-The harness comes from launcher_install_test.py: a disposable game root and
-a local HTTP release, the real launcher exe, --no-start."""
+"""Two real launcher processes, loopback releases and disposable Windows installs."""
 
 import contextlib
 import ctypes
+from ctypes import wintypes
+import functools
+import hashlib
+import msvcrt
 import os
+from pathlib import Path
+import shutil
 import subprocess
 import sys
+import threading
 import time
 import unittest
-from pathlib import Path
 
-from launcher_install_test import ART, LAUNCHER, LauncherFixture, REQUIRED, read_lock
+from launcher_install_test import LAUNCHER, LauncherFixture, ReleaseHandler
+from launcher_recovery_test import BACKUPS, BUILD_FILES, MANIFEST, MARKER, write_receipt
+from launcher_text_ui_test import CALLBACK, user
 
-sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+EXPORTER = Path(sys.argv.pop(1)).resolve()
 LOCK = "f2reimagined.lock"
+OLD_LAUNCHER = "Fallout 2 Reimagined.exe.old"
+BUSY = "game folder is busy"
+
+kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+kernel.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                              wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+kernel.CreateFileW.restype = wintypes.HANDLE
 
 
-@contextlib.contextmanager
-def hold_lock(path):
-    # The harness read_lock opens with OPEN_EXISTING (creation 3), so the
-    # lock file must stand before it is held; the launcher itself opens with
-    # no sharing, which any existing holder blocks.
-    path.write_bytes(b"")
-    with read_lock(path):
-        yield
+def read_bytes(path):
+    if path.name != LOCK:
+        return path.read_bytes()
+    # The reader must share the writer's write and delete access.
+    handle = kernel.CreateFileW(str(path), 0x80000000, 7, None, 3, 0, None)
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    with os.fdopen(msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY), "rb") as file:
+        return file.read()
+
+
+def tree(root):
+    return {p.relative_to(root).as_posix(): read_bytes(p) if p.is_file() else None
+            for p in root.rglob("*")}
+
+
+def digest(snapshot):
+    contents = repr(sorted(snapshot.items())).encode("utf-8")
+    return hashlib.sha256(contents).hexdigest()
+
+
+class PausedRelease(ReleaseHandler):
+    def do_GET(self):
+        if self.path == "/hold/version.txt":
+            self.server.holding.set()
+            if not self.server.resume.wait(timeout=90):
+                self.send_error(503)
+                return
+        self.path = self.path.removeprefix("/hold")
+        try:
+            super().do_GET()
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+            # The fixture deliberately terminates this launcher.
+            pass
 
 
 class LockTests(LauncherFixture):
-    def run_launcher_at(self, root, extra=(), cwd=None):
-        result = subprocess.run([str(LAUNCHER), "--game-root", str(root),
-            "--update-url", self.url, "--mirror-url", self.url, "--ui-language", "en",
-            "--no-start", *extra], capture_output=True, timeout=90, cwd=cwd)
-        output = result.stdout.decode("utf-8", errors="replace") + result.stderr.decode("utf-8", errors="replace")
-        print(f"\n{self.id()}: exit {result.returncode}\n{output}", flush=True)
-        return result.returncode, output
+    def setUp(self):
+        super().setUp()
+        self.server.holding = threading.Event()
+        self.server.resume = threading.Event()
+        self.server.RequestHandlerClass = functools.partial(PausedRelease, directory=str(self.release))
+        config = b"[system]\r\nlanguage=russian\r\nmaster_patches=profiles\\Player Path\\data\n"
+        (self.root / "fallout2.cfg").write_bytes(config)
+        (self.root / "mods").mkdir()
+        (self.root / "mods" / "mods_order.txt").write_bytes(b"player.dat\r\nrpu_russian.dat\r\n")
+        (self.root / "mods" / "rpu_russian.dat").write_bytes(b"fixture translation")
+        (self.root / "SAVEGAME").mkdir()
+        (self.root / "SAVEGAME" / "save.dat").write_bytes(b"fixture save")
 
-    def tree(self, root):
-        return {p.relative_to(root): p.read_bytes() for p in Path(root).rglob("*") if p.is_file()}
+    def wait_until(self, condition, timeout=15):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            found = condition()
+            if found:
+                return found
+            time.sleep(0.025)
+        self.fail("timed out waiting for " + condition.__name__)
 
-    def test_busy_root_changes_nothing(self):
-        # A live holder of the lock file: the second worker refuses and the
-        # game folder stays byte for byte as it was.
-        with hold_lock(self.root / LOCK):
-            before = self.tree(self.root)
-            code, output = self.run_launcher()
-            self.assertNotEqual(code, 0, output)
-            self.assertIn("already running", output)
-            self.assertEqual(before, self.tree(self.root))
-        # The holder let go: the same worker now walks in, installs, and its
-        # DELETE_ON_CLOSE lock file is gone when the worker exits.
-        code, output = self.run_launcher()
-        self.assertEqual(code, 0, output)
-        self.assertEqual((self.root / "version.txt").read_bytes(), b"new-build")
-        self.assertFalse((self.root / LOCK).exists())
+    def run_at(self, *args, root=None, cwd=None, language="en"):
+        command = self.command(language, "--release-info-url", self.url + "/notes.json", *args)
+        if root is not None:
+            command[2] = str(root)
+        result = subprocess.run(command, env=self.env, cwd=cwd, capture_output=True, timeout=15)
+        return result.returncode, (result.stdout + result.stderr).decode("utf-8", errors="replace")
 
-    def test_alias_paths_meet_the_same_lock(self):
-        # Another case of the same folder names the same physical file; a
-        # relative path to it does too; so does a junction to it.
+    def assert_unchanged(self, before, label):
+        after = tree(self.root)
+        self.assertEqual(before, after, label)
+        print(f"{label}: {len(before)} entries, SHA-256 before={digest(before)} after={digest(after)}", flush=True)
+
+    def assert_busy(self, before, *args, root=None, cwd=None, language="en"):
+        code, output = self.run_at(*args, root=root, cwd=cwd, language=language)
+        self.assertEqual(code, 3, output)
+        self.assertIn(BUSY if language == "en" else "папка игры занята", output)
+        self.assert_unchanged(before, f"CLI {args or ('update',)} via {root or 'absolute root'}")
+
+    @contextlib.contextmanager
+    def worker(self, *args):
+        with subprocess.Popen(self.command("en", *args), env=self.env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
+            try:
+                yield process
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                process.communicate(timeout=15)
+
+    @contextlib.contextmanager
+    def paused_update(self):
+        with self.worker("--update-url", self.url + "/hold") as process:
+            try:
+                self.assertTrue(self.server.holding.wait(timeout=15), "worker did not reach the HTTP gate")
+                self.assertTrue((self.root / LOCK).is_file())
+                yield process
+            finally:
+                self.server.resume.set()
+
+    def seed_recovery(self):
+        backup = self.root / BACKUPS / "old-build"
+        backup.mkdir(parents=True)
+        for name in BUILD_FILES:
+            if (self.root / name).is_file():
+                shutil.copyfile(self.root / name, backup / name)
+        write_receipt(backup)
+        (self.root / "ce.dat").write_bytes(b"partially replaced")
+        (backup.parent / MANIFEST).write_bytes(b"Y ce.dat\nEND 1\n")
+        (backup.parent / MARKER).write_bytes(b"old-build\n")
+
+    def test_cli_modes_and_aliases_with_a_live_worker(self):
         junction = self.base / "game-junction"
-        subprocess.run(["cmd", "/c", "mklink", "/J", str(junction), str(self.root)],
-                       capture_output=True, check=True)
-        self.addCleanup(lambda: subprocess.run(["cmd", "/c", "rmdir", str(junction)], capture_output=True))
-        with hold_lock(self.root / LOCK):
-            code, output = self.run_launcher_at(str(self.root).upper())
-            self.assertNotEqual(code, 0, output)
-            self.assertIn("already running", output)
-            code, output = self.run_launcher_at("game", cwd=self.base)
-            self.assertNotEqual(code, 0, output)
-            self.assertIn("already running", output)
-            code, output = self.run_launcher_at(junction)
-            self.assertNotEqual(code, 0, output)
-            self.assertIn("already running", output)
-
-    def test_another_root_is_independent(self):
+        subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(junction), str(self.root)],
+                       check=True, capture_output=True)
+        self.addCleanup(os.rmdir, junction)
         other = self.base / "other-game"
-        other.mkdir()
-        for name in ("master.dat", "critter.dat", *REQUIRED):
-            (other / name).write_bytes(b"old-build")
-        with hold_lock(self.root / LOCK):
-            code, output = self.run_launcher_at(other)
+        shutil.copytree(self.root, other)
+
+        with self.paused_update() as owner:
+            (self.root / OLD_LAUNCHER).write_bytes(b"stale launcher cleanup target")
+            before = tree(self.root)
+            for args in ((), ("--force-export",), ("--rollback",), ("--uninstall",),
+                         ("--restoration-project",), ("--remove-restoration-project",),
+                         ("--russian",), ("--remove-russian",), ("--recover-text",),
+                         ("--text-translation", "official"), ("--text-translation", "original"),
+                         ("--voice-translation", "vanilla-1c"), ("--voice-translation", "original"),
+                         ("--text-translation", "official", "--text-with-install")):
+                with self.subTest(args=args):
+                    self.assert_busy(before, *args)
+            self.assert_busy(before, root=str(self.root).upper())
+            self.assert_busy(before, root=self.root.name, cwd=self.base)
+            self.assert_busy(before, root=junction, language="ru")
+
+            code, output = self.run_at("--check-release")
+            self.assertEqual(code, 0, output)
+            self.assertIn("RELEASE_VERSION:new-build", output)
+            self.assert_unchanged(before, "read-only check")
+            code, output = self.run_at(root=other)
             self.assertEqual(code, 0, output)
             self.assertEqual((other / "version.txt").read_bytes(), b"new-build")
+            self.assertIsNone(owner.poll())
+            self.assert_unchanged(before, "second installation updated independently")
 
-    def test_killed_holder_releases_the_lock(self):
-        # The holder really owns the lock (exclusive open, checked handle,
-        # DELETE_ON_CLOSE), signals READY only after acquiring it, and the
-        # parent proves a contender cannot enter before the kill; when the
-        # holder's process dies, the OS closes the handle, the file goes
-        # away, and the next worker walks in.
-        holderScript = (
-            "import ctypes, sys, time\n"
-            "k = ctypes.WinDLL('kernel32', use_last_error=True)\n"
-            "k.CreateFileW.restype = ctypes.c_void_p\n"
-            "h = k.CreateFileW(sys.argv[1], 0xC0000000, 0, None, 3, 0x400, None)\n"
-            "if not h: sys.stdout.write('FAIL'); sys.stdout.flush(); sys.exit(1)\n"
-            "sys.stdout.write('READY'); sys.stdout.flush()\n"
-            "time.sleep(60)\n"
-        )
-        holder = subprocess.Popen([sys.executable, "-c", holderScript, str(self.root / LOCK)],
-                                  stdout=subprocess.PIPE)
-        self.addCleanup(holder.kill)
-        (self.root / LOCK).write_bytes(b"")  # the child opens with OPEN_EXISTING
-        try:
-            state = holder.stdout.read(5).decode("ascii")
-        except OSError:
-            state = ""
-        self.assertEqual(state, "READY", "the holder acquired the real lock file")
-        # A contender's exclusive open of the same file must fail while the
-        # holder stands (the proof the lock excludes, before the kill).
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel.CreateFileW.restype = ctypes.c_void_p
-        contender = kernel.CreateFileW(str(self.root / LOCK), 0xC0000000, 0, None, 3, 0, None)
-        self.assertEqual(contender, ctypes.c_void_p(-1).value,
-                         "a second exclusive open is refused while the holder stands")
-        holder.kill()
-        holder.wait(timeout=10)
-        code, output = self.run_launcher()
+            self.server.resume.set()
+            output, _ = owner.communicate(timeout=20)
+            self.assertEqual(owner.returncode, 0, output)
+        self.assertFalse((self.root / LOCK).exists())
+        self.assertEqual((self.root / "version.txt").read_bytes(), b"new-build")
+        for keep in ("fallout2.cfg", "SAVEGAME/save.dat", "mods/mods_order.txt", "mods/rpu_russian.dat"):
+            self.assertEqual(read_bytes(self.root / keep), before[keep])
+
+    def test_kill_releases_lock_and_allows_real_recovery_and_update(self):
+        with self.paused_update() as owner:
+            self.seed_recovery()
+            before = tree(self.root)
+            self.assert_busy(before, "--recover-update")
+            self.assert_busy(before, "--rollback")
+            self.assert_busy(before)
+            owner.kill()
+            owner.communicate(timeout=10)
+        self.assertFalse((self.root / LOCK).exists())
+        code, output = self.run_at("--recover-update")
+        self.assertEqual(code, 0, output)
+        self.assertFalse((self.root / BACKUPS / MARKER).exists())
+        self.assertFalse((self.root / BACKUPS / MANIFEST).exists())
+        self.assertEqual((self.root / "ce.dat").read_bytes(), b"old-build")
+        self.assertEqual((self.root / "version.txt").read_bytes(), b"old-build")
+        code, output = self.run_at()
         self.assertEqual(code, 0, output)
         self.assertEqual((self.root / "version.txt").read_bytes(), b"new-build")
         self.assertFalse((self.root / LOCK).exists())
 
-    def test_release_check_never_takes_the_lock(self):
-        with hold_lock(self.root / LOCK):
-            code, output = self.run_launcher_at(self.root, extra=("--check-release",))
-            self.assertEqual(code, 0, output)
-            self.assertIn("RELEASE_VERSION:", output)
+    def test_orphaned_writing_child_keeps_ownership_until_it_exits(self):
+        ready = self.base / "export.log"
+        gate = self.base / "export.gate"
+        gate.touch()
+        self.env.update(F2R_RP_EXPORT_LOG=str(ready), F2R_RP_EXPORT_GATE=str(gate))
+        self.payload["scene-exporter.exe"] = EXPORTER.read_bytes()
+        self.package()
+        try:
+            with self.worker() as owner:
+                self.wait_until(ready.is_file)
+                owner.kill()
+                owner.wait(timeout=10)
+                self.assert_busy(tree(self.root), "--recover-update")
+                gate.unlink()
+        finally:
+            gate.unlink(missing_ok=True)
+        self.wait_until(lambda: not (self.root / LOCK).exists())
+        self.assertEqual((self.root / "mod-cache/scene/fixture-scene.txt").read_bytes(), b"vanilla")
+        code, output = self.run_at("--recover-update")
+        self.assertEqual(code, 0, output)
+
+    def test_preexisting_lock_name_keeps_user_bytes(self):
+        (self.root / LOCK).write_bytes(b"user file that must not be removed")
+        before = tree(self.root)
+        code, output = self.run_at()
+        self.assertEqual(code, 1, output)
+        self.assertIn("cannot lock the game folder", output)
+        self.assert_unchanged(before, "pre-existing lock name")
+
+    @contextlib.contextmanager
+    def gui(self, exe=LAUNCHER, auto=False):
+        settings = self.base / "launcher-test.ini"
+        settings.write_text(f"[launcher]\nlanguage=en\nauto_updates={int(auto)}\n", encoding="ascii")
+        with subprocess.Popen([str(exe), "--ui", "--no-activate", "--game-root", str(self.root),
+                               "--settings-file", str(settings), "--update-url", self.url,
+                               "--release-info-url", self.url + "/notes.json"], env=self.env) as process:
+            def window_with(control):
+                matches = []
+
+                @CALLBACK
+                def find(hwnd, _):
+                    pid = wintypes.DWORD()
+                    user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                    if pid.value == process.pid and user.GetDlgItem(hwnd, control):
+                        matches.append(hwnd)
+                    return True
+
+                user.EnumWindows(find, 0)
+                return matches[0] if matches else None
+
+            window = None
+            try:
+                window = self.wait_until(lambda: window_with(1008))
+                yield window, window_with
+            finally:
+                if window:
+                    user.PostMessageW(window, 0x10, 0, 0)  # WM_CLOSE
+                try:
+                    process.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=8)
+
+    def status_is(self, window, phrase):
+        status = ctypes.create_unicode_buffer(1024)
+        user.SendMessageW(user.GetDlgItem(window, 1008), 0xD, len(status), ctypes.addressof(status))
+        return phrase.casefold() in status.value.casefold()
+
+    def click(self, window, control):
+        user.SendMessageW(window, 0x111, control, user.GetDlgItem(window, control))
+
+    def confirm_uninstall(self, window, window_with):
+        self.assertTrue(user.PostMessageW(window, 0x111, 1013, user.GetDlgItem(window, 1013)))
+        dialog = self.wait_until(lambda: window_with(6))  # IDYES
+        self.click(dialog, 6)
+        self.wait_until(lambda: not window_with(6))
+
+    def assert_ui_busy(self, window, before, label):
+        self.wait_until(lambda: self.status_is(window, "Game folder is busy"))
+        self.assert_unchanged(before, label)
+
+    def test_ui_writers_use_the_same_lock(self):
+        with self.paused_update():
+            with self.gui() as (window, dialogs):
+                def blocked(button, label, choice=None):
+                    before = tree(self.root)
+                    if choice is None:
+                        self.click(window, button)
+                    else:
+                        combo = user.GetDlgItem(window, button)
+                        self.assertEqual(user.SendMessageW(combo, 0x14E, choice, 0), choice)
+                        user.SendMessageW(window, 0x111, button | (1 << 16), combo)
+                    self.assert_ui_busy(window, before, label)
+
+                blocked(1012, "UI install or update")
+                blocked(1004, "UI remove text", choice=0)
+                blocked(1017, "UI change voice", choice=1)
+                blocked(1005, "UI install RP")
+                (self.root / "mods/rpu.dat").write_bytes(b"fixture RP")
+                blocked(1005, "UI remove RP")
+                (self.root / "mods/rpu.dat").unlink()
+                before = tree(self.root)
+                self.confirm_uninstall(window, dialogs)
+                self.assert_ui_busy(window, before, "UI confirmed uninstall")
+                (self.root / ".f2r-text-transaction").mkdir()
+                blocked(1014, "UI Play triggers text recovery")
+                (self.root / ".f2r-text-transaction").rmdir()
+
+            before = tree(self.root)
+            with self.gui(auto=True) as (window, _):
+                self.assert_ui_busy(window, before, "UI automatic update")
+            self.seed_recovery()
+            before = tree(self.root)
+            with self.gui() as (window, _):
+                self.assert_ui_busy(window, before, "UI automatic interrupted-update recovery")
+
+    def test_running_installed_launcher_cleanup_keeps_the_lock(self):
+        installed = self.root / "Fallout 2 Reimagined.exe"
+        shutil.copyfile(LAUNCHER, installed)
+        with self.gui(exe=installed) as (window, dialogs):
+            self.confirm_uninstall(window, dialogs)
+            self.wait_until(lambda: (self.root / OLD_LAUNCHER).is_file())
+            self.assert_busy(tree(self.root), "--recover-update")
+        self.wait_until(lambda: not (self.root / LOCK).exists())
+        self.assertFalse((self.root / OLD_LAUNCHER).exists())
+        code, output = self.run_at("--recover-update")
+        self.assertEqual(code, 0, output)
 
 
 if __name__ == "__main__":
