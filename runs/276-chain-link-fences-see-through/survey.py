@@ -142,8 +142,6 @@ def main():
     parser.add_argument("--cache", type=Path)
     args = parser.parse_args()
     maps = inventory(args.game_root.resolve())
-    args.output.mkdir(parents=True, exist_ok=True)
-    (args.output / "inventory.json").write_text(json.dumps(maps, indent=2), encoding="utf-8")
     if args.cache:
         cache, output = args.cache.resolve(), args.output.resolve()
         for name in ("filled", "hidden", "tagged"):
@@ -151,6 +149,8 @@ def main():
             if destination.exists() or cache.is_relative_to(destination):
                 parser.error(f"use a fresh directory for the {name} control: {destination}")
         controls(args.game_root.resolve(), cache, output, maps)
+    args.output.mkdir(parents=True, exist_ok=True)
+    (args.output / "inventory.json").write_text(json.dumps(maps, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":
