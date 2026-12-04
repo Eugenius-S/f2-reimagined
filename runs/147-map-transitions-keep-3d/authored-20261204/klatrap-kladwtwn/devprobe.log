@@ -1,0 +1,7 @@
+exit probe placed: source=KLATRAP e0 from=-1 exit=11874 target=kladwtwn/28494/e0 approach=12073 distance=19
+exit probe scan: offset=(16,8) point=(463,228) tile=12074
+exit probe queued: source=KLATRAP/11874 dest=kladwtwn/28494/e0 at (448,220)
+exit click dispatched: map=KLATRAP.MAP hero=12073->12073 busy=0->1 at (448,220)
+probe click: hero busy=1 tile=12073
+exit transition passed: source=KLATRAP/13 exit=11874 target=kladwtwn map=KLADWTWN.MAP index=9 elevation=0 tile=28494 after=25 frames load=3
+probe done: hero tile=28494 busy=0 scene=available

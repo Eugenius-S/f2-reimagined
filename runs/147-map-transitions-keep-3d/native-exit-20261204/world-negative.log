@@ -1,0 +1,20 @@
+change kladwtwn/e0/gm1#2 -> kladwtwn/e0/gm0#3 frames=1
+before frame=1024 ms=19257 mode=2d key=kladwtwn/e0/gm1#2 state=0 iso=1 view=full available=game-mode hero=25666
+before frame=1025 ms=19261 mode=2d key=kladwtwn/e0/gm1#2 state=0 iso=1 view=full available=game-mode hero=25666
+before frame=1026 ms=19264 mode=2d key=kladwtwn/e0/gm1#2 state=0 iso=1 view=full available=game-mode hero=25666
+before frame=1027 ms=19267 mode=2d key=kladwtwn/e0/gm1#2 state=0 iso=1 view=full available=game-mode hero=25666
+before frame=1028 ms=19270 mode=2d key=kladwtwn/e0/gm1#2 state=0 iso=1 view=full available=game-mode hero=25666
+before frame=1029 ms=19273 mode=2d key=kladwtwn/e0/gm1#2 state=0 iso=1 view=full available=game-mode hero=25666
+before frame=1030 ms=19276 mode=2d key=kladwtwn/e0/gm1#2 state=0 iso=1 view=full available=game-mode hero=25666
+before frame=1031 ms=19278 mode=2d key=kladwtwn/e0/gm1#2 state=0 iso=1 view=full available=game-mode hero=25666
+before frame=1032 ms=19281 mode=2d key=kladwtwn/e0/gm1#2 state=0 iso=1 view=full available=game-mode hero=25666
+before frame=1033 ms=19285 mode=2d key=kladwtwn/e0/gm1#2 state=0 iso=1 view=full available=game-mode hero=25666
+before frame=1034 ms=19288 mode=2d key=kladwtwn/e0/gm1#2 state=0 iso=1 view=full available=game-mode hero=25666
+before frame=1035 ms=19293 mode=2d key=kladwtwn/e0/gm1#2 state=0 iso=1 view=full available=game-mode hero=25666
+before frame=1036 ms=19298 mode=2d key=kladwtwn/e0/gm1#2 state=0 iso=1 view=full available=game-mode hero=25666
+before frame=1037 ms=19301 mode=2d key=kladwtwn/e0/gm1#2 state=0 iso=1 view=full available=game-mode hero=25666
+before frame=1038 ms=19305 mode=2d key=kladwtwn/e0/gm1#2 state=0 iso=1 view=full available=game-mode hero=25666
+before frame=1039 ms=19391 mode=3d key=kladwtwn/e0/gm0#3 state=0 iso=0 view=full available=available hero=25075
+frame=1039 ms=19391 mode=3d key=kladwtwn/e0/gm0#3 state=0 iso=0 view=full available=available hero=25075
+first-3d-capture result=pass map=kladwtwn elevation=0 hero=25075 status=snapshot: devshot-20261204-190003-000.json
+first-3d-frame-capture result=pass status=snapshot: devshot-20261204-190004.json
