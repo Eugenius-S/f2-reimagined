@@ -2,7 +2,7 @@
 id: 285
 title: Every town at night: lamps and fires light the street, nothing is pitch black or full bright
 milestone: M1
-status: todo
+status: doing
 owner: gpt
 suggested: gpt
 priority: normal
