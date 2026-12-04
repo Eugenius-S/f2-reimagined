@@ -693,3 +693,34 @@ timeout despite their saved frames. The native logs, separate output
 directories and framebuffer sidecars provide the evidence for those
 rows. The successful combined runner exit remains the previously
 recorded KLADWTWN return.
+
+### 2026-12-04 gpt: paired pixel regression on the private installation
+
+Ran the 154 spots from `tools/regression/spots.json` with independent
+background stills on clean main `8e43b362256c99a26fe5c8c540727f94f0473235`
+and candidate code `f8fc847e473e8ff72fc72896b0bfd314d58728c6`.
+The main executable SHA-256 was
+`541b5f3f43637d1b8859ff78040e8c516944a2ad2d705350ae10a614186f55dd`.
+The candidate hash is listed above. Both used the same game resources,
+exporter, cache, regression config, 1920x1080 output and scale 2.
+The four focused pairs for these exact executables were reused. The
+full export found their cache inputs current. Validated map, elevation,
+fixed camera tile, camera, hero and zoom before counting any pair.
+
+**151 pairs matched at zero pixel and channel tolerance. Three pairs
+could not be compared.** The isolated game data for DENBUS2, NCR1 and
+RNDBESS contains only elevation 0. Both executables rejected elevation 1
+and captured ARTEMPLE/e0 twice per spot. The runner produced files, but
+the regression metadata check rejected the wrong map. The comparator
+returned 1. To reproduce, use `tools/dev-snapshot.ps1` with `-Still`,
+`-Elevation 1`, the map and `-ViewTile` from the matrix, fixed screen
+settings, and the private game and cache. Check stdout for
+`startup target <map> e1 accepted=0` and the actual capture sidecar.
+The reference images were preserved.
+
+[Pair results](../runs/147-map-transitions-keep-3d/authored-20261204/full-pair.csv),
+[inputs](../runs/147-map-transitions-keep-3d/authored-20261204/pair-inputs.json)
+and [both capture attempts](../runs/147-map-transitions-keep-3d/authored-20261204/pair-capture-blockers.txt).
+The open acceptance rows are the seven ladder directions above and the
+three untaken regression views. Release, CTest 35/35, and snapshot-output
+56 checks are recorded above for the candidate code.
