@@ -805,3 +805,12 @@ The blocked repeat used the same probe source with a stale embedded
 revision from the incremental build. Its executable SHA-256 is
 `157dcc43e97393a985b9535e7a783e99a12819a918bfcb52909999fb7d8ffcdc`.
 Windows Release, CTest 35/35 and snapshot-output 56 checks passed.
+
+Independent review identified that a map load could free the selected
+object between probe steps. Code `fa7a829fd411c88213878b4b850a30b4ea09124b`
+keeps its ID, PID and position, then resolves it on the same map load
+and floor before aiming or dispatching the click. The rebuilt Release
+(exe SHA-256 `545df83b228f8b055bf5315440007c6f757a733707ac26c4948a956f88f97d36`)
+passed CTest 35/35 and the control again. The first e2 present was frame
+758 in 3D with the hero at 17674. The two reverse samples remain the
+repro for the open row. [Control with guarded lookup](../runs/147-map-transitions-keep-3d/stair-target-20261204/guard-control-transition.log)
