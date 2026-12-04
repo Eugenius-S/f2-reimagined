@@ -40,6 +40,7 @@
 #include "launcher_uninstall.h"
 #include "launcher_update.h"
 #include "launcher_voices.h"
+#include "launcher_worker.h"
 #include "launcher_translation_urls.h"
 
 namespace fs = std::filesystem;
@@ -594,6 +595,7 @@ std::string findGameRoot(bool allowPicker)
 // The exit code lands in exitCode: the game may leave by any door, the
 // launcher still reports its own state afterwards.
 // passOutput: the tool writes to this process's stdout/stderr, so the GUI's log pipe sees it.
+// Writer tools also inherit the lock, keeping it alive if the worker dies mid-export.
 // Never for the game: it would keep the pipe open for as long as it runs.
 bool runTool(const std::wstring& command, const std::wstring& workingDirectory, DWORD* exitCode = nullptr,
     bool passOutput = false)
@@ -2246,7 +2248,38 @@ bool changeTextTranslation(const fs::path& root, const std::string& choice, cons
 // Saves and the original game executable are kept. The cfg's [system] language
 // can return to English through a staged file. The backups folder only holds older
 // mod builds, so it goes with the mod.
-bool uninstallMod(const fs::path& root)
+bool deferLauncherRemoval(const fs::path& root, const fs::path& aside, HANDLE lock)
+{
+    // Keep the worker lock, but not the GUI log pipe. The GUI must be able
+    // to finish uninstall and close before the helper can delete its image.
+    SIZE_T size = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+    if (size == 0) return false;
+    std::vector<unsigned char> storage(size);
+    STARTUPINFOEXW startup = {};
+    startup.StartupInfo.cb = sizeof(startup);
+    startup.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+    if (!InitializeProcThreadAttributeList(startup.lpAttributeList, 1, 0, &size)) return false;
+    PROCESS_INFORMATION process = {};
+    BOOL started = FALSE;
+    if (UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+            &lock, sizeof(lock), nullptr, nullptr)) {
+        // This bounded retry also covers an installed launcher still open in its UI.
+        const std::wstring filename = aside.filename().wstring();
+        std::wstring command = L"cmd.exe /c \"for /l %i in (1,1,600) do @(del /f /q \"" + filename
+            + L"\" 2>nul & if not exist \"" + filename + L"\" exit & ping -n 2 127.0.0.1 >nul)\"";
+        started = CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE,
+            CREATE_NO_WINDOW | DETACHED_PROCESS | EXTENDED_STARTUPINFO_PRESENT,
+            nullptr, root.c_str(), &startup.StartupInfo, &process);
+    }
+    DeleteProcThreadAttributeList(startup.lpAttributeList);
+    if (!started) return false;
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return true;
+}
+
+bool uninstallMod(const fs::path& root, const RootWriterLock& rootLock)
 {
     if ((fs::exists(root / "mods/f2r-text-choice.txt") || fs::exists(root / "mods/f2r-voice-choice.txt"))
         && !changeTextTranslation(root, fs::exists(root / "mods/f2r-text-choice.txt") ? "original" : "", {},
@@ -2292,19 +2325,11 @@ bool uninstallMod(const fs::path& root)
             if (error) {
                 logf("  cannot remove %s (%s)", kRootLauncher, error.message().c_str());
                 ok = false;
-            } else {
-                // cmd repeats the delete until the running copy is closed; it stops by itself at the latest after ten minutes.
-                std::wstring command = L"cmd.exe /c \"for /l %i in (1,1,600) do @(del /f /q \"" + aside.wstring()
-                    + L"\" 2>nul & if not exist \"" + aside.wstring() + L"\" exit & ping -n 2 127.0.0.1 >nul)\"";
-                STARTUPINFOW startup = {};
-                startup.cb = sizeof(startup);
-                PROCESS_INFORMATION process = {};
-                if (CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | DETACHED_PROCESS,
-                        nullptr, root.c_str(), &startup, &process)) {
-                    CloseHandle(process.hThread);
-                    CloseHandle(process.hProcess);
-                }
+            } else if (deferLauncherRemoval(root, aside, rootLock.handle())) {
                 logf("  %s: removed (the last file goes when this window closes)", kRootLauncher);
+            } else {
+                logf("  cannot schedule removal of %s.old", kRootLauncher);
+                ok = false;
             }
         }
     }
@@ -2591,25 +2616,16 @@ int runConsole(Options options)
         root = fs::canonical(root, error);
         if (error) { log("cannot resolve the game folder"); return 1; }
     }
-    // Other launcher instances must not recover or mutate this root mid-swap.
-    std::wstring rootKey = root.wstring();
-    CharLowerBuffW(rootKey.data(), static_cast<DWORD>(rootKey.size()));
-    unsigned char rootDigest[32];
-    std::string rootBytes = wideToUtf8(rootKey);
-    if (!sha256Data(reinterpret_cast<const unsigned char*>(rootBytes.data()), rootBytes.size(), rootDigest)) return 1;
-    std::wstring mutexName = L"Local\\F2R-" + utf8ToWide(hashToHex(rootDigest));
-    HANDLE mutex = CreateMutexW(nullptr, FALSE, mutexName.c_str());
-    if (!mutex) return 1;
-    DWORD lockResult = WaitForSingleObject(mutex, 0);
-    if (lockResult != WAIT_OBJECT_0 && lockResult != WAIT_ABANDONED) {
-        CloseHandle(mutex);
-        log("another launcher is already working on this game folder");
+    RootWriterLock rootLock(root);
+    if (rootLock.error() == ERROR_SHARING_VIOLATION) {
+        log("game folder is busy: another launcher is already working there");
+        return kGameFolderBusy;
+    }
+    if (rootLock.error() != ERROR_SUCCESS) {
+        logf("cannot lock the game folder (f2reimagined.lock, Windows error %lu)",
+            static_cast<unsigned long>(rootLock.error()));
         return 1;
     }
-    struct RootLock {
-        HANDLE handle;
-        ~RootLock() { ReleaseMutex(handle); CloseHandle(handle); }
-    } rootLock{ mutex };
     bool recoveredPendingUpdate = launcher_update::markerExists(root);
     if (recoveredPendingUpdate && !recoverInterruptedUpdate(root)) return 1;
     if (options.recoverBuildOnly || (options.rollback && recoveredPendingUpdate)) return 0;
@@ -2764,7 +2780,7 @@ int runConsole(Options options)
         { std::error_code markerError; fs::remove(root / kVoiceRpTransition, markerError); if (markerError) return 1; }
         return 0;
     }
-    if (options.uninstall) return uninstallMod(root) ? 0 : 1;
+    if (options.uninstall) return uninstallMod(root, rootLock) ? 0 : 1;
     if (options.removeRussian) {
         log("removing the Russian translation:");
         return changeTextTranslation(root, "original") ? 0 : 1;

@@ -5,12 +5,13 @@ from ctypes import wintypes
 import pathlib
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 import unittest
 
-EXE = sys.argv.pop(1)
+from launcher_install_test import LAUNCHER
+
+EXE = str(LAUNCHER)
 user = ctypes.WinDLL("user32", use_last_error=True)
 user.GetDlgItem.argtypes = (wintypes.HWND, ctypes.c_int)
 user.GetDlgItem.restype = wintypes.HWND

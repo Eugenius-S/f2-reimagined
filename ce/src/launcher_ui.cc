@@ -9,11 +9,13 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "launcher_progress.h"
+#include "launcher_worker.h"
 #include "launcher_uninstall.h"
 #include "launcher_update.h"
 #include "launcher_voices.h"
@@ -120,6 +122,7 @@ bool g_haveRelease = false;
 std::wstring g_releaseError;
 bool g_installed = false;
 bool g_operationCompleted = false;
+bool g_rootBusy = false;
 Operation g_lastOperation = Operation::Install;
 int g_progressValue = 0;
 launcher_progress::Tracker g_tracker;
@@ -247,14 +250,46 @@ std::wstring appDataSettingsPath()
     wchar_t path[MAX_PATH] = {};
     DWORD size = GetEnvironmentVariableW(L"APPDATA", path, MAX_PATH);
     if (size == 0 || size >= MAX_PATH) return L"launcher.ini";
-    fs::path dir = fs::path(path) / L"Fallout2Reimagined";
-    std::error_code error;
-    fs::create_directories(dir, error);
-    return (dir / L"launcher.ini").wstring();
+    return (fs::path(path) / L"Fallout2Reimagined" / L"launcher.ini").wstring();
+}
+
+bool validGameRoot(const fs::path& root);
+void setStatus(const std::wstring& text);
+
+std::wstring gameFolderBusyStatus()
+{
+    return tr(L"Game folder is busy. Try again when the other launcher finishes.",
+        L"Папка игры занята. Повторите, когда другой установщик закончит.");
 }
 
 void saveSettings()
 {
+    // The INI normally lives in AppData, but a redirected INI can live in
+    // an installation, even when the selected game path is elsewhere.
+    fs::path ini = g_settingsPath;
+    if (!ini.is_absolute()) {
+        wchar_t windowsDir[MAX_PATH] = {};
+        DWORD length = GetWindowsDirectoryW(windowsDir, MAX_PATH);
+        if (length == 0 || length >= MAX_PATH) return;
+        ini = fs::path(windowsDir) / ini.relative_path();
+    }
+    std::error_code error;
+    const fs::path resolved = fs::weakly_canonical(ini, error);
+    if (error) return;
+    std::optional<RootWriterLock> lock;
+    for (fs::path dir = resolved.parent_path(); !dir.empty(); dir = dir.parent_path()) {
+        if (validGameRoot(dir)) {
+            lock.emplace(dir);
+            if (lock->error() == ERROR_SHARING_VIOLATION) setStatus(gameFolderBusyStatus());
+            if (lock->error() != ERROR_SUCCESS) return;
+            break;
+        }
+        if (dir == dir.root_path()) break;
+    }
+    if (g_args.settingsFile.empty() && fs::path(g_settingsPath).is_absolute()) {
+        fs::create_directories(ini.parent_path(), error);
+        if (error) return;
+    }
     WritePrivateProfileStringW(L"launcher", L"language", g_uiLanguage.c_str(), g_settingsPath.c_str());
     WritePrivateProfileStringW(L"launcher", L"auto_updates", g_autoUpdates ? L"1" : L"0", g_settingsPath.c_str());
     if (!g_textWish.empty()) WritePrivateProfileStringW(L"launcher", L"text_choice", g_textWish.c_str(), g_settingsPath.c_str());
@@ -603,7 +638,7 @@ std::wstring upToDateStatus()
 
 void refreshStatusFromRelease()
 {
-    if (g_busy) return;
+    if (g_busy || g_rootBusy) return;
     if (rpRecoveryPending()) { setStatus(rpRecoveryStatus()); return; }
     if (g_operationCompleted) {
         setStatus(doneStatus(g_lastOperation));
@@ -797,6 +832,7 @@ void startOperation(Operation operation)
     }
     saveSettings();
     g_operationCompleted = false;
+    g_rootBusy = false;
     g_translationFailed = false;
     setBusy(true);
     setStatus(operation == Operation::Uninstall ? tr(L"Removing the mod...", L"Удаляем мод...")
@@ -1214,6 +1250,7 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
                 g_voicePendingRp = false;
                 g_rpWish = -1;
                 g_operationCompleted = false;
+                g_rootBusy = false;
             }
             bool valid = validGameRoot(root);
             std::error_code error;
@@ -1327,7 +1364,7 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
             EnableWindow(g_install, true);
             syncRussianFromDisk();
             syncRpFromDisk();
-            if (g_busy || g_operationCompleted) return 0;
+            if (g_busy || g_operationCompleted || g_rootBusy) return 0;
             std::ifstream installed(gameRoot / L"version.txt");
             std::string installedVersion;
             if (installed) installedVersion.assign((std::istreambuf_iterator<char>(installed)), std::istreambuf_iterator<char>());
@@ -1379,7 +1416,12 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
         syncRpFromDisk();
         if ((operation == Operation::ChangeText || operation == Operation::ChangeVoice) && result != 0) { g_textWish = installedTextChoice(); g_voiceWish = installedVoiceChoice(); }
         refreshTextChoices();
-        setStatus(result == 0 || g_translationFailed ? doneStatus(operation) : failedStatus(operation));
+        g_rootBusy = result == kGameFolderBusy;
+        if (g_rootBusy) {
+            setStatus(gameFolderBusyStatus());
+        } else {
+            setStatus(result == 0 || g_translationFailed ? doneStatus(operation) : failedStatus(operation));
+        }
         saveSettings();
         // After a removal the launcher may be gone: nothing is left to run the release check or an install.
         const bool launcherLeft = fs::exists(exePath());
