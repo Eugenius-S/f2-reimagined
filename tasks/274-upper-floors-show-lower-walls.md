@@ -70,3 +70,17 @@ Roofs (190) and the floors' own tiles.
   band was not traced to its code path (a zone-limited rule is the possible
   refinement); the lower walls take the upper floor's ambient, not the lower
   scene's light.
+
+### 2026-12-05 gpt
+
+- Diagnosis before changing the draft implementation: on main 475ec2ccc, the
+  RPU DENBUS2 e1 camera at hex 1110 reproduced the street and walls from
+  F2. The Classic room and wall passes render the current elevation only.
+  The full viewport fits within the authored visible area, so the tile
+  refresh skips its clear, and previously drawn e0 pixels survive where
+  e1 does not paint. A private build that only forced the e1 clear removed
+  603,680 pixels of the apparent band. Its cleared e1 frames with and
+  without the 923 e0 walls were pixel-identical. The e1 floor strip
+  remained. The retained wall pixels already contain the e0 draw's light.
+  See the buffer comparison and instrumentation in
+  [the run](../runs/274-upper-floors-show-lower-walls/README.md).
