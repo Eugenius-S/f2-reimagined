@@ -622,7 +622,7 @@ void syncToMap()
     }
     // Floor < Walls < Full: a view needs what the smaller ones load, and more.
     const bool loaded = !gLoadedMap.empty() && static_cast<int>(gLoadedView) >= static_cast<int>(gView);
-    if (gView != View::Off && !map.empty() && gFailedMap.empty() && !loaded) {
+    if (settings.scene3d.enabled && gView != View::Off && !map.empty() && gFailedMap.empty() && !loaded) {
         const bool exporting = gSceneBuild.status() == scene_build::SceneBuild::Status::Running;
         if (exporting && gSceneBuild.map() == map) {
             // The exporter can be partway through writing this map's files.
