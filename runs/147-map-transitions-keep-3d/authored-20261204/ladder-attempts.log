@@ -1,0 +1,105 @@
+klamall0-klaratcv0-10690 1-44be3082
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klamall --dev-elevation=0 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe=klaratcv --dev-hero-tile=10890
+stairs probe queued: source=KLAMALL/10 stairs=10690 dest=map11/e0/16948 at (463,232)
+stairs click dispatched: map=KLAMALL.MAP hero=10689->10689 busy=0->0 at (463,232)
+stairs probe failed: exit transition timed out at map=KLAMALL.MAP elevation=0 hero=10689
+
+klamall0-klaratcv0-10690 2-3d15b728
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klamall --dev-elevation=0 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe=klaratcv --dev-hero-tile=10490
+stairs probe queued: source=KLAMALL/10 stairs=10690 dest=map11/e0/16948 at (463,232)
+stairs click dispatched: map=KLAMALL.MAP hero=10689->10689 busy=0->0 at (463,232)
+stairs probe failed: exit transition timed out at map=KLAMALL.MAP elevation=0 hero=10689
+
+klaratcv0-klamall0-16748 1-7c7d7874
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klaratcv --dev-elevation=0 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe=klamall --dev-hero-tile=16948
+stairs probe queued: source=KLARATCV/11 stairs=16748 dest=map10/e0/11092 at (496,232)
+stairs click dispatched: map=KLARATCV.MAP hero=16548->16548 busy=0->0 at (496,232)
+stairs probe failed: exit transition timed out at map=KLARATCV.MAP elevation=0 hero=16548
+
+klaratcv0-klamall0-16748 2-ff10631e
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klaratcv --dev-elevation=0 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe=klamall --dev-hero-tile=16548
+stairs probe queued: source=KLARATCV/11 stairs=16748 dest=map10/e0/11092 at (464,208)
+stairs click dispatched: map=KLARATCV.MAP hero=16948->16948 busy=0->0 at (464,208)
+stairs probe failed: exit transition timed out at map=KLARATCV.MAP elevation=0 hero=16948
+
+klaratcv0-klaratcv2-20090 1-2528ab57
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klaratcv --dev-elevation=0 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe --dev-hero-tile=20290
+stairs probe queued: source=KLARATCV/11 stairs=20090 dest=map11/e2/18912 at (448,220)
+stairs click dispatched: map=KLARATCV.MAP hero=20289->20289 busy=0->0 at (448,220)
+stairs probe failed: exit transition timed out at map=KLARATCV.MAP elevation=0 hero=20289
+
+klaratcv0-klaratcv2-20090 2-c3a55999
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klaratcv --dev-elevation=0 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe --dev-hero-tile=19890
+stairs probe queued: source=KLARATCV/11 stairs=20090 dest=map11/e2/18912 at (448,220)
+stairs click dispatched: map=KLARATCV.MAP hero=20289->20289 busy=0->0 at (448,220)
+stairs probe failed: exit transition timed out at map=KLARATCV.MAP elevation=0 hero=20289
+
+klaratcv1-klamall0-13478 1-71a032a8
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klaratcv --dev-elevation=1 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe=klamall --dev-hero-tile=13678
+stairs probe failed: no reachable stairs on KLARATCV.MAP e1 dest=klamall (stairs=0 ladderUp=1 ladderDown=1 elevator=0 otherScenery=203)
+
+klaratcv1-klamall0-13478 2-f93aec17
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klaratcv --dev-elevation=1 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe=klamall --dev-hero-tile=13278
+stairs probe queued: source=KLARATCV/11 stairs=13478 dest=map10/e0/13470 at (464,208)
+stairs click dispatched: map=KLARATCV.MAP hero=13678->13678 busy=0->0 at (464,208)
+stairs probe failed: exit transition timed out at map=KLARATCV.MAP elevation=1 hero=13678
+
+klaratcv1-klaratcv2-14918 1-0d399fc2
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klaratcv --dev-elevation=1 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe --dev-hero-tile=15118
+stairs probe queued: source=KLARATCV/11 stairs=14918 dest=map11/e2/17674 at (448,220)
+stairs click dispatched: map=KLARATCV.MAP hero=15117->15117 busy=0->1 at (448,220)
+stairs transition passed: source=KLARATCV/11 exit=14918 target=KLARATCV map=KLARATCV.MAP index=11 elevation=2 tile=17674 after=398 frames load=2
+
+klaratcv1-klaratcv2-14918 2-32dcb608
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klaratcv --dev-elevation=1 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe --dev-hero-tile=14718
+stairs probe queued: source=KLARATCV/11 stairs=14918 dest=map11/e2/17674 at (448,220)
+stairs click dispatched: map=KLARATCV.MAP hero=15117->15117 busy=0->1 at (448,220)
+stairs transition passed: source=KLARATCV/11 exit=14918 target=KLARATCV map=KLARATCV.MAP index=11 elevation=2 tile=17674 after=316 frames load=2
+
+klaratcv2-klaratcv0-18712 1-9a3d5b56
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klaratcv --dev-elevation=2 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe --dev-hero-tile=18912
+stairs probe queued: source=KLARATCV/11 stairs=18712 dest=map11/e0/20291 at (496,232)
+stairs click dispatched: map=KLARATCV.MAP hero=18512->18512 busy=0->0 at (496,232)
+stairs probe failed: exit transition timed out at map=KLARATCV.MAP elevation=2 hero=18512
+
+klaratcv2-klaratcv0-18712 2-279964de
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klaratcv --dev-elevation=2 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe --dev-hero-tile=18512
+stairs probe queued: source=KLARATCV/11 stairs=18712 dest=map11/e0/20291 at (464,208)
+stairs click dispatched: map=KLARATCV.MAP hero=18912->18912 busy=0->0 at (464,208)
+stairs probe failed: exit transition timed out at map=KLARATCV.MAP elevation=2 hero=18912
+
+klaratcv2-klaratcv1-17072 1-714cdbdf
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klaratcv --dev-elevation=2 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe --dev-hero-tile=17272
+stairs probe queued: source=KLARATCV/11 stairs=17072 dest=map11/e1/15119 at (496,232)
+stairs click dispatched: map=KLARATCV.MAP hero=16872->16872 busy=0->0 at (496,232)
+stairs probe failed: exit transition timed out at map=KLARATCV.MAP elevation=2 hero=16872
+
+klaratcv2-klaratcv1-17072 2-6ec9106c
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klaratcv --dev-elevation=2 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe --dev-hero-tile=16872
+stairs probe queued: source=KLARATCV/11 stairs=18712 dest=map11/e0/20291 at (464,208)
+stairs click dispatched: map=KLARATCV.MAP hero=18912->18912 busy=0->0 at (464,208)
+stairs probe failed: exit transition timed out at map=KLARATCV.MAP elevation=2 hero=18912
+
+klatoxcv0-world0-0 1-00c930b5
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klatoxcv --dev-elevation=0 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-exit-probe=world --dev-exit-expected=klatoxcv:0:20880
+exit probe queued: source=KLATOXCV/17744 dest=world/-1/e0 at (448,220)
+exit click dispatched: map=KLATOXCV.MAP hero=17943->17943 busy=0->1 at (448,220)
+DEV_INPUT PASS script complete
+
+klatoxcv0-world0-0 2-5299c1a9
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klatoxcv --dev-elevation=0 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-exit-probe=world --dev-exit-expected=klatoxcv:0:20880
+exit probe queued: source=KLATOXCV/17744 dest=world/-1/e0 at (448,220)
+exit click dispatched: map=KLATOXCV.MAP hero=17943->17943 busy=0->1 at (448,220)
+DEV_INPUT PASS script complete
+
+klatoxcv1-klatoxcv0-15148 1-cc50dcdd
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klatoxcv --dev-elevation=1 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe --dev-hero-tile=15348
+stairs probe queued: source=KLATOXCV/12 stairs=15148 dest=map12/e0/20880 at (496,232)
+stairs click dispatched: map=KLATOXCV.MAP hero=14948->14948 busy=0->0 at (496,232)
+stairs probe failed: exit transition timed out at map=KLATOXCV.MAP elevation=1 hero=14948
+
+klatoxcv1-klatoxcv0-15148 2-fd6d3b02
+--dev-tools --dev-watchdog --dev-new-game --dev-map=klatoxcv --dev-elevation=1 --dev-screen=1920x1080 --dev-scale=2 --dev-hero-preview --dev-sharp-text=0 --dev-transition-watch --dev-stairs-probe --dev-hero-tile=14948
+stairs probe queued: source=KLATOXCV/12 stairs=15148 dest=map12/e0/20880 at (464,208)
+stairs click dispatched: map=KLATOXCV.MAP hero=15348->15348 busy=0->0 at (464,208)
+stairs probe failed: exit transition timed out at map=KLATOXCV.MAP elevation=1 hero=15348

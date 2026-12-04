@@ -628,3 +628,68 @@ The [fresh pixel pair](../runs/147-map-transitions-keep-3d/native-exit-20261204/
 against clean `8e43b362` found zero changed pixels across the same four
 fixed views. The full paired regression and the remaining transition
 rows are still open.
+
+### 2026-12-04 gpt: three remaining inter-map exit directions
+
+The private installation's map data groups grid cells by source map and
+floor and authored destination. Each row below walks a cell in a distinct
+direction. The historical log covers KLADWTWN to KLAMALL, KLAMALL to
+KLADWTWN, KLADWTWN to KLACANYN and KLAGRAZ to KLADWTWN. The earlier
+heading "the canyon walk, both directions" recorded the outbound direction.
+
+| Source and exit | First presented 3D frame | Local loading 2D after load serial advanced |
+| --- | --- | --- |
+| KLADWTWN/e0, 29706 | KLATRAP/e0/13674, frame 441, hero in the clearing | 1 present, 142 ms to 3D |
+| KLATRAP/e0, 11874 | KLADWTWN/e0/28494, frame 450, hero beside the brahmin pen | 22 presents, 337 ms to 3D |
+| KLACANYN/e0, 19852 | KLADWTWN/e0/18735, frame 485, hero outside the porch | 24 presents, 298 ms to 3D |
+
+[Presented loading and arrival frames](../runs/147-map-transitions-keep-3d/authored-20261204/grid-hand-off.jpg)
+show a black loading field with the HUD both before and after the load
+serial advanced. The first 3D framebuffer shows the destination and hero
+in each run. The recorded frames show no old scene or modal over that
+arrival. Times include capture overhead.
+
+All three runs used Release `f8fc847e473e8ff72fc72896b0bfd314d58728c6`
+(SHA-256 `fad9213e66ad2c32a2ab7080b08adcfb0d82812a5fa5b7c15f0cd5ef565691f5`).
+For each source, run `tools/dev-snapshot.ps1` with
+`-Map <source> -ExitProbeDestination <destination> -TransitionWatch`,
+the isolated game and cache, and `-CaptureConsole -OutputDirectory <run>`.
+The native probe dispatched the click and reported the authored tuple.
+The runner returned 0 and copied the first presented framebuffer for
+load 3. See the [per-route logs and sidecars](../runs/147-map-transitions-keep-3d/authored-20261204/).
+
+### 2026-12-04 gpt: elevation and world-map hand-off
+
+| Source | Result on Release `f8fc847e` |
+| --- | --- |
+| KLARATCV/e1, ladder 14918 | KLARATCV/e2/17674 on the first presented 3D frame (764, then 674 in the second run). No 2D present between e1 and e2. The hero is visible beside the ladder in the destination. |
+| KLATOXCV/e0, grid 17744 | The walk opens the 2D world map. A scripted snapshot shows the world UI, with no local map and scene view off. The prior KLADWTWN return run covers the first local frame after leaving this UI. |
+
+See the [framebuffer crops and source records](../runs/147-map-transitions-keep-3d/authored-20261204/stairs-and-world.jpg).
+The historical slot load already shows the Load Game window over the
+destination 3D at frame 4330. Its journal then records frame 4332 at
+`gm0`, still on the same destination and load serial, with the modal
+closed. The related 2D loading presents precede frame 4330.
+
+The remaining seven ladders have no arrival evidence after two attempts
+per route. The [attempt log](../runs/147-map-transitions-keep-3d/authored-20261204/ladder-attempts.log)
+has the argument sets, picked tiles, click coordinates and outcomes.
+
+| Source and ladder | Authored destination | Observed blocker |
+| --- | --- | --- |
+| KLAMALL/e0, 10690 | KLARATCV/e0/16948 | Click at (463,232) left hero at 10689, idle, both runs. |
+| KLARATCV/e0, 16748 | KLAMALL/e0/11092 | Both clicks left hero idle at the approach tile. |
+| KLARATCV/e1, 13478 | KLAMALL/e0/13470 | First scan found no reachable ladder. Second clicked (464,208) from 13678 and the hero stayed idle. |
+| KLARATCV/e0, 20090 | KLARATCV/e2/18912 | Click at (448,220) left hero at 20289, idle, both runs. |
+| KLARATCV/e2, 17072 | KLARATCV/e1/15119 | First click left hero idle at 16872. Second start selected ladder 18712 instead. |
+| KLARATCV/e2, 18712 | KLARATCV/e0/20291 | Both clicks left hero idle at the approach tile. |
+| KLATOXCV/e1, 15148 | KLATOXCV/e0/20880 | Both clicks left hero idle at the approach tile. |
+
+An idle click or rejected approach leaves the transition itself
+unverified. All these runs used the existing native probes, private
+resources and cache. The standalone background driver rejected its own
+short run IDs, so it repeated the two captured routes and reported a
+timeout despite their saved frames. The native logs, separate output
+directories and framebuffer sidecars provide the evidence for those
+rows. The successful combined runner exit remains the previously
+recorded KLADWTWN return.
