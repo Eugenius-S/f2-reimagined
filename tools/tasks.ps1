@@ -24,6 +24,33 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
+function Read-Header([string[]]$lines) {
+    $header = @{}
+    if ($lines.Count -eq 0 -or $lines[0] -ne '---') { return $null }
+    for ($i = 1; $i -lt $lines.Count -and $lines[$i] -ne '---'; $i++) {
+        if ($lines[$i] -match '^([a-z-]+):\s*(.*?)\s*(#.*)?$') { $header[$Matches[1]] = $Matches[2] }
+    }
+    return $header
+}
+
+# Native stderr must not throw in Windows PowerShell when a branch lacks a file.
+$readBranchFromGit = {
+    param($branchName, $taskFile)
+    $ErrorActionPreference = 'Continue'
+    $result = @(git show "origin/$branchName`:$taskFile" 2>$null)
+    if ($LASTEXITCODE -eq 0) { $result }
+}
+
+# A terminal main card owns its entire body, including its Log.
+function Resolve-TaskLines([string[]]$MainLines, [string]$Branch, [string]$File, [scriptblock]$ReadBranch) {
+    $mainHeader = Read-Header $MainLines
+    if ($Branch -and $mainHeader -and $mainHeader['status'] -notin 'done', 'blocked') {
+        $fromBranch = @(& $ReadBranch $Branch $File)
+        if ($fromBranch.Count -gt 0) { return $fromBranch }
+    }
+    return $MainLines
+}
+
 # The one taken/stale decision for the whole script (also fed by -SelfTest).
 # A task is locked ("live") while an open PR carries its number or any
 # task/NNN-* branch committed within the last three days. Without a live
@@ -49,6 +76,15 @@ function Resolve-LockState {
         if ($null -ne $BranchTime -or $Status -eq 'doing') { return 'stale' }
     }
     return 'plain'
+}
+
+# Eligibility applies equally to continuing and new work.
+function Test-QueueEligible($Row, [string]$Agent, $Done) {
+    if ($Row.owner -eq 'owner' -or ($Row.claude -eq 'yes' -and $Agent -ne 'claude')) { return $false }
+    foreach ($dep in (($Row.deps -replace '[\[\]]', '').Split(','))) {
+        if ($dep.Trim() -and -not $Done[$dep.Trim()]) { return $false }
+    }
+    return $true
 }
 
 # 300: the task metadata validator. Hard errors fail the check (a duplicate
@@ -201,6 +237,43 @@ if ($SelfTest) {
             $failed = $true
         }
     }
+    # Exercise the board's card resolver, including its branch read and fallback.
+    foreach ($case in @(
+        @{ Main = 'blocked'; Branch = 'doing'; Want = 'blocked'; Log = 'main log'; Reads = 0 },
+        @{ Main = 'done'; Branch = 'doing'; Want = 'done'; Log = 'main log'; Reads = 0 },
+        @{ Main = 'todo'; Branch = 'blocked'; Want = 'blocked'; Log = 'branch log'; Reads = 1 },
+        @{ Main = 'todo'; Branch = 'doing'; Want = 'doing'; Log = 'branch log'; Reads = 1 },
+        @{ Main = 'todo'; Branch = ''; Want = 'todo'; Log = 'main log'; Reads = 1 }
+    )) {
+        $mainLines = @('---', "status: $($case.Main)", '---', 'main log')
+        $script:branchReads = 0
+        $reader = {
+            param($branch, $file)
+            $script:branchReads++
+            if ($case.Branch) { @('---', "status: $($case.Branch)", '---', 'branch log') }
+        }
+        $resolved = @(Resolve-TaskLines $mainLines 'task/fixture' 'tasks/fixture.md' $reader)
+        $resolvedHeader = Read-Header $resolved
+        if ($resolvedHeader['status'] -ne $case.Want -or $resolved[-1] -ne $case.Log -or $script:branchReads -ne $case.Reads) {
+            Write-Output ("selftest: FAIL main={0} branch={1} precedence" -f $case.Main, $case.Branch)
+            $failed = $true
+        }
+    }
+    $mainLines = @('---', 'status: todo', '---', 'main log')
+    $missing = 'tasks/selftest-missing-' + [guid]::NewGuid().ToString('N') + '.md'
+    $resolved = @(Resolve-TaskLines $mainLines 'main' $missing $readBranchFromGit)
+    if (($resolved -join "`n") -ne ($mainLines -join "`n") -or $ErrorActionPreference -ne 'Stop') {
+        Write-Output 'selftest: FAIL actual Git missing-file fallback'
+        $failed = $true
+    }
+    $row = [pscustomobject]@{ owner = 'gpt'; claude = 'no'; deps = '[001]' }
+    if ((Test-QueueEligible $row 'gpt' @{}) -or -not (Test-QueueEligible $row 'gpt' @{ '001' = $true })) {
+        Write-Output 'selftest: FAIL dependency eligibility'; $failed = $true
+    }
+    $row.owner = 'owner'; $row.deps = '[]'
+    if (Test-QueueEligible $row 'gpt' @{}) { Write-Output 'selftest: FAIL owner eligibility'; $failed = $true }
+    $row.owner = 'gpt'; $row.claude = 'yes'
+    if (Test-QueueEligible $row 'gpt' @{}) { Write-Output 'selftest: FAIL claude-only eligibility'; $failed = $true }
     # 300: the metadata validator against synthetic fixtures.
     function Assert-True([string]$what, [bool]$got) {
         if (-not $got) {
@@ -324,20 +397,11 @@ body
 
     Remove-Item -LiteralPath $fixtureRoot -Recurse -Force
     if ($failed) { exit 1 }
-    Write-Output ("selftest: ok ({0} cases)" -f $cases.Count)
+    Write-Output ("selftest: ok ({0} lock cases and 5 card precedence cases and Git fallback)" -f $cases.Count)
     exit 0
 }
 
 $Root = Split-Path -Parent $PSScriptRoot
-
-function Read-Header([string[]]$lines) {
-    $header = @{}
-    if ($lines.Count -eq 0 -or $lines[0] -ne '---') { return $null }
-    for ($i = 1; $i -lt $lines.Count -and $lines[$i] -ne '---'; $i++) {
-        if ($lines[$i] -match '^([a-z-]+):\s*(.*?)\s*(#.*)?$') { $header[$Matches[1]] = $Matches[2] }
-    }
-    return $header
-}
 
 # Prefer origin/main (another agent may work on a branch in another
 # worktree); fall back to the working tree without a network.
@@ -373,15 +437,22 @@ $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 
 # One call for the whole board: open PRs whose title starts with "NNN:".
 $prLocks = @{}
+$prBranches = @{}
 $ghListed = $false
 $ErrorActionPreference = 'Continue'
 $prJson = $null
-try { $prJson = gh pr list --state open --limit 300 --json number,title 2>$null } catch { $prJson = $null }
+try { $prJson = gh pr list --state open --limit 300 --json number,title,headRefName 2>$null } catch { $prJson = $null }
 $ErrorActionPreference = 'Stop'
 if ($LASTEXITCODE -eq 0 -and $prJson) {
     try {
         foreach ($pr in ($prJson | ConvertFrom-Json)) {
-            if ($pr.title -match '^(\d+):') { $prLocks[[string]$Matches[1]] = [int]$pr.number }
+            if ($pr.headRefName -match '^task/(\d+)-' -or $pr.title -match '^(\d+):') {
+                $num = [string]$Matches[1]
+                if (-not $prLocks.ContainsKey($num)) {
+                    $prLocks[$num] = [int]$pr.number
+                    $prBranches[$num] = $pr.headRefName
+                }
+            }
         }
         $ghListed = $true
     } catch { $ghListed = $false }
@@ -390,15 +461,33 @@ if (-not $ghListed) {
     Write-Output 'gh is unavailable: open-PR locks are skipped, branches only.'
 }
 
+# Include tasks that exist only on an open PR branch.
+$branchOnly = @{}
+$mainNumbers = @{}
+foreach ($file in $files) { if ($file -match '^tasks/(\d+)-') { $mainNumbers[[string][int]$Matches[1]] = $true } }
+foreach ($num in $prBranches.Keys) {
+    if ($mainNumbers.ContainsKey([string][int]$num)) { continue }
+    $prBranch = $prBranches[$num]
+    $candidates = @(git ls-tree --name-only "origin/$prBranch" tasks/ 2>$null)
+    foreach ($candidate in $candidates) {
+        if ($candidate -match ('^tasks/' + [regex]::Escape($num) + '-')) {
+            $branchOnly[$candidate] = $prBranch
+            $files += $candidate
+            break
+        }
+    }
+}
 $script:resolvedLines = @{}
 $rows = foreach ($file in $files) {
     $branch = 'task/' + (Split-Path -Leaf $file).Replace('.md', '')
-    $lines = git show "$source`:$file" 2>$null
-    $onMain = Read-Header @($lines)
+    $lines = if ($branchOnly.ContainsKey($file)) { git show "origin/$($branchOnly[$file])`:$file" 2>$null } else { git show "$source`:$file" 2>$null }
+    $onMain = if ($branchOnly.ContainsKey($file)) { $null } else { Read-Header @($lines) }
     # The branch copy tells a continuing agent where the work stopped; read
     # the freshest branch of this task's number (the exact-slug one first).
     $branchFile = $null
-    if ($branchTimes.ContainsKey($branch)) { $branchFile = $branch }
+    if ($branchOnly.ContainsKey($file)) { $branchFile = $branchOnly[$file] }
+    elseif ($onMain -and $prBranches.ContainsKey([string]$onMain['id'])) { $branchFile = $prBranches[[string]$onMain['id']] }
+    elseif ($branchTimes.ContainsKey($branch)) { $branchFile = $branch }
     elseif ($onMain -and $newestBranchTime.ContainsKey([string]$onMain['id'])) {
         $num = [string]$onMain['id']
         $newest = $null
@@ -409,10 +498,7 @@ $rows = foreach ($file in $files) {
         }
         if ($newest) { $branchFile = $newest }
     }
-    if ($branchFile -and $onMain -and $onMain['status'] -ne 'done') {
-        $fromBranch = git show "origin/$branchFile`:$file" 2>$null
-        if ($fromBranch) { $lines = $fromBranch }
-    }
+    $lines = @(Resolve-TaskLines @($lines) $branchFile $file $readBranchFromGit)
     if ($null -eq $lines -or @($lines).Count -eq 0) {
         $lines = Get-Content (Join-Path $Root ($file -replace '/', '\'))
     }
@@ -433,17 +519,17 @@ $rows = foreach ($file in $files) {
     [pscustomobject]@{
         id = $header['id']
         status = $status
-        owner = $header['owner']
+        owner = if ($onMain -and $onMain['owner'] -eq 'gpt' -and $header['owner'] -in 'glm', 'any', 'none', '') { 'gpt' } else { $header['owner'] }
         suggested = $header['suggested']
-        priority = $header['priority']
+        priority = if ($onMain -and $onMain['priority']) { $onMain['priority'] } else { $header['priority'] }
         # the board order lives on main, whatever the branch's copy says.
         tier = if ($onMain -and $onMain['tier']) { [int]$onMain['tier'] } elseif ($header['tier']) { [int]$header['tier'] } else { 3 }
-        claude = $header['claude-only']
-        deps = $header['depends-on']
+        claude = if ($onMain -and $onMain.ContainsKey('claude-only')) { $onMain['claude-only'] } else { $header['claude-only'] }
+        deps = if ($onMain) { $onMain['depends-on'] } else { $header['depends-on'] }
         reviewed = $header['reviewed']
         title = $header['title']
         file = $file
-        branch = $branch
+        branch = if ($branchFile) { $branchFile } else { $branch }
     }
     # Keep the resolved body for the blocked block below.
     $script:resolvedLines[$file] = @($lines)
@@ -457,27 +543,22 @@ if ($Review) {
 
 if ($Next) {
     $agent = $Next
-    $mine = @($rows | Where-Object { $_.status -in 'doing', 'stale' -and $_.owner -eq $agent } | Sort-Object { $_.tier }, { [int]$_.id })
-    $stale = @($rows | Where-Object { $_.status -eq 'stale' -and ($_.claude -ne 'yes' -or $agent -eq 'claude') } |
-        Sort-Object { $_.tier }, { [int]$_.id })
     $done = @{}
     foreach ($r in $rows) { if ($r.status -eq 'done') { $done[$r.id] = $true } }
+    $eligible = @($rows | Where-Object { Test-QueueEligible $_ $agent $done })
+    $order = @({ $_.tier }, { switch ($_.priority) { 'high' { 0 } 'low' { 2 } default { 1 } } }, { [int]$_.id })
+    $mine = @($eligible | Where-Object { $_.status -in 'doing', 'stale' -and $_.owner -eq $agent } | Sort-Object $order)
+    $stale = @($eligible | Where-Object { $_.status -eq 'stale' -and $_.owner -in 'none', 'any', '', $agent } | Sort-Object $order)
 
     $task = $null
     if ($mine.Count -gt 0) {
         $task = $mine[0]
         Write-Output "${agent}: continuing its own doing task"
     } else {
-        $free = @($rows | Where-Object {
-            $_.status -eq 'todo' `
-                -and ($_.owner -in 'none', 'any', '' -or $_.owner -eq $agent) `
-                -and ($_.claude -ne 'yes' -or $agent -eq 'claude') `
-                -and (($_.deps -replace '[\[\]]', '').Split(',') | Where-Object { $_.Trim() } |
-                    ForEach-Object { [bool]$done[$_.Trim()] }) -notcontains $false
+        $free = @($eligible | Where-Object {
+            $_.status -eq 'todo' -and ($_.owner -in 'none', 'any', '' -or $_.owner -eq $agent)
         })
-        # the board order: the lower tier first, then high priority, then the lower id;
-        # a stale task competes with the free ones by the same order.
-        $order = @({ $_.tier }, { switch ($_.priority) { 'high' { 0 } 'low' { 2 } default { 1 } } }, { [int]$_.id })
+        # Stale and free tasks share the board order.
         $task = @(@($stale) + @($free) | Sort-Object $order)[0]
         if ($task -and $task.status -eq 'stale') {
             Write-Output "${agent}: continuing a stale task of $($task.owner) from its branch and Log"

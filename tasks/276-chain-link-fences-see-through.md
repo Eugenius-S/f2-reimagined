@@ -2,9 +2,9 @@
 id: 276
 title: Chain-link fences show what is behind them
 milestone: M1
-status: todo
-owner: glm
-suggested: glm
+status: doing
+owner: gpt
+suggested: gpt
 priority: high
 tier: 2
 claude-only: no
@@ -47,3 +47,5 @@ Other fence kinds that already look right.
   differs. Tests: test_mesh_face.py 4; scene_export suite 152/152.
 
 - Follow-up: removed the separate displaced mesh ribbons in the turned camera. See the [matched native and fly evidence](../runs/276-chain-link-fences-see-through/README.md#follow-up-keep-the-mesh-upright-in-a-turned-camera). Coverage remains representative and the full map survey is not closed.
+
+- 2026-12-04 GPT Main: Continue coverage in PR #542 against the fixes already on main. Check fence01/04/15/18 across the 30 listed maps, including a turned view. Keep the accepted DENBUS1 pairs.

@@ -3,7 +3,7 @@ id: 307
 title: A failed build update restores the previous complete build
 milestone: M1
 status: todo
-owner: any
+owner: gpt
 suggested: gpt
 priority: high
 tier: 0
@@ -39,3 +39,5 @@ RP rollback (289), download retries/refactoring (292), release identity (288), w
 ## Log
 
 - 2026-11-15 gpt: code review found the explicit rollback gap after 287; file-failure and interruption scenarios must first be reproduced in a scratch fixture.
+
+- 2026-12-04 GPT Main: Continue the existing PR #519. After #292, reproduce interruption at a write and verify the previous build and saves recover on a scratch installation.
