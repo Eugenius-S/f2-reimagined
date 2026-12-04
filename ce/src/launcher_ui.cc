@@ -1522,7 +1522,8 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
         // After a removal the launcher may be gone: nothing is left to run the release check or an install.
         const bool launcherLeft = fs::exists(exePath());
         EnableWindow(g_install, launcherLeft && GetWindowTextLengthW(g_root) != 0);
-        if (!g_closeAfterUninstall && (result == 0 || g_translationFailed) && launcherLeft) checkReleaseAsync();
+        if (!g_closeAfterUninstall && operation != Operation::RecoverBuild
+            && (result == 0 || g_translationFailed) && launcherLeft) checkReleaseAsync();
         if (g_closeAfterUninstall) PostMessageW(window, WM_CLOSE, 0, 0);
         return 0;
     }
@@ -1629,7 +1630,7 @@ int runLauncherUi(int argc, char** argv)
     }
     saveSettings();
     if (updatePending()) startOperation(Operation::RecoverBuild);
-    checkReleaseAsync();
+    else checkReleaseAsync();
 
     MSG message = {};
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
