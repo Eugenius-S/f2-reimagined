@@ -3,7 +3,7 @@ id: 309
 title: Only one launcher worker changes a game folder at a time
 milestone: M1
 status: todo
-owner: any
+owner: gpt
 suggested: gpt
 priority: high
 tier: 0
@@ -37,3 +37,5 @@ The renderer/perf lock (290), stopping the player's game, serializing all instal
 ## Log
 
 - 2026-11-15 gpt: cut from the unguarded worker entry path. Test concurrent scratch workers before changing the filesystem boundary.
+
+- 2026-12-04 GPT Main: Continue the existing PR #522. After #307, verify same-root exclusion, independent roots and recovery after a holder exits.

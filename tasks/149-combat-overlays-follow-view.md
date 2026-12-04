@@ -3,8 +3,8 @@ id: 149
 title: Combat outlines, the hex cursor and floating text follow the 3D turn and zoom
 milestone: M1
 status: blocked
-owner: glm
-suggested: any
+owner: gpt
+suggested: gpt
 priority: high
 tier: 2
 claude-only: no
@@ -125,3 +125,5 @@ Next: align the overlay's projection with the card draw's turn pipeline
 Check: the diag runs' logs under build/probe-149[bcdef]-t30/
 (process.stderr.log); the captures in
 runs/149-combat-overlays-follow-view/.
+
+- 2026-12-04 GPT Main: Blocked on the rotated combat overlay projection. The #146 fixture works at zoom. Compare the drawn card transform and the cursor-pass outline at +30 and -30 degrees on the same target before resuming acceptance.
