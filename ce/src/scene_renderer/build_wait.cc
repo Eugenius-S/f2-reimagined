@@ -27,6 +27,10 @@ unsigned int gWaitVao = 0;
 unsigned int gWaitVbo = 0;
 int gWaitLoad = -1;
 int gWaitElevation = -1;
+Uint32 gWaitLastUpload = 0;
+int gWaitWidth = 0;
+int gWaitHeight = 0;
+std::vector<unsigned char> gWaitRgba;
 
 // The map's ground square: 100 tiles across, the picture keeps the screen's
 // 4:3 shape inside it (the logical frame is 640x480).
@@ -80,8 +84,8 @@ void uploadWaitFrame(SDL_Surface* indexed)
     if (!gWaitOn || indexed == nullptr || indexed->format == nullptr || indexed->format->palette == nullptr) return;
     const int load = mapGetLoadSerial();
     const int elevation = static_cast<int>(gElevation);
-    if (gWaitCaptured && gWaitLoad == load && gWaitElevation == elevation) return;
-    gWaitCaptured = false;
+    const Uint32 now = SDL_GetTicks();
+    if (gWaitCaptured && gWaitLoad == load && gWaitElevation == elevation && now - gWaitLastUpload < 33) return;
     Rect isoRect;
     if (windowGetRect(gIsoWindow, &isoRect) != 0) return;
     const unsigned char* isoBuffer = windowGetBuffer(gIsoWindow);
@@ -94,11 +98,11 @@ void uploadWaitFrame(SDL_Surface* indexed)
     // Paint it into its own window before the first gameplay present.
     mapRenderWholeIsoWindow();
 
-    std::vector<unsigned char> rgba(static_cast<size_t>(width) * height * 4);
+    gWaitRgba.resize(static_cast<size_t>(width) * height * 4);
     const SDL_Palette* palette = indexed->format->palette;
     for (int y = 0; y < height; y++) {
         const unsigned char* row = isoBuffer + static_cast<size_t>(y) * width;
-        unsigned char* out = rgba.data() + static_cast<size_t>(y) * width * 4;
+        unsigned char* out = gWaitRgba.data() + static_cast<size_t>(y) * width * 4;
         for (int x = 0; x < width; x++) {
             const unsigned char index = row[x];
             if (index >= palette->ncolors) continue;
@@ -113,12 +117,19 @@ void uploadWaitFrame(SDL_Surface* indexed)
     glActiveTexture(kTexture0);
     glBindTexture(kTexture2D, gWaitTexture);
     glPixelStorei(kUnpackRowLength, 0);
-    glTexImage2D(kTexture2D, 0, kRgba8, width, height, 0, kRGBA, kUnsignedByte, rgba.data());
-    glTexParameteri(kTexture2D, kTextureMinFilter, kLinear);
-    glTexParameteri(kTexture2D, kTextureMagFilter, kLinear);
-    glTexParameteri(kTexture2D, kTextureWrapS, kClampToEdge);
-    glTexParameteri(kTexture2D, kTextureWrapT, kClampToEdge);
-    uploadQuad(kPlaneWidth * static_cast<float>(height) / static_cast<float>(width));
+    if (width == gWaitWidth && height == gWaitHeight) {
+        glTexSubImage2D(kTexture2D, 0, 0, 0, width, height, kRGBA, kUnsignedByte, gWaitRgba.data());
+    } else {
+        glTexImage2D(kTexture2D, 0, kRgba8, width, height, 0, kRGBA, kUnsignedByte, gWaitRgba.data());
+        glTexParameteri(kTexture2D, kTextureMinFilter, kLinear);
+        glTexParameteri(kTexture2D, kTextureMagFilter, kLinear);
+        glTexParameteri(kTexture2D, kTextureWrapS, kClampToEdge);
+        glTexParameteri(kTexture2D, kTextureWrapT, kClampToEdge);
+        uploadQuad(kPlaneWidth * static_cast<float>(height) / static_cast<float>(width));
+        gWaitWidth = width;
+        gWaitHeight = height;
+    }
+    gWaitLastUpload = now;
     gWaitLoad = load;
     gWaitElevation = elevation;
     gWaitCaptured = true;
@@ -191,6 +202,9 @@ void destroyWaitPlane()
     gWaitTexture = 0;
     gWaitVbo = 0;
     gWaitVao = 0;
+    gWaitWidth = 0;
+    gWaitHeight = 0;
+    gWaitRgba = {};
     gWaitOn = false;
     gWaitCaptured = false;
 }

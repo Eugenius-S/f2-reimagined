@@ -85,6 +85,15 @@ int main()
         writeProvenance(truncated, "{\"exporter_version\": \"" + expected.substr(0, 3));
         check(fallout::scene_build::cacheState(truncated) == CacheState::StaleVersion,
             "truncated provenance never reads as current");
+        writeProvenance(truncated, "{\"exporter_version\": \"" + expected + "\"");
+        check(fallout::scene_build::cacheState(truncated) == CacheState::StaleVersion,
+            "a complete version string cannot make an incomplete document current");
+        writeProvenance(truncated, "{\"exporter_version\": \"" + expected + "\", \"data\": [1,]}");
+        check(fallout::scene_build::cacheState(truncated) == CacheState::StaleVersion,
+            "malformed nested provenance cannot make the cache current");
+        writeProvenance(truncated, "{\"data\": {\"exporter_version\": \"" + expected + "\"}}");
+        check(fallout::scene_build::cacheState(truncated) == CacheState::StaleVersion,
+            "a nested version does not describe the exporter");
     }
 
     // The version reader itself.

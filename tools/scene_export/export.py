@@ -634,6 +634,9 @@ def wall_pages(data: bytes) -> set[str]:
 def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Path):
     """One map elevation into its cache directory (scene_directory)."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    # An interrupted export must not leave its old files marked as current.
+    provenance_path = out_dir / "provenance.json"
+    provenance_path.unlink(missing_ok=True)
     reset_caches(gf)
     gf._reads = {}  # provenance lists what this scene read
     builder = SceneBuilder(gf, map_name, elevation)
@@ -716,7 +719,7 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
         "artifacts_sha256": artifact_hashes,
     }
     provenance["inputs_sha256"] = input_fingerprint(gf, game_root, map_name, elevation)[0]  # covers the final resources_read
-    (out_dir / "provenance.json").write_text(json.dumps(provenance, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    provenance_path.write_text(json.dumps(provenance, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps({"output": str(out_dir), "files": len(artifact_hashes) + 1,
                       "fingerprint_sha256": fingerprint, "resources_read": len(gf._reads)}, sort_keys=True), flush=True)
 

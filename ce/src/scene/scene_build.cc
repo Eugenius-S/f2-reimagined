@@ -3,7 +3,9 @@
 #include <chrono>
 #include <cstdint>
 #include <fstream>
+#include <iterator>
 #include <system_error>
+#include <string_view>
 #include <vector>
 
 #if defined(_WIN32)
@@ -30,19 +32,132 @@ long long steadyNowMs()
         .count();
 }
 
-// The value of the first "exporter_version" string in the text, with JSON
-// escapes left as they came (versions are plain digits and dots).
-std::string findExporterVersion(const std::string& text)
-{
-    const std::string key = "\"exporter_version\"";
-    const size_t at = text.find(key);
-    if (at == std::string::npos) return "";
-    const size_t first = text.find('"', at + key.size());
-    if (first == std::string::npos) return "";
-    const size_t second = text.find('"', first + 1);
-    if (second == std::string::npos) return "";
-    return text.substr(first + 1, second - first - 1);
-}
+// Provenance can contain large nested resource lists. The version must be a
+// top-level string in a complete JSON object, including after an interrupted write.
+class ProvenanceReader {
+public:
+    explicit ProvenanceReader(std::string_view data) : _data(data) { }
+
+    std::string version()
+    {
+        if (!object(0)) return {};
+        whitespace();
+        return _data.empty() ? std::string(_version) : std::string();
+    }
+
+private:
+    void whitespace()
+    {
+        while (!_data.empty() && std::string_view(" \t\r\n").find(_data.front()) != std::string_view::npos) {
+            _data.remove_prefix(1);
+        }
+    }
+
+    bool take(char ch)
+    {
+        whitespace();
+        if (_data.empty() || _data.front() != ch) return false;
+        _data.remove_prefix(1);
+        return true;
+    }
+
+    bool string(std::string_view& raw)
+    {
+        if (!take('"')) return false;
+        for (size_t end = 0; end < _data.size(); ++end) {
+            const unsigned char ch = _data[end];
+            if (ch == '"') {
+                raw = _data.substr(0, end);
+                _data.remove_prefix(end + 1);
+                return true;
+            }
+            if (ch < 0x20) return false;
+            if (ch != '\\') continue;
+            if (++end == _data.size()) return false;
+            if (_data[end] == 'u') {
+                for (int digit = 0; digit < 4; ++digit) {
+                    if (++end == _data.size()
+                        || std::string_view("0123456789abcdefABCDEF").find(_data[end]) == std::string_view::npos) {
+                        return false;
+                    }
+                }
+            } else if (std::string_view("\\\"/bfnrt").find(_data[end]) == std::string_view::npos) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    bool object(int depth)
+    {
+        if (!take('{')) return false;
+        if (take('}')) return true;
+        do {
+            std::string_view key;
+            if (!string(key) || !take(':')) return false;
+            if (depth == 0 && key == "exporter_version") {
+                if (_seenVersion || !string(_version)) return false;
+                _seenVersion = true;
+            } else if (!value(depth + 1)) {
+                return false;
+            }
+        } while (take(','));
+        return take('}');
+    }
+
+    bool digits()
+    {
+        const size_t count = _data.find_first_not_of("0123456789");
+        if (count == 0 || _data.empty()) return false;
+        _data.remove_prefix(count == std::string_view::npos ? _data.size() : count);
+        return true;
+    }
+
+    bool takeRaw(char ch)
+    {
+        if (_data.empty() || _data.front() != ch) return false;
+        _data.remove_prefix(1);
+        return true;
+    }
+
+    bool value(int depth)
+    {
+        if (depth > 64) return false;
+        whitespace();
+        if (_data.empty()) return false;
+        const char next = _data.front();
+        if (next == '{') return object(depth);
+        if (next == '"') {
+            std::string_view unused;
+            return string(unused);
+        }
+        if (take('[')) {
+            if (take(']')) return true;
+            do {
+                if (!value(depth + 1)) return false;
+            } while (take(','));
+            return take(']');
+        }
+        for (std::string_view literal : { std::string_view("true"), std::string_view("false"), std::string_view("null") }) {
+            if (_data.substr(0, literal.size()) == literal) {
+                _data.remove_prefix(literal.size());
+                return true;
+            }
+        }
+        takeRaw('-');
+        if (!takeRaw('0') && !digits()) return false;
+        if (takeRaw('.') && !digits()) return false;
+        if (takeRaw('e') || takeRaw('E')) {
+            if (!takeRaw('+')) takeRaw('-');
+            if (!digits()) return false;
+        }
+        return true;
+    }
+
+    std::string_view _data;
+    std::string_view _version;
+    bool _seenVersion = false;
+};
 
 } // namespace
 
@@ -50,20 +165,15 @@ std::string readExporterVersion(const std::filesystem::path& cacheDirectory)
 {
     std::error_code error;
     if (!std::filesystem::is_directory(cacheDirectory, error)) return "";
-    std::ifstream file(cacheDirectory / "provenance.json", std::ios::binary);
-    if (!file) return "";
-    // provenance.json carries archive lists; a sane cap keeps a damaged file
-    // from being read as a whole into memory.
-    std::string text(4096, '\0');
-    file.read(text.data(), static_cast<std::streamsize>(text.size()));
-    text.resize(static_cast<size_t>(file.gcount()));
-    // The version key sits near the end of the object: what fit in the first
-    // 4 KiB was not enough, read the rest too.
-    if (text.find("\"exporter_version\"") == std::string::npos && !file.eof()) {
-        std::string rest((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-        text += rest;
-    }
-    return findExporterVersion(text);
+    const auto path = cacheDirectory / "provenance.json";
+    constexpr uintmax_t maxProvenanceBytes = 8 * 1024 * 1024;
+    const auto size = std::filesystem::file_size(path, error);
+    if (error || size == 0 || size > maxProvenanceBytes) return "";
+    std::ifstream file(path, std::ios::binary);
+    std::string text(static_cast<size_t>(size), '\0');
+    if (!file.read(text.data(), static_cast<std::streamsize>(text.size()))) return "";
+    if (file.peek() != std::char_traits<char>::eof()) return "";
+    return ProvenanceReader(text).version();
 }
 
 CacheState cacheState(const std::filesystem::path& cacheDirectory)
@@ -79,12 +189,10 @@ CacheState cacheState(const std::filesystem::path& cacheDirectory)
 std::filesystem::path exporterPath()
 {
 #if defined(_WIN32)
-    wchar_t module[MAX_PATH];
-    const DWORD length = GetModuleFileNameW(nullptr, module, MAX_PATH);
-    if (length == 0 || length >= MAX_PATH) return {};
-    std::filesystem::path self(module);
-    std::error_code error;
-    return self.parent_path() / "scene-exporter.exe";
+    wchar_t module[32768];
+    const DWORD length = GetModuleFileNameW(nullptr, module, static_cast<DWORD>(std::size(module)));
+    if (length == 0 || length >= std::size(module)) return {};
+    return std::filesystem::path(module).parent_path() / "scene-exporter.exe";
 #else
     // The exporter ships with the Windows install layout; other platforms
     // have none beside the binary and the caller keeps its fallback.
