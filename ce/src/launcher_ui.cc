@@ -507,8 +507,8 @@ bool updatePending()
 
 std::wstring updatePendingStatus()
 {
-    return tr(L"An update was interrupted. Run the installer once so it can restore the saved build before playing.",
-        L"Обновление было прервано. Запустите установщик один раз, чтобы он восстановил сохранённую сборку перед игрой.");
+    return tr(L"Build recovery is pending. See the log, remove the obstruction, then click Install / Update.",
+        L"Восстановление сборки не завершено. Устраните причину из журнала и нажмите «Установить / Обновить».");
 }
 
 std::wstring rpRecoveryStatus()
@@ -801,6 +801,7 @@ void startOperation(Operation operation)
     setBusy(true);
     setStatus(operation == Operation::Uninstall ? tr(L"Removing the mod...", L"Удаляем мод...")
                        : operation == Operation::RemoveRp ? tr(L"Removing Restoration Project...", L"Удаляем Restoration Project...")
+                       : operation == Operation::RecoverBuild ? tr(L"Restoring the previous build...", L"Восстанавливаем прежнюю сборку...")
                        : operation == Operation::RemoveRussian ? tr(L"Removing the Russian translation...", L"Удаляем русификатор...")
                        : g_installed ? tr(L"Installing or updating the game...", L"Устанавливаем или обновляем игру...")
                        : tr(L"Installing: building 3D for every map, about 20 minutes.",
