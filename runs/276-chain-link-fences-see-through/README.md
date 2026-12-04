@@ -74,3 +74,77 @@ and three turns per side (72 images). [Changes](planar-fly-changed.jpg),
 nearby building viewpoints changed where their frames include fences,
 not on the roofs. This is a representative check, not a claim that all
 30 mapped locations were played. The full exporter suite passed 158/158.
+
+## Thirty-map survey
+
+The survey uses the FID's wall type and low 12 bits to enumerate the four
+arts in every authored map elevation. [Map inventory](map-inventory.csv)
+records the resolved map resource and the number of placements for each
+art. A zero means the map was read and contained no placement of that art.
+Blank counts mean the map resource was absent. Stock data has no ABBASEM,
+ABBEY, SFSHENG or SLVCAMP map and no target art on NEWR1 or RAIDERS1. The
+English RPU archive supplies all six cases. The survey uses an isolated
+test copy containing the stock DATs and `rpu.dat` as its only mod. All four
+wall FRMs resolve to the stock `master.dat` in this fixture. Their first
+frames are 58.43% opaque (334), 48.59% (337), 42.06% (348), and 56.63% (351).
+
+For the before/after comparison, the current exporter creates the open
+cache once. The disposable filled control changes the target sprites'
+enclosed alpha with the existing `props.fill_holes` function. The hidden
+control clears target alpha to show the background. The tagged control
+recolours wire texels to identify the displayed art by FID. The engine,
+map, camera, original opaque texels in the filled control, and wall
+geometry are matched. [Cache hashes](caches.csv) identify the actual
+1.14.0 exports and confirm identical version 5 `walls.bin` across all
+four sides. The two historical DENBUS1 pairs above are the original
+reproduction. The survey controls isolate the alpha effect on current
+geometry, with the upright turned mesh from #583 in place.
+
+To reproduce a view, copy the test config, stock DATs and English RPU
+archive to a private game directory, list only `rpu.dat` in its
+`mods/mods_order.txt`, and build Release. Use the map, elevation, camera
+hex and yaw in the survey; for each elevation containing a target placement, run the current
+exporter into `$proof/open` and prepare the controls with the survey
+script. Keep the archives and the output cache outside tracked files.
+
+```powershell
+py -3 tools/scene_export/export.py --game-root $game --map denbus1 --elevation 0 --cache-root "$proof/open"
+# Repeat the previous command for each survey elevation before preparing the controls.
+py -3 runs/276-chain-link-fences-see-through/survey.py $game $proof --cache "$proof/open"
+$env:F2CE_NO_EGG = '1'
+tools/dev-snapshot.ps1 -GameRoot $game -SceneCache "$proof/open" -TestDirectory "$proof/test" `
+  -Map denbus1 -Elevation 0 -ViewTile 14532 -Tour 'denbus1:0:14532,denbus1:0:14532:-1:150:-1' `
+  -Still -ScreenWidth 1280 -ScreenHeight 960 -Scale 2 -CaptureConsole -OutputDirectory "$proof/shots/open"
+```
+
+Repeat the snapshot command for the other three caches with separate
+output directories. The first frame starts the background run. The two
+tour frames carry the level and camera hex for the game view and the
+scripted orbit. The crop coordinates are physical pixels in those frames.
+The egg is switched off for these captures to isolate the mesh alpha.
+
+The measurement projects the target FID's owned sidecar triangles, so a
+crop can name the **visible fence tile** separately from the camera hex.
+A counted wire pixel takes the tag colour, changes when the mesh is hidden,
+and stays within 2/255 per channel of the same pixel in the filled view.
+A counted hole pixel sits near that wire, differs from the filled control,
+and agrees with the hidden control within 2/255. A crop requires at least
+60 wire pixels and 50 hole pixels that differ from the fill by at least
+12/255 in a colour channel, in the same projected piece of fence. The
+SFTANKER deck behind fence01 at hex 17089 has five shades in the game
+crop. All 402 measured hole pixels differ from the fill by 16/255 or
+more. Substituting the open frame for any of the
+control frames makes that part of the DENBUS1 check fail.
+
+The current `walls.bin` controls contain 328 turned triangles for the four
+art IDs in DENBUS1, 150 in KLAMALL, and 219 in NCRENT. Every one has vertical
+extent. The KLAMALL object table includes the original ribbon report's
+hex 27336 with the target art. This checks the retained upright geometry
+directly in addition to the capture pairs.
+
+The only RPU NEWR1 fence01 sits at e0 hex 31161, outside the same authored
+clip plane in both cameras. Projecting all owned sidecar triangles against
+that plane puts the best vertex at signed distance -0.70 in the game pass
+(two triangles) and -0.65 in the turned pass (eight triangles). None of
+this art reaches the visible map. The two game captures and their turned
+views therefore provide no fence crop for this placement.
