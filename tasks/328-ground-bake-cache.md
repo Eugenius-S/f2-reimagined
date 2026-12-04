@@ -2,9 +2,9 @@
 id: 328
 title: The ground bake repeats only when its picture changes
 milestone: M0
-status: doing
-owner: glm
-suggested: glm
+status: done
+owner: gpt
+suggested: gpt
 priority: high
 tier: 1
 claude-only: no
@@ -97,3 +97,5 @@ disclosed honestly in the README: the pinned-camera walk probe held the
 floor at 3.2 ms; the camera-follow cost is unchanged by code analysis and
 stays below 60 FPS of frame budget, background measurements only.
 Check: PR 590, `runs/328-ground-bake-cache/README.md`.
+
+- 2026-12-04 GPT Main: PR #590 merged the stationary-camera fix. Its three runs satisfy the 13.89 ms budget and the two shadow-on image pairs match. Camera-follow walking is outside this card and remains tracked in #272 with the release screenshot.

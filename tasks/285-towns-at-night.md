@@ -2,9 +2,9 @@
 id: 285
 title: Every town at night: lamps and fires light the street, nothing is pitch black or full bright
 milestone: M1
-status: doing
-owner: glm
-suggested: glm
+status: todo
+owner: gpt
+suggested: gpt
 priority: normal
 tier: 2
 claude-only: no
@@ -42,3 +42,5 @@ Encounter maps (262, 263) and the glow's look (022).
 - 2026-11-27 glm: gates. Exporter unit tests 182 OK (5 new), ctest 35/35, scoped fly tour (4 flip maps + 4 controls) in runs/285-towns-at-night/tour. Repro of the fix pair: tools/dev-snapshot.ps1 -Map raiders1 -Elevation 0 -ViewTile 23305 -Hour 22 -SceneCache <a cache exported by this branch>; the sweep ran on the shared build/scene-cache (exporter 1.13.0), the after side on build/cache-285trial (1.14.0 trial root, the shared cache untouched until merge). Next step: the tour's changed list lands in the README, PR 609 goes ready for the owner's eyes.
 - 2026-11-27 glm: tour verdict - 0 of 39 spots changed. The tour shoots still at full ambient, where the daylight channel the fix adds is invisible by design; the zero is the unintended-change gate (no geometry, atlas or day-hour pixel moves). The night deltas stand in the fix pairs.
 - 2026-11-27 glm: the 02:00 review round. Rebased on main (291's 2 MiB image budget applies); git keeps the seven pictures the README shows (about 0.9 MiB), the other 16 sheets moved to the evidence release: https://github.com/Eugenius-S/f2-reimagined/releases/download/evidence/285-towns-at-night-fa035bd8.zip, downloaded SHA-256 a796ff2e558a97543ad36c0c62c607705e25ffc7931dddb8bb8941a4e1e35164, link and integrity verified. ncr4's before number is now measured at midnight on both sides: the old-cache 3D at 00:00 draws 67.57 (2.75x the classic's 24.57 stands at the same hour), the after shot 37.53 (1.53x); the classic midnight comes through the 22:00 ladder because the night set_light_level is a state a direct 00:00 start never sets (that path stays full bright, 64.48). The tests now bind the real SceneBuilder.script_light_levels through __get__, a missing script file counts as no level, 6 cases, exporter suite 183 OK. The pair table in the README names map, tile and hour for every side. ardead and vctycocl classic sides remain open missing rows, not counted as resolved.
+
+- 2026-12-04 GPT Main: PRs #609 and #617 shipped the sky classification. Compare sfchina2, depolva and depolvb against Classic at the same tile and hour. Track the missing ardead and vctycocl Classic controls separately.

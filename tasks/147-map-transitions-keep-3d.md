@@ -191,3 +191,5 @@ the mall route's walk-based probe, the stairs' driver, the world map
 out/in, save on another map) and the arrival-crop table for every row.
 Next: teach the probe to walk onto the exit tile (the player's mechanic),
 which also covers the mall; a stairs/ladder driver; then the full table.
+
+- 2026-12-04 GPT Main: Resume PR #588 at dbb74ef4. The KLATOXCV floor change and KLAMALL to KLARATCV ladder have evidence. Reach the selected town from the world map, verify the actual landing against an intentionally wrong target, then pair the presented-frame trace and pixel regression on the final SHA. Keep the remaining exits open.

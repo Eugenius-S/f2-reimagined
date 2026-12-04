@@ -2,9 +2,9 @@
 id: 273
 title: A map with no scene cache still opens in 3D
 milestone: M1
-status: todo
-owner: glm
-suggested: glm
+status: doing
+owner: gpt
+suggested: gpt
 priority: high
 tier: 1
 claude-only: no
@@ -44,3 +44,5 @@ Making the export itself faster.
   data can also load without trying to decode unused roof assets. The
   complete missing-cache and automatic rebuild acceptance remains open.
   [Native before and after](../runs/273-stock-cache-boundaries/README.md).
+
+- 2026-12-04 GPT Main: Continue PR #540. Preserve its three cold loads. Verify the presented waiting frame, stale exporter-cache rebuild and second entry on the same isolated installation before accepting full cache recovery.

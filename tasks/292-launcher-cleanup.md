@@ -3,7 +3,7 @@ id: 292
 title: The launcher loses its duplicate download code and the save hash check
 milestone: M1
 status: todo
-owner: any
+owner: gpt
 suggested: any
 priority: high
 tier: 0
@@ -39,3 +39,5 @@ New launcher features.
 ## Log
 
 - 2026-11-15 claude: cut from the repo audit of 2026-11-15 (find 8, 9 and 10).
+
+- 2026-12-04 GPT Main: Continue the existing PR #518. Check the three refactors against current main, then run the isolated install, update and Russian install cases.
