@@ -2,19 +2,10 @@ diff --git a/ce/src/tile.cc b/ce/src/tile.cc
 index ad55c641e..1fc4e75f1 100644
 --- a/ce/src/tile.cc
 +++ b/ce/src/tile.cc
-@@ -5,6 +5,8 @@
- #include <string.h>
- 
- #include <algorithm>
+@@ -7,0 +8,2 @@
 +#include <cstdio>
 +#include <cstdlib>
- #include <stack>
- 
- #include "art.h"
-@@ -787,6 +789,18 @@ static void tileRefreshGame(Rect* rect, MapElevation elevation)
-     Rect renderRect = rectToUpdate;
-     bool didClear = checkRectNeedsClear(&rectToUpdate, hasVisArea, &visArea);
- 
+@@ -789,0 +792,12 @@ static void tileRefreshGame(Rect* rect, MapElevation elevation)
 +    const char* probe = std::getenv("F2R_274_BUFFER_PROBE");
 +    if (probe != nullptr && elevation == ELEVATION_SECOND) {
 +        const bool forceClear = probe[0] == '1';
@@ -27,6 +18,3 @@ index ad55c641e..1fc4e75f1 100644
 +        didClear = didClear || forceClear;
 +    }
 +
-     // HRP EdgeClipping: when clipped, clear only if CheckRect; otherwise always clear.
-     if (didClear) {
-         bufferFill(gTileWindowBuffer + rectToUpdate.top * gTileWindowPitch + rectToUpdate.left,

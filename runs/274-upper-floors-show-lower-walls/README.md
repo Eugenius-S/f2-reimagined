@@ -1,63 +1,103 @@
-# 274 - upper floors show the lower elevation's tall walls
+# 274 - Classic's upper-floor wall band
 
-## The find, re-established (2026-11-19)
+The band from [find F2](../224-geometry-second-pass/f2-denbus2-e1-2d-vs-3d-now.jpg)
+is leftover framebuffer content on RPU DENBUS2 e1. On a cleared buffer,
+Classic draws the e1 dirt strip and hero. The draft carried e0 walls into
+the 3D scene and expanded the fallback clip. The PR now retains the
+production scene behavior of main `475ec2ccc3408bf12c5f5ec4186952762246ba70`.
 
-denbus2 e1's own map data is 83 floor squares (a dirt strip at the map's
-north edge, rows 0-2), 0 objects, 0 roofs. The classic 2D view on e1
-nevertheless shows the street and the building: the game draws the LOWER
-elevation's scene around/behind the upper floor's patch (the frames below).
-The 3D upper scene had none of it.
+## Classic draw and light
 
-Fresh classic captures: `dev-snapshot -Map denbus2 -Elevation 1 -Classic`
-(sidecar-verified DENBUS2.MAP, elevation 1, vanilla-framebuffer).
+The Classic path in [tile.cc](../../ce/src/tile.cc) intersects the update
+rectangle with the authored visible area for the current elevation.
+`checkRectNeedsClear` skips the clear when that area contains the entire
+update. `tileRefreshGame` then draws the current elevation's floors,
+objects and roofs. In [object.cc](../../ce/src/object.cc),
+`_obj_render_pre_roof` visits both flat and upright map objects only when
+their elevation equals the render elevation. It shades those draws with
+`max(ambient, lightGetTileIntensity(elevation, object->tile))`.
+[light.cc](../../ce/src/light.cc) indexes the light grid by elevation.
+The scroll repaint in [map.cc](../../ce/src/map.cc) clears its rectangle
+first and also draws the current elevation.
 
-## The rule
+The DENBUS2 e1 snapshot at hex 1110 transitions through e0 at hex 28098.
+The logical world update is `[0,0,959,439]` and the authored visible
+rectangle is `[-1761,-501,6207,3075]` (inclusive). The regular e1 refresh
+logs `clear=0`. At the same camera, with the same executable and input,
+forcing just that clear removes 603,680 old pixels. Their physical-pixel
+bounding box is `[0,0,1920,554)` at 1920×1080, scale 2. The upper-floor
+strip stays visible. Its painted footprint and the update history bound
+the leftover band. There is no geometry selection for it.
 
-`vendor/fp/scene.py`: an upper elevation's scene carries the lower
-elevations' wall objects (not hidden), drawn first like the lower scene is.
-VISUAL ONLY: their faces stay non-solid (faces_of) and out of this floor's
-blocking (build_blocking), so the upper floor's walkability and light grid
-keep the original's. `export.py`: the sidecars take the builder's combined
-object list, so the rows' serial numbers name every wall. The exporter
-version is 1.14.0.
+- The diagnostic build with the clear disabled exactly reproduces the
+  unmodified Classic frame at hex 1110.
+- Hiding all 923 e0 walls changes 132,180 pixels in that uncleared e1
+  frame. After the forced clear, the normal and lower-walls-hidden e1
+  frames are identical across all pixels.
+- 156,292 pixels from the removed band match the independently rendered
+  e0 entry frame exactly, including 24,704 pixels affected by hiding
+  e0 walls in that entry frame. Those pixels already contain the light
+  from the e0 draw. The e1 draw does not shade them again.
+- Both DENBUS2 Classic frames report ambient 65536. NCRent's e0/e1 frames
+  report 65536 and 40960, respectively. Hiding e0 walls leaves NCRent e1
+  unchanged. Hiding e1 walls changes the e1 frame.
 
-The renderer side (`walls.cc`, `scene_view.cc`): the loaded walls' ground
-rectangle unions into the map clip when the clip comes from the floor hull,
-so a tight floor clip never hides a wall the scene carries.
+[DENBUS2 buffer control](denbus2-e1-buffer-proof.jpg) shows the e0 entry,
+the regular e1 draw, and the e1 draw after the diagnostic clear. The
+[diagnostic patch](buffer-probe.diff) is solely a reproduction aid.
 
-## Evidence
+## Reproduce
 
-Classic (left) | 3D (right) pairs, same -ViewTile camera, denbus2 e1 at
-hex 16497, denres1 e1 at 12657, ncrent e1 at 19314:
-- denbus2-e1-classic-vs-3d.jpg: the lower walls over the void, the case the
-  card names.
-- denres1-e1-classic-vs-3d.jpg: a full upper floor over lower walls.
-- ncrent-e1-classic-vs-3d.jpg: a dark interior (its own ambient), walls render.
+Use English test copies of master.dat, critter.dat and sfall.dat. For RPU,
+add rpu.dat and its mods_order.txt and ddraw.ini to an isolated game root.
+The stock DENBUS2 resource has only e0. The RPU resource has 83 non-grid
+floor squares and zero objects on e1. The RPU maps for all three pairs
+are selected from mods/rpu.dat.
 
-## Byte-for-byte
+Copy the map into an additional test mod. Use `ReadOnlyGameFiles` and
+`MapFile.from_bytes` from `tools/scene_export/export.py`, then set
+`OBJECT_HIDDEN` on every visible wall FRM at the selected elevation.
+Serialize with `to_bytes()`, confirm the base map round-trips exactly and
+the control flips only those flags, and load the test mod after rpu.dat.
+Repeat once for each elevation under test.
 
-Maps without lower walls export unchanged: denbus2 e0's game-read files
-(floor/walls/baked/shadows/projection.bin, every png) are byte-identical
-across the rule; scene.json differs only in the exporterVersion stamp.
-Check: sha256 per file, build/e0-after vs build/e0-before (this machine).
+Run `tools/dev-snapshot.ps1 -GameRoot <isolated-root> -TestDirectory
+<isolated-test> -Map denbus2 -Elevation 1 -ViewTile 1110 -Classic -Still
+-Language english -ScreenWidth 1920 -ScreenHeight 1080 -Scale 2
+-CaptureConsole`. Confirm the sidecar says DENBUS2.MAP, e1, 1110,
+`vanilla-framebuffer`, and scene view off. For the private clear probe,
+apply `git apply --unidiff-zero <buffer-probe.diff>` to the main commit,
+build Windows Release and run that executable through `-BuildExecutable`
+with `F2R_274_BUFFER_PROBE=0`, then `=1`. Compare decoded RGBA pixels.
+Use a separate, clean checkout for any normal build.
 
-## Known limits (honest)
+## Historical evidence
 
-- The 3D shows the lower walls everywhere they stand; the 2D's lower scene
-  appears in the band the map-edge system draws. The exact engine path of
-  that band was not traced to its code (every per-elevation render pass I
-  read draws the current elevation only, yet the 2D frame shows the lower
-  content); a zone-limited rule is a possible refinement if review wants
-  the 3D band narrower.
-- The lower walls keep the lower elevation's light in the 2D composite; the
-  3D lights them with the upper floor's ambient (their faces take the scene's
-  light at their hexes). Close, not pixel-equal.
-- The lower floors' tiles are out of scope (the card): the 3D walls stand on
-  void where the 2D shows the street beneath them.
+The original three JPG files are preserved byte-for-byte from `d9cb8e04e`.
+The DENBUS2 pair at 16497 already shows a blank Classic scene beside the
+draft's carried 3D walls. The DENRES1 and NCRENT pairs show the draft result
+at hexes 12657 and 19314. The new controls identify the actual layer
+independently of the older interpretation.
 
-## Checks
+## Verified Classic and 3D pairs
 
-- tools/scene_export/test_lower_walls.py: 3 tests (e1 carries the lower
-  walls, the ground floor stays alone, the serials cover everything).
-- scene_export suite: 151/151.
-- ctest: 29/29 (the renderer's clip union included).
+| RPU map and elevation | Cameras (hex) | Classic layer control | 3D scene wall triangles in the snapshot |
+| --- | --- | --- | ---: |
+| [DENBUS2 e1](denbus2-e1-verified-pair.jpg) | 16497 and 1110 | At 16497 the scene is blank. At 1110 the diagnostic clear leaves the e1 strip and hero. | 0 |
+| [DENRES1 e1](denres1-e1-verified-pair.jpg) | 12657 | Hiding 617 e0 walls changes zero pixels on e1. Hiding 619 e1 walls changes 91,736 pixels. | 17,230 |
+| [NCRENT e1](ncrent-e1-verified-pair.jpg) | 19314 | Hiding 865 e0 walls changes zero pixels on e1. Hiding 198 e1 walls changes 764 pixels at the historical camera. | 3,351 |
+
+At all four matched cameras the 3D snapshot shows the authored clip, and
+the decoded main and PR 3D frames are identical. The e0 positive controls
+at the historical cameras changed 351,888 pixels in DENBUS2, 91,736 in
+DENRES1, and 286,416 in NCRENT.
+
+## Scene byte comparison
+
+Fresh exports on the same RPU fixture agree on the directory contents and
+on every byte of each of 118 files, including scene.json, walls.bin and
+provenance.json. The ten scenes were DENBUS2 e0/e1, DENRES1 e0/e1, NCRENT
+e0/e1, RNDBESS e0/e1, NCR1 e1, and DENBUS1 e0. RNDBESS e1 is a direct
+no-lower-walls case: the map has both elevations, and both have zero wall
+objects with visible wall FRMs. The exporter version in all outputs is
+1.14.0. The 3D face masks and the engine and exporter trees match main.
