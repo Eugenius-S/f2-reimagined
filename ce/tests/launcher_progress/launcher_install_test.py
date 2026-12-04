@@ -109,6 +109,9 @@ class InstallTests(LauncherFixture):
         self.assertNotIn("done (--no-start)", output)
 
     def test_version_with_short_body_is_rejected(self):
+        # The offline fallback may check the installed exporter. Omit the
+        # fixture's placeholder exe so this case can finish without it.
+        (self.root / "scene-exporter.exe").unlink()
         self.url += "/short"
         code, output = self.run_launcher()
         self.assertEqual(code, 0, output)
