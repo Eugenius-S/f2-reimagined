@@ -130,7 +130,7 @@ class InstallTests(LauncherFixture):
 
     def test_config_replace_keeps_old_bytes_on_failure(self):
         path = self.root / "fallout2.cfg"
-        before = b"[system]\r\nlanguage=russian\r\nmaster_patches=D:\\Custom Path\\data\n [other]\nlanguage=keep"
+        before = b" [SYSTEM] ; comment\r\nlanguage=russian\r\nmaster_patches=D:\\Custom Path\\data\n [other]\nlanguage=keep"
         path.write_bytes(before)
         mods = self.root / "mods"
         mods.mkdir()
@@ -147,6 +147,42 @@ class InstallTests(LauncherFixture):
         self.assertEqual(code, 0, output)
         self.assertEqual(path.read_bytes(), before.replace(b"russian", b"english"))
         self.assertEqual(order.read_bytes(), b"player.dat\r\n")
+
+    def test_uninstall_restores_language_in_formatted_config(self):
+        path = self.root / "fallout2.cfg"
+        before = b" [SYSTEM] ; comment\r\nlanguage=russian\r\nmaster_patches=D:\\Player\\data\n"
+        path.write_bytes(before)
+        with read_lock(path):
+            code, output = self.run_launcher("en", "--uninstall")
+            self.assertNotEqual(code, 0, output)
+            self.assertIn("cannot write fallout2.cfg", output)
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(list(self.root.glob("fallout2.cfg.tmp-*")), [])
+        code, output = self.run_launcher("en", "--uninstall")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(path.read_bytes(), before.replace(b"russian", b"english"))
+
+    def test_config_journal_before_and_after_replace(self):
+        cfg = self.root / "fallout2.cfg"
+        work = self.root / ".f2r-text-transaction"
+        old = b"[system]\r\nlanguage=english\r\n"
+        new = old.replace(b"english", b"russian")
+        for case in ("pending", "legacy with no live config", "replaced"):
+            with self.subTest(case=case):
+                work.mkdir()
+                (work / "journal").write_text("1" + "2" * (7 if case == "legacy with no live config" else 14))
+                (work / "old0").write_bytes(old)
+                cfg.write_bytes(new if case == "replaced" else old)
+                if case != "replaced":
+                    (work / "new0").write_bytes(new)
+                if case == "legacy with no live config":
+                    cfg.unlink()
+                lock = read_lock(cfg) if case == "pending" else contextlib.nullcontext()
+                with lock:
+                    code, output = self.run_launcher("en", "--recover-text")
+                self.assertEqual(code, 0, output)
+                self.assertEqual(cfg.read_bytes(), old)
+                self.assertFalse(work.exists())
 
     def test_zip_version_wins_over_remote_version(self):
         (self.release / "version.txt").write_text("remote-build-A", encoding="ascii")

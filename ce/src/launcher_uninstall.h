@@ -107,6 +107,15 @@ inline bool hasContent(const std::string& text)
     return !trimmed(text).empty();
 }
 
+inline void updateSystemSection(const std::string& line, bool* inSystem)
+{
+    size_t first = line.find_first_not_of(" \t");
+    if (first == std::string::npos || line[first] != '[') return;
+    size_t close = line.find(']', first);
+    if (close != std::string::npos)
+        *inSystem = lowered(trimmed(line.substr(first + 1, close - first - 1))) == "system";
+}
+
 // The text with [system] language= set to `language`; *found tells whether the key was there.
 inline std::string withLanguage(const std::string& input, const std::string& language, bool* found = nullptr)
 {
@@ -120,12 +129,7 @@ inline std::string withLanguage(const std::string& input, const std::string& lan
         std::string line = input.substr(begin, end - begin);
         std::string content = line;
         while (!content.empty() && (content.back() == '\r' || content.back() == '\n')) content.pop_back();
-        size_t first = content.find_first_not_of(" \t");
-        if (first != std::string::npos && content[first] == '[') {
-            size_t close = content.find(']', first);
-            if (close != std::string::npos)
-                inSystem = lowered(trimmed(content.substr(first + 1, close - first - 1))) == "system";
-        }
+        updateSystemSection(content, &inSystem);
         if (inSystem && content.rfind("language=", 0) == 0) {
             line = "language=" + language + line.substr(content.size());
             any = true;
@@ -146,7 +150,7 @@ inline std::string languageOf(const std::string& input)
         size_t end = input.find('\n', begin);
         end = end == std::string::npos ? input.size() : end + 1;
         std::string content = trimmed(input.substr(begin, end - begin));
-        if (!content.empty() && content[0] == '[') inSystem = content == "[system]";
+        updateSystemSection(content, &inSystem);
         if (inSystem && content.rfind("language=", 0) == 0) return lowered(trimmed(content.substr(9)));
         begin = end;
     }

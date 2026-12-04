@@ -35,7 +35,7 @@ int main()
         "only [system] language changes");
     withLanguage("[other]\r\nlanguage=x\r\n", "english", &found);
     check(!found, "no [system] language, nothing found");
-    cfg = "[system]\r\nlanguage=russian\r\nmaster_patches=D:\\My Game\\data\n [other]\r\nlanguage=keep";
+    cfg = " [SYSTEM] ; comment\r\nlanguage=russian\r\nmaster_patches=D:\\My Game\\data\n [other]\r\nlanguage=keep";
     english = cfg;
     english.replace(english.find("russian"), 7, "english");
     check(withLanguage(cfg, "english", &found) == english && found,
