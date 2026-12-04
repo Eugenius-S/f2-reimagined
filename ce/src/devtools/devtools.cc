@@ -142,6 +142,7 @@ bool gMenuSnapshot = false;
 bool gMenuWithoutWideArt = false;
 bool gLiveSnapshotOncePending = false;
 bool gForceLiveSnapshot = false;
+bool gScriptedModalSnapshotPending = false;
 Uint32 gLiveSnapshotNotBefore = 0;
 bool gSavePreviewFixtureRequested = false;
 bool gSavePreviewFixtureActive = false;
@@ -4604,6 +4605,12 @@ void sceneLiveFrameReady()
             fclose(log);
         }
     }
+    if (gScriptedModalSnapshotPending) {
+        gScriptedModalSnapshotPending = false;
+        gForceLiveSnapshot = true;
+        takeSnapshot(true);
+        gForceLiveSnapshot = false;
+    }
     if (!gLiveSnapshotOncePending || !scene_renderer::isActive() || !scene::shouldPresent()
         || scene::activeView() != scene::View::Full || gSdlTextureSurface == nullptr
         || gSdlTextureSurface->pixels == nullptr) return;
@@ -4624,6 +4631,18 @@ void sceneOverlaySynced(bool on)
     if (!on && gPickProbeStage > 115 && !gPickProbeExitPending && gExitProbeDestination[0] == '\0'
         && !gStairsProbe) {
         finishPickProbe();
+    }
+}
+
+void takeScriptedModalSnapshot()
+{
+    gScriptedModalSnapshotPending = true;
+    renderPresent();
+    // The 3D path captures its back buffer before swapping. The 2D path
+    // can still read its indexed surface after the present.
+    if (gScriptedModalSnapshotPending) {
+        gScriptedModalSnapshotPending = false;
+        takeSnapshot(true);
     }
 }
 

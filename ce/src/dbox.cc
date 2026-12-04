@@ -624,8 +624,7 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
         // frame, like the world map and the options window do.
         devtools::scriptedInputPump();
         if (devtools::scriptedInputTakeSnapshotRequest()) {
-            renderPresent();
-            devtools::takeSnapshot(true);
+            devtools::takeScriptedModalSnapshot();
         }
 
         int keyCode = inputGetInput();

@@ -681,8 +681,7 @@ int lsgSaveGame(int mode)
         // frame, like the world map and the options window do.
         devtools::scriptedInputPump();
         if (devtools::scriptedInputTakeSnapshotRequest()) {
-            renderPresent();
-            devtools::takeSnapshot(true);
+            devtools::takeScriptedModalSnapshot();
         }
 
         unsigned int tick = getTicks();
@@ -1396,8 +1395,7 @@ int lsgLoadGame(int mode)
         // frame, like the world map and the options window do.
         devtools::scriptedInputPump();
         if (devtools::scriptedInputTakeSnapshotRequest()) {
-            renderPresent();
-            devtools::takeSnapshot(true);
+            devtools::takeScriptedModalSnapshot();
         }
 
         unsigned int time = getTicks();

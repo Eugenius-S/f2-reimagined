@@ -144,8 +144,7 @@ int showOptions()
         // frame, like the world map and the preferences panel do.
         devtools::scriptedInputPump();
         if (devtools::scriptedInputTakeSnapshotRequest()) {
-            renderPresent();
-            devtools::takeSnapshot(true);
+            devtools::takeScriptedModalSnapshot();
         }
 
         int keyCode = inputGetInput();
