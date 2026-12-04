@@ -15,6 +15,7 @@
 
 #include "launcher_progress.h"
 #include "launcher_uninstall.h"
+#include "launcher_update.h"
 #include "launcher_voices.h"
 #include "launcher_translation_urls.h"
 
@@ -53,7 +54,7 @@ constexpr int ID_VOICE_LABEL = 1019;
 constexpr int ID_VOICE_WARNING = 1020;
 constexpr WORD IDB_LAUNCHER_LOGO = 201;
 
-enum class Operation { Install, Uninstall, RemoveRussian, RemoveRp, ChangeText, ChangeVoice, RecoverText };
+enum class Operation { Install, Uninstall, RemoveRussian, RemoveRp, ChangeText, ChangeVoice, RecoverText, RecoverBuild };
 
 struct UiArgs {
     std::wstring gameRoot;
@@ -495,6 +496,21 @@ bool rpRecoveryPending()
     return !std::getline(in, state) || state != "F2R-RP-1 installed" || !rpOnDisk();
 }
 
+// 307: an interrupted build update waits for its restore; Play must not
+// start the half-installed state the same way it refuses a pending RP
+// recovery.
+bool updatePending()
+{
+    fs::path root = chosenRoot();
+    return !root.empty() && launcher_update::hasPendingUpdate(root);
+}
+
+std::wstring updatePendingStatus()
+{
+    return tr(L"Build recovery is pending. See the log, remove the obstruction, then click Install / Update.",
+        L"Восстановление сборки не завершено. Устраните причину из журнала и нажмите «Установить / Обновить».");
+}
+
 std::wstring rpRecoveryStatus()
 {
     return tr(L"Click the Restoration Project checkbox to finish recovery before playing.",
@@ -529,6 +545,8 @@ std::wstring doneStatus(Operation operation)
     case Operation::ChangeText:
     case Operation::ChangeVoice:
         return tr(L"Translation selection applied.", L"Выбор перевода применён.");
+    case Operation::RecoverBuild:
+        return tr(L"Previous build restored.", L"Прежняя сборка восстановлена.");
     case Operation::RecoverText:
         return tr(L"Text recovery complete. Press Play.", L"Восстановление текста завершено. Нажмите «Играть».");
     default:
@@ -543,6 +561,8 @@ std::wstring doneStatus(Operation operation)
 std::wstring failedStatus(Operation operation)
 {
     switch (operation) {
+    case Operation::RecoverBuild:
+        return updatePendingStatus();
     case Operation::Uninstall:
         return tr(L"The mod could not be fully removed. Close the game and try again; the details are in the log below.",
             L"Мод удалён не полностью. Закройте игру и попробуйте снова; подробности в журнале ниже.");
@@ -622,7 +642,7 @@ void setBusy(bool busy)
     EnableWindow(g_rp, !busy);
     EnableWindow(g_autoUpdate, !busy);
     EnableWindow(g_remove, !busy && g_installed);
-    EnableWindow(g_play, !busy && g_installed && !rpRecoveryPending());
+    EnableWindow(g_play, !busy && g_installed && !rpRecoveryPending() && !updatePending());
     if (busy) {
         g_tracker = launcher_progress::Tracker();
         g_progressValue = 2;
@@ -744,6 +764,8 @@ std::vector<std::wstring> workerArguments(Operation operation)
         if (installedTextChoice() != g_textChoice) { args.push_back(L"--text-translation"); args.push_back(g_textChoice); }
     } else if (operation == Operation::ChangeVoice) {
         args = {L"--game-root", g_args.gameRoot, L"--voice-translation", g_voiceChoice, L"--ui-language", g_uiLanguage};
+    } else if (operation == Operation::RecoverBuild) {
+        args = {L"--game-root", g_args.gameRoot, L"--recover-update", L"--ui-language", g_uiLanguage};
     } else if (operation == Operation::RecoverText) {
         args = {L"--game-root", g_args.gameRoot, L"--recover-text", L"--ui-language", g_uiLanguage};
     } else {
@@ -779,6 +801,7 @@ void startOperation(Operation operation)
     setBusy(true);
     setStatus(operation == Operation::Uninstall ? tr(L"Removing the mod...", L"Удаляем мод...")
                        : operation == Operation::RemoveRp ? tr(L"Removing Restoration Project...", L"Удаляем Restoration Project...")
+                       : operation == Operation::RecoverBuild ? tr(L"Restoring the previous build...", L"Восстанавливаем прежнюю сборку...")
                        : operation == Operation::RemoveRussian ? tr(L"Removing the Russian translation...", L"Удаляем русификатор...")
                        : g_installed ? tr(L"Installing or updating the game...", L"Устанавливаем или обновляем игру...")
                        : tr(L"Installing: building 3D for every map, about 20 minutes.",
@@ -862,6 +885,10 @@ void launchGame()
         setStatus(rpRecoveryStatus());
         return;
     }
+    if (updatePending()) {
+        startOperation(Operation::RecoverBuild);
+        return;
+    }
     if (textRecoveryPending()) {
         startOperation(Operation::RecoverText);
         return;
@@ -909,7 +936,7 @@ void chooseGameFolder()
                 std::wstring versionPath = (selected / L"version.txt").wstring();
                 std::wstring exe = (selected / L"fallout2-ce.exe").wstring();
                 g_installed = fs::exists(exe);
-                EnableWindow(g_play, g_installed && !rpRecoveryPending());
+                EnableWindow(g_play, g_installed && !rpRecoveryPending() && !updatePending());
                 EnableWindow(g_remove, g_installed);
                 syncRussianFromDisk();
                 syncRpFromDisk();
@@ -1268,7 +1295,7 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
             // As the translation: an installed game gets it at once, a fresh one with Install.
             if (g_rpInstall && g_installed) startOperation(Operation::Install);
         } else if (LOWORD(wParam) == ID_INSTALL && HIWORD(wParam) == BN_CLICKED) {
-            startOperation(Operation::Install);
+            startOperation(updatePending() ? Operation::RecoverBuild : Operation::Install);
         } else if (LOWORD(wParam) == ID_REMOVE && HIWORD(wParam) == BN_CLICKED) {
             if (!g_busy && confirm(tr(L"Remove the mod?", L"Удалить мод?"),
                     tr(L"This takes Fallout 2: Reimagined off your computer: the new game program, the 3D data, "
@@ -1295,7 +1322,7 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
         if (root[0] != L'\0') {
             fs::path gameRoot(root);
             g_installed = fs::exists(gameRoot / L"fallout2-ce.exe");
-            EnableWindow(g_play, g_installed && !rpRecoveryPending());
+            EnableWindow(g_play, g_installed && !rpRecoveryPending() && !updatePending());
             EnableWindow(g_remove, g_installed);
             EnableWindow(g_install, true);
             syncRussianFromDisk();
@@ -1453,12 +1480,13 @@ int runLauncherUi(int argc, char** argv)
     if (!g_args.gameRoot.empty()) {
         SetWindowTextW(g_root, g_args.gameRoot.c_str());
         g_installed = fs::exists(fs::path(g_args.gameRoot) / L"fallout2-ce.exe");
-        EnableWindow(g_play, g_installed && !rpRecoveryPending());
+        EnableWindow(g_play, g_installed && !rpRecoveryPending() && !updatePending());
         EnableWindow(g_remove, g_installed);
         syncRussianFromDisk();
         syncRpFromDisk();
     }
     saveSettings();
+    if (updatePending()) startOperation(Operation::RecoverBuild);
     checkReleaseAsync();
 
     MSG message = {};
