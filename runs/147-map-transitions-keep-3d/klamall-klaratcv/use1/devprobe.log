@@ -1,0 +1,9 @@
+stairs scan: ladder down at 10690 destMap=11 destBuiltTile=201343540
+stairs scan: ladder down at 13469 destMap=11 destBuiltTile=738211182
+stairs probe queued: source=KLAMALL/10 stairs=13469 dest=map11/e1/13678 at (448,220)
+stairs click dispatched: map=KLAMALL.MAP hero=13468->13468 busy=0->1 at (448,220)
+probe click: hero busy=1 tile=13468
+exit transition waiting: map=KLAMALL.MAP elevation=0 hero=13468 busy=1 frames=60
+exit transition waiting: map=KLAMALL.MAP elevation=0 hero=13468 busy=1 frames=120
+stairs transition passed: source=KLAMALL/10 exit=13469 target=KLAMALL map=KLARATCV.MAP index=11 elevation=1 tile=13678 after=164 frames
+probe done: hero tile=13678 busy=0 scene=not-requested

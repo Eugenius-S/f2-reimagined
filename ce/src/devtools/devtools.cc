@@ -93,8 +93,6 @@
 namespace fallout {
 namespace devtools {
 
-bool takeSnapshot();
-
 namespace {
 
 // Our log files live in logs/, not next to the exe.
@@ -111,6 +109,9 @@ bool gTransitionMonitorInitialized = false;
 bool gTransitionArrivalCapturePending = false;
 bool gTransitionFirst2dCaptureDone = false;
 bool gTransitionFirst2dCapturePassed = false;
+char gTransitionFirst2dCaptureStatus[128] = {};
+bool gTransitionLiveCapturePending = false;
+int gTransitionMonitorSerial = 0;
 int gTransitionMonitorFrames = 0;
 int gTransitionMonitorPresentId = 0;
 int gTransitionArrivalFrameCount = 0;
@@ -141,6 +142,7 @@ bool gMenuSnapshot = false;
 bool gMenuWithoutWideArt = false;
 bool gLiveSnapshotOncePending = false;
 bool gForceLiveSnapshot = false;
+bool gScriptedModalSnapshotPending = false;
 Uint32 gLiveSnapshotNotBefore = 0;
 bool gSavePreviewFixtureRequested = false;
 bool gSavePreviewFixtureActive = false;
@@ -296,7 +298,22 @@ int gPickProbeOutsideHeroTile = -1;
 bool gPickProbeOutsideClick = false;
 bool gPickProbeExitPending = false;
 int gPickProbeExitWaitFrames = 0;
+// --dev-stairs-probe: the nearest stairs to another elevation of this map,
+// clicked through the normal use path.
+bool gStairsProbe = false;
+// Requested destination map for --dev-stairs-probe=<name>; empty for the
+// bare flag (same-map elevation change only).
+char gStairsProbeDestination[16] = {};
+int gStairsProbeRequestedTile = -1;
+// A map load can free the selected object before the next 3D frame.
+int gStairsProbeObjectId = -1;
+int gStairsProbeObjectPid = 0;
+MapElevation gStairsProbeSourceElevation = ELEVATION_FIRST;
 char gExitProbeDestination[16] = {};
+char gExitExpectedMap[16] = {};
+int gExitExpectedElevation = -1;
+int gExitExpectedTile = -1;
+int gExitProbeLoadSerial = -1;
 char gExitProbeSource[16] = {};
 int gExitProbeSourceTile = -1;
 int gExitProbeSourceMap = -1;
@@ -524,6 +541,32 @@ void stripMapExtension(const char* name, char* out, size_t size)
     out[len] = '\0';
 }
 
+// `first3dLine` is the capture of the first 3D Full frame. A transition a map
+// load cuts short (the world map never shows one) passes nullptr: no frame
+// lists, since they would repeat the next transition's.
+static void writeTransitionBlock(const char* first3dLine)
+{
+    if (FILE* log = fopen(devLogPath("devtransitions.log").c_str(), "a")) {
+        fprintf(log, "change %s -> %s frames=%d\n", gTransitionMonitorPreviousKey,
+            gTransitionMonitorKey, gTransitionArrivalFrameCount);
+        if (first3dLine != nullptr) {
+            const int first = (gTransitionMonitorHistoryNext - gTransitionMonitorHistoryCount + 16) % 16;
+            for (int i = 0; i < gTransitionMonitorHistoryCount; ++i) {
+                fprintf(log, "before %s\n", gTransitionMonitorHistory[(first + i) % 16]);
+            }
+            for (int i = 0; i < gTransitionArrivalFrameCount; ++i) {
+                fprintf(log, "%s\n", gTransitionArrivalFrames[i]);
+            }
+        }
+        if (gTransitionFirst2dCaptureDone) {
+            fprintf(log, "first-2d-capture result=%s status=%s\n",
+                gTransitionFirst2dCapturePassed ? "pass" : "fail", gTransitionFirst2dCaptureStatus);
+        }
+        fprintf(log, "%s\n", first3dLine != nullptr ? first3dLine : "first-3d-capture result=none superseded=1");
+        fclose(log);
+    }
+}
+
 void observeTransitionFrame(const char* mode)
 {
     if (!gTransitionMonitor) return;
@@ -532,9 +575,10 @@ void observeTransitionFrame(const char* mode)
     stripMapExtension(gMapHeader.name, map, sizeof(map));
     std::transform(map, map + strlen(map), map,
         [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    const int serial = mapGetLoadSerial();
     char key[96];
-    snprintf(key, sizeof(key), "%s/e%d/gm%u", map, static_cast<int>(gElevation),
-        static_cast<unsigned int>(GameMode::getCurrentGameMode()));
+    snprintf(key, sizeof(key), "%s/e%d/gm%u#%d", map, static_cast<int>(gElevation),
+        static_cast<unsigned int>(GameMode::getCurrentGameMode()), serial);
     char line[224];
     snprintf(line, sizeof(line), "frame=%d ms=%u mode=%s key=%s state=%d iso=%d view=%s available=%s hero=%d",
         gTransitionMonitorPresentId++, SDL_GetTicks(), mode, key, static_cast<int>(gameGetState()), isoIsDisabled() ? 1 : 0,
@@ -546,18 +590,28 @@ void observeTransitionFrame(const char* mode)
     if (!gTransitionMonitorInitialized) {
         gTransitionMonitorInitialized = true;
         snprintf(gTransitionMonitorKey, sizeof(gTransitionMonitorKey), "%s", key);
+        gTransitionMonitorSerial = serial;
         if (FILE* log = fopen(devLogPath("devtransitions.log").c_str(), "a")) {
             fprintf(log, "baseline %s\n", line);
             fclose(log);
         }
     } else if (strcmp(gTransitionMonitorKey, key) != 0) {
-        snprintf(gTransitionMonitorPreviousKey, sizeof(gTransitionMonitorPreviousKey), "%s", gTransitionMonitorKey);
+        // A map load opens a transition once the view and the hero are in
+        // place. Any other key change joins the open one: the world map's
+        // mode flag outlives the load it starts, and the loaded map's first
+        // frame is the one to keep.
+        const bool loaded = serial != gTransitionMonitorSerial;
+        if (loaded || !gTransitionArrivalCapturePending) {
+            if (loaded && gTransitionArrivalCapturePending) writeTransitionBlock(nullptr);
+            snprintf(gTransitionMonitorPreviousKey, sizeof(gTransitionMonitorPreviousKey), "%s", gTransitionMonitorKey);
+            gTransitionMonitorFrames = 0;
+            gTransitionArrivalFrameCount = 0;
+            gTransitionFirst2dCaptureDone = false;
+            gTransitionFirst2dCapturePassed = false;
+            gTransitionArrivalCapturePending = true;
+        }
+        gTransitionMonitorSerial = serial;
         snprintf(gTransitionMonitorKey, sizeof(gTransitionMonitorKey), "%s", key);
-        gTransitionMonitorFrames = 0;
-        gTransitionArrivalFrameCount = 0;
-        gTransitionFirst2dCaptureDone = false;
-        gTransitionFirst2dCapturePassed = false;
-        gTransitionArrivalCapturePending = true;
     }
 
     if (gTransitionMonitorFrames < 120) gTransitionMonitorFrames++;
@@ -575,30 +629,19 @@ void observeTransitionFrame(const char* mode)
         && strcmp(mode, "2d") == 0) {
         gTransitionFirst2dCapturePassed = takeSnapshot();
         gTransitionFirst2dCaptureDone = true;
+        snprintf(gTransitionFirst2dCaptureStatus, sizeof(gTransitionFirst2dCaptureStatus), "%s", gStatus);
     }
 
     if (gTransitionArrivalCapturePending && strcmp(mode, "3d") == 0
         && sceneStartupReady() && scene::activeView() == scene::View::Full) {
         const bool captured = takeSnapshot();
-        if (FILE* log = fopen(devLogPath("devtransitions.log").c_str(), "a")) {
-            fprintf(log, "change %s -> %s frames=%d\n", gTransitionMonitorPreviousKey,
-                gTransitionMonitorKey, gTransitionArrivalFrameCount);
-            const int first = (gTransitionMonitorHistoryNext - gTransitionMonitorHistoryCount + 16) % 16;
-            for (int i = 0; i < gTransitionMonitorHistoryCount; ++i) {
-                fprintf(log, "before %s\n", gTransitionMonitorHistory[(first + i) % 16]);
-            }
-            for (int i = 0; i < gTransitionArrivalFrameCount; ++i) {
-                fprintf(log, "%s\n", gTransitionArrivalFrames[i]);
-            }
-            if (gTransitionFirst2dCaptureDone) {
-                fprintf(log, "first-2d-capture result=%s\n",
-                    gTransitionFirst2dCapturePassed ? "pass" : "fail");
-            }
-            fprintf(log, "first-3d-capture result=%s map=%s elevation=%d hero=%d status=%s\n",
-                captured ? "pass" : "fail", map, static_cast<int>(gElevation),
-                gDude != nullptr ? gDude->tile : -1, gStatus);
-            fclose(log);
-        }
+        char first3dLine[224];
+        snprintf(first3dLine, sizeof(first3dLine), "first-3d-capture result=%s map=%s elevation=%d hero=%d status=%s",
+            captured ? "pass" : "fail", map, static_cast<int>(gElevation),
+            gDude != nullptr ? gDude->tile : -1, gStatus);
+        writeTransitionBlock(first3dLine);
+        // Read the frame this present is about to show (sceneLiveFrameReady).
+        gTransitionLiveCapturePending = true;
         gTransitionArrivalCapturePending = false;
     }
 }
@@ -947,7 +990,7 @@ static bool applyElevationChange(int elevation)
 // One candidate check shared by the search and fallback. A Grid floor is the
 // engine's blank floor frame; this only rejects blank cells and known blockers,
 // and does not claim to prove path connectivity from the current tile.
-bool elevationTileFree(int tile, int elevation)
+static bool elevationTileFree(int tile, int elevation, Object* climber)
 {
     if (tile <= 0 || !hexGridTileIsValid(tile) || !elevationIsValid(elevation)) {
         return false;
@@ -961,13 +1004,18 @@ bool elevationTileFree(int tile, int elevation)
     if (floorTileFrmId.frameId<TileFrameId>() == TileFrameId::Grid) {
         return false;
     }
-    if (_obj_blocking_at(nullptr, tile, static_cast<MapElevation>(elevation)) != nullptr) {
+    if (_obj_blocking_at(climber, tile, static_cast<MapElevation>(elevation)) != nullptr) {
         return false;
     }
-    if (_obj_scroll_blocking_at(tile, static_cast<MapElevation>(elevation)) == 0) {
+    if (climber == nullptr && _obj_scroll_blocking_at(tile, static_cast<MapElevation>(elevation)) == 0) {
         return false;
     }
     return true;
+}
+
+bool elevationTileFree(int tile, int elevation)
+{
+    return elevationTileFree(tile, elevation, nullptr);
 }
 
 // The free pick with the walk-out check: every candidate must be able to
@@ -1492,6 +1540,47 @@ bool parseOption(const char* arg)
         gPickProbeStage = 1;
         return true;
     }
+    if (strcmp(arg, "--dev-stairs-probe") == 0) {
+        gStairsProbe = true;
+        gPickProbeStage = 500;
+        return true;
+    }
+    if (strncmp(arg, "--dev-stairs-probe=", 19) == 0) {
+        // With a destination map name the probe also takes cross-map stairs
+        // and ladders that land on that map (e.g. the KLAMALL -> KLARATCV
+        // ladders); the bare flag keeps the same-map elevation change only.
+        gStairsProbe = true;
+        strncpy(gStairsProbeDestination, arg + 19, sizeof(gStairsProbeDestination) - 1);
+        gStairsProbeDestination[sizeof(gStairsProbeDestination) - 1] = '\0';
+        gPickProbeStage = 500;
+        return true;
+    }
+    if (strncmp(arg, "--dev-stairs-tile=", 18) == 0) {
+        int tile;
+        char trailing;
+        if (sscanf(arg + 18, "%d%c", &tile, &trailing) == 1 && tile >= 0 && tile < HEX_GRID_SIZE) {
+            gStairsProbeRequestedTile = tile;
+        } else {
+            gStairsProbeRequestedTile = HEX_GRID_SIZE;
+            fprintf(stderr, "devtools: invalid stairs source tile '%s'\n", arg + 18);
+        }
+        return true;
+    }
+    const char* exitExpectedPrefix = "--dev-exit-expected=";
+    if (strncmp(arg, exitExpectedPrefix, strlen(exitExpectedPrefix)) == 0) {
+        char map[16], trailing;
+        int elevation, tile;
+        if (sscanf(arg + strlen(exitExpectedPrefix), "%15[A-Za-z0-9_]:%1d:%5d%c",
+                map, &elevation, &tile, &trailing) == 3
+            && elevation >= 0 && elevation < ELEVATION_COUNT && hexGridTileIsValid(tile)) {
+            snprintf(gExitExpectedMap, sizeof(gExitExpectedMap), "%s", map);
+            gExitExpectedElevation = elevation;
+            gExitExpectedTile = tile;
+        } else {
+            fprintf(stderr, "devtools: invalid --dev-exit-expected (use map:elevation:tile)\n");
+        }
+        return true;
+    }
     const char* exitProbePrefix = "--dev-exit-probe=";
     if (strncmp(arg, exitProbePrefix, strlen(exitProbePrefix)) == 0) {
         const char* value = arg + strlen(exitProbePrefix);
@@ -1808,6 +1897,18 @@ void fly()
 } // namespace
 
 void finishPickProbe();
+
+static Object* selectedStairsObject()
+{
+    if (gStairsProbeObjectId < 0 || gMapHeader.index != gExitProbeSourceMap
+        || gElevation != gStairsProbeSourceElevation || mapGetLoadSerial() != gExitProbeLoadSerial) return nullptr;
+
+    for (Object* object = objectFindFirstAtLocation(gElevation, gExitProbeSourceTile);
+         object != nullptr; object = objectFindNextAtLocation()) {
+        if (object->id == gStairsProbeObjectId && object->pid == gStairsProbeObjectPid) return object;
+    }
+    return nullptr;
+}
 
 void listMaps()
 {
@@ -2336,7 +2437,7 @@ void update()
         }
         if (scriptedInputStarted()) {
             scriptedInputPump();
-            if (scriptedInputTakeSnapshotRequest()) { renderPresent(); takeSnapshot(); }
+            if (scriptedInputTakeSnapshotRequest()) { renderPresent(); takeSnapshot(true); }
         }
     }
     // The startup --dev-map travel retries here until the opening movie is
@@ -2685,11 +2786,31 @@ void update()
             // The walk handler reads the live cursor, not just the event's
             // coordinates. Resample at dispatch after the intervening input.
             _mouse_set_position(gPickProbeClick[0], gPickProbeClick[1]);
+            if (gStairsProbe) {
+                const Object* pointed = gameMouseGetObjectUnderCursor(OBJ_TYPE_INVALID, true, gElevation);
+                const bool matches = pointed != nullptr && pointed == selectedStairsObject();
+                if (FILE* log = fopen(devLogPath("devprobe.log").c_str(), "a")) {
+                    fprintf(log, "stairs use target: id=%d pid=%08x tile=%d at (%d,%d)\n",
+                        pointed != nullptr ? pointed->id : -1,
+                        pointed != nullptr ? static_cast<unsigned int>(pointed->pid) : 0,
+                        pointed != nullptr ? pointed->tile : -1, gPickProbeClick[0], gPickProbeClick[1]);
+                    if (!matches) {
+                        fprintf(log, "stairs probe failed: use target changed before dispatch\n");
+                    }
+                    fclose(log);
+                }
+                if (!matches) {
+                    gPickProbeClick[0] = gPickProbeClick[1] = -1;
+                    finishPickProbe();
+                    return;
+                }
+            }
         }
         _gmouse_handle_event(gPickProbeClick[0], gPickProbeClick[1], MOUSE_EVENT_LEFT_BUTTON_UP);
         if (gPickProbeExitPending) {
             if (FILE* log = fopen(devLogPath("devprobe.log").c_str(), "a")) {
-                fprintf(log, "exit click dispatched: map=%s hero=%d->%d busy=%d->%d at (%d,%d)\n",
+                fprintf(log, "%s click dispatched: map=%s hero=%d->%d busy=%d->%d at (%d,%d)\n",
+                    gStairsProbe ? "stairs" : "exit",
                     gMapHeader.name, heroTileBefore, gDude->tile, busyBefore, animationIsBusy(gDude) == -1,
                     gPickProbeClick[0], gPickProbeClick[1]);
                 fclose(log);
@@ -2713,22 +2834,42 @@ void update()
     }
     if (gPickProbeExitPending) {
         gPickProbeExitWaitFrames++;
-        const bool expectedExit = gExitProbeDestination[0] != '\0'
-            ? gMapHeader.index == gExitProbeMap && gDude->tile == gExitProbeTile
-                && gDude->elevation == gExitProbeElevation
-            : strncmp(gMapHeader.name, "KLADWTWN.MAP", sizeof(gMapHeader.name)) == 0
-                && gMapHeader.index == 9 && gDude->tile == 25142 && gDude->elevation == ELEVATION_FIRST;
-        const bool wrongExit = gExitProbeDestination[0] != '\0'
-            ? gMapHeader.index != gExitProbeSourceMap && gMapHeader.index != gExitProbeMap
-            : strcmp(gMapHeader.name, "KLADWTWN.MAP") == 0 && !expectedExit;
+        // A world gate does not encode the local arrival. Wait until the game
+        // has loaded a map before checking the independently specified target.
+        const bool explicitArrival = gExitProbeDestination[0] != '\0' && gExitExpectedMap[0] != '\0';
+        const bool loaded = mapGetLoadSerial() != gExitProbeLoadSerial;
+        const bool tracksDestination = gExitProbeDestination[0] != '\0' || gStairsProbe;
+        const char* target = explicitArrival ? gExitExpectedMap
+            : gExitProbeDestination[0] != '\0' ? gExitProbeDestination
+            : gStairsProbe && gStairsProbeDestination[0] != '\0' ? gStairsProbeDestination
+            : gStairsProbe ? gExitProbeSource : "kladwtwn";
+        const int expectedTile = explicitArrival ? gExitExpectedTile : tracksDestination ? gExitProbeTile : 25142;
+        const int expectedElevation = explicitArrival ? gExitExpectedElevation
+            : tracksDestination ? gExitProbeElevation : ELEVATION_FIRST;
+        char actualMap[16];
+        stripMapExtension(gMapHeader.name, actualMap, sizeof(actualMap));
+        const bool expectedExit = explicitArrival
+            ? loaded && compat_stricmp(actualMap, target) == 0
+                && gDude->tile == expectedTile && gDude->elevation == expectedElevation
+            : tracksDestination
+                ? gMapHeader.index == gExitProbeMap && gDude->tile == expectedTile
+                    && gDude->elevation == expectedElevation
+                : strncmp(gMapHeader.name, "KLADWTWN.MAP", sizeof(gMapHeader.name)) == 0
+                    && gMapHeader.index == 9 && gDude->tile == expectedTile && gDude->elevation == expectedElevation;
+        const bool wrongExit = explicitArrival
+            ? loaded && !expectedExit
+            : tracksDestination
+                ? gMapHeader.index != gExitProbeSourceMap && gMapHeader.index != gExitProbeMap
+                : strcmp(gMapHeader.name, "KLADWTWN.MAP") == 0 && !expectedExit;
         if (expectedExit) {
             if (FILE* log = fopen(devLogPath("devprobe.log").c_str(), "a")) {
-                fprintf(log, "exit transition passed: source=%s/%d exit=%d target=%s map=%s index=%d elevation=%d tile=%d after=%d frames\n",
-                    gExitProbeDestination[0] != '\0' ? gExitProbeSource : "KLAMALL",
-                    gExitProbeDestination[0] != '\0' ? gExitProbeSourceMap : 10,
-                    gExitProbeDestination[0] != '\0' ? gExitProbeSourceTile : 28078,
-                    gExitProbeDestination[0] != '\0' ? gExitProbeDestination : "kladwtwn",
-                    gMapHeader.name, gMapHeader.index, gDude->elevation, gDude->tile, gPickProbeExitWaitFrames);
+                fprintf(log, "%s transition passed: source=%s/%d exit=%d target=%s map=%s index=%d elevation=%d tile=%d after=%d frames load=%d\n",
+                    gStairsProbe ? "stairs" : "exit",
+                    gExitProbeDestination[0] != '\0' || gStairsProbe ? gExitProbeSource : "KLAMALL",
+                    gExitProbeDestination[0] != '\0' || gStairsProbe ? gExitProbeSourceMap : 10,
+                    gExitProbeDestination[0] != '\0' || gStairsProbe ? gExitProbeSourceTile : 28078,
+                    target, gMapHeader.name, gMapHeader.index, gDude->elevation, gDude->tile, gPickProbeExitWaitFrames,
+                    mapGetLoadSerial());
                 fclose(log);
             }
             finishPickProbe();
@@ -2736,8 +2877,7 @@ void update()
             if (FILE* log = fopen(devLogPath("devprobe.log").c_str(), "a")) {
                 fprintf(log, "exit probe failed: wrong arrival map=%s index=%d elevation=%d tile=%d expected=%s/%d/e%d\n",
                     gMapHeader.name, gMapHeader.index, gDude->elevation, gDude->tile,
-                    gExitProbeDestination[0] != '\0' ? gExitProbeDestination : "kladwtwn",
-                    gExitProbeTile, gExitProbeElevation);
+                    target, expectedTile, expectedElevation);
                 fclose(log);
             }
             finishPickProbe();
@@ -2751,7 +2891,8 @@ void update()
         }
         if (gPickProbeExitPending && gPickProbeExitWaitFrames >= 1800) {
             if (FILE* log = fopen(devLogPath("devprobe.log").c_str(), "a")) {
-                fprintf(log, "outside probe failed: exit transition timed out at map=%s elevation=%d hero=%d\n",
+                fprintf(log, "%s probe failed: exit transition timed out at map=%s elevation=%d hero=%d\n",
+                    gStairsProbe ? "stairs" : "outside",
                     gMapHeader.name, gDude->elevation, gDude->tile);
                 fclose(log);
             }
@@ -3112,6 +3253,49 @@ void finishPickProbe()
     }
     gPickProbeExitPending = false;
     gPickProbeStage = 0;
+    gStairsProbeObjectId = -1;
+}
+
+// The point must sit inside an object's hex on the scene's picture: the
+// anchor alone round-trips to a neighbour (147, the KLAGRAZ exit), so a
+// small scan takes the first offset the ground pick names the hex with.
+static const int kHexScan[][2] = {
+    {16, 8}, {0, 0}, {16, 0}, {16, 16}, {0, 8}, {32, 8},
+    {16, -8}, {-16, 8}, {16, 24}, {24, 4}, {8, 4}, {24, 12},
+};
+
+bool findStairsUsePoint(Object* stairs, int* mouseX, int* mouseY)
+{
+    FrmImage art;
+    if (!art.lock(FrmId(stairs), stairs->frame, stairs->rotation) || art.getData() == nullptr) return false;
+
+    double origin[2];
+    scene_renderer::gameViewTilePixel(stairs->tile, origin);
+    origin[0] += stairs->x + art.getXOffset() - art.getWidth() / 2;
+    origin[1] += stairs->y + art.getYOffset() - art.getHeight() + 1;
+    const int width = art.getWidth();
+    const int height = art.getHeight();
+    const int stepX = std::max(1, width / 12);
+    const int stepY = std::max(1, height / 12);
+    // A ladder's ground hex can pick unrelated scenery. Sample its visible
+    // art and use the same unfiltered object pick as the arrow click.
+    for (int y = stepY / 2; y < height; y += stepY) {
+        for (int x = stepX / 2; x < width; x += stepX) {
+            if (art.getData()[y * width + x] == 0) continue;
+            double screenX, screenY;
+            if (!scene_renderer::staticScreenFromGamePixel(origin[0] + x, origin[1] + y, &screenX, &screenY)) continue;
+            const int cx = static_cast<int>(screenX);
+            const int cy = static_cast<int>(screenY);
+            if (windowGetAtPoint(cx, cy) != gIsoWindow || mapEdgeIsOverClippedArea(cx, cy)) continue;
+            Object* pointed = nullptr;
+            if (scene::pickObject(cx, cy, OBJ_TYPE_INVALID, true, &pointed) && pointed == stairs) {
+                *mouseX = cx;
+                *mouseY = cy;
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // --dev-pick-probe, one step per presented frame of the scene.
@@ -3297,16 +3481,31 @@ void runPickProbe()
         Object* chosen = nullptr;
         int approachTile = -1;
         int chosenDistance = 1 << 30;
+        // A world gate opens the world map, not the current area's town map.
+        const bool worldDest = compat_stricmp(gExitProbeDestination, "world") == 0;
+        if (worldDest && gExitExpectedMap[0] == '\0') {
+            note("exit probe failed: world requires --dev-exit-expected=map:elevation:tile\n");
+            finishPickProbe();
+            if (log != nullptr) fclose(log);
+            return;
+        }
         for (Object* object = objectFindFirstAtElevation(gElevation); object != nullptr;
              object = objectFindNextAtElevation()) {
             if (!isExitGridProtoId(ProtoId(object->pid))) continue;
-            char destination[64];
-            if (wmMapIdxToName(static_cast<Map>(object->data.misc.map), destination, sizeof(destination)) != 0) {
-                continue;
+            if (worldDest) {
+                if (object->data.misc.map != MAP_FIRST && object->data.misc.map != MAP_TRANSITION) continue;
+                note("exit probe scan: world exit at %d miscMap=%d miscTile=%d miscElev=%d\n",
+                    object->tile, object->data.misc.map, object->data.misc.tile,
+                    static_cast<int>(object->data.misc.elevation));
+            } else {
+                char destination[64];
+                if (wmMapIdxToName(static_cast<Map>(object->data.misc.map), destination, sizeof(destination)) != 0) {
+                    continue;
+                }
+                char base[64];
+                stripMapExtension(destination, base, sizeof(base));
+                if (compat_stricmp(base, gExitProbeDestination) != 0) continue;
             }
-            char base[64];
-            stripMapExtension(destination, base, sizeof(base));
-            if (compat_stricmp(base, gExitProbeDestination) != 0) continue;
 
             int nearTile = -1;
             for (int direction = ROTATION_FIRST; direction <= ROTATION_LAST; direction++) {
@@ -3375,10 +3574,6 @@ void runPickProbe()
         // exit), so a small scan takes the first offset the ground pick
         // names the exit's hex with.
         const bool gExitProbeScanDiag = std::getenv("F2CE_EXIT_PROBE_DIAG") != nullptr;
-        static const int kHexScan[][2] = {
-            {16, 8}, {0, 0}, {16, 0}, {16, 16}, {0, 8}, {32, 8},
-            {16, -8}, {-16, 8}, {16, 24}, {24, 4}, {8, 4}, {24, 12},
-        };
         if (projected) {
             scene_renderer::gameViewTilePixel(gExitProbeSourceTile, pixel);
             for (const auto& offset : kHexScan) {
@@ -3420,11 +3615,161 @@ void runPickProbe()
             _mouse_set_position(mx, my);
             gPickProbeClick[0] = mx;
             gPickProbeClick[1] = my;
+            gExitProbeLoadSerial = mapGetLoadSerial();
             gPickProbeExitPending = true;
             gPickProbeExitWaitFrames = 0;
             note("exit probe queued: source=%s/%d dest=%s/%d/e%d at (%d,%d)\n",
                 gExitProbeSource, gExitProbeSourceTile, gExitProbeDestination,
                 gExitProbeTile, gExitProbeElevation, mx, my);
+        }
+    } else if (stage == 500 && gStairsProbe) {
+        if (animationIsBusy(gDude) == -1) {
+            gPickProbeStage = stage;
+            return;
+        }
+        // An exit grid does not block movement. Standing on a neighboring
+        // grid would trigger a transition before this probe can take a step.
+        std::bitset<HEX_GRID_SIZE> exitTiles;
+        for (Object* grid = objectFindFirstAtElevation(gElevation); grid != nullptr;
+             grid = objectFindNextAtElevation()) {
+            if (hexGridTileIsValid(grid->tile) && isExitGridProtoId(ProtoId(grid->pid))) {
+                exitTiles.set(grid->tile);
+            }
+        }
+        // The nearest stairs whose destination is another elevation of this
+        // map. The stairs work through the normal use click: the hero walks
+        // up to them and the engine's own useStairs moves them.
+        Object* chosen = nullptr;
+        int approachTile = -1;
+        int chosenDistance = 1 << 30;
+        int chosenBuiltTile = -1;
+        int chosenDestinationMap = -1;
+        int stairsSeen = 0, ladderUpSeen = 0, ladderDownSeen = 0, elevatorSeen = 0, otherSeen = 0;
+        for (Object* object = objectFindFirstAtElevation(gElevation); object != nullptr;
+             object = objectFindNextAtElevation()) {
+            if (ProtoId(object).objectType() != OBJ_TYPE_SCENERY) continue;
+            Proto* proto = nullptr;
+            if (protoGetProto(ProtoId(object), &proto) == -1 || proto == nullptr) continue;
+            if (proto->scenery.type == SCENERY_TYPE_STAIRS) {
+                ++stairsSeen;
+                note("stairs scan: stairs at %d destMap=%d destBuiltTile=%d\n", object->tile,
+                    object->data.scenery.stairs.destinationMap, object->data.scenery.stairs.destinationBuiltTile);
+            } else if (proto->scenery.type == SCENERY_TYPE_LADDER_UP) {
+                ++ladderUpSeen;
+                note("stairs scan: ladder up at %d destMap=%d destBuiltTile=%d\n", object->tile,
+                    object->data.scenery.ladder.destinationMap, object->data.scenery.ladder.destinationBuiltTile);
+            } else if (proto->scenery.type == SCENERY_TYPE_LADDER_DOWN) {
+                ++ladderDownSeen;
+                note("stairs scan: ladder down at %d destMap=%d destBuiltTile=%d\n", object->tile,
+                    object->data.scenery.ladder.destinationMap, object->data.scenery.ladder.destinationBuiltTile);
+            } else if (proto->scenery.type == SCENERY_TYPE_ELEVATOR) {
+                ++elevatorSeen;
+                note("stairs scan: elevator at %d\n", object->tile);
+            } else {
+                ++otherSeen;
+            }
+            int builtTile = -1;
+            int destinationMap = -1;
+            if (proto->scenery.type == SCENERY_TYPE_STAIRS) {
+                builtTile = object->data.scenery.stairs.destinationBuiltTile;
+                destinationMap = object->data.scenery.stairs.destinationMap;
+            } else if (proto->scenery.type == SCENERY_TYPE_LADDER_UP || proto->scenery.type == SCENERY_TYPE_LADDER_DOWN) {
+                builtTile = object->data.scenery.ladder.destinationBuiltTile;
+                destinationMap = object->data.scenery.ladder.destinationMap;
+            } else {
+                continue;
+            }
+            if (builtTile == -1) continue;
+            if (gStairsProbeRequestedTile >= 0 && object->tile != gStairsProbeRequestedTile) continue;
+            const MapElevation destinationElevation = builtTileGetElevation(builtTile);
+            if (gStairsProbeDestination[0] != '\0') {
+                // Cross-map mode: any elevation, the destination map must be
+                // the requested one (a Mall ladder lands on KLARATCV e0).
+                if (destinationMap <= 0) continue;
+                char destName[64];
+                char stripped[64];
+                if (wmMapIdxToName(static_cast<Map>(destinationMap), destName, sizeof(destName)) != 0) continue;
+                stripMapExtension(destName, stripped, sizeof(stripped));
+                if (compat_stricmp(stripped, gStairsProbeDestination) != 0) continue;
+            } else {
+                if (destinationElevation == gElevation) continue;
+                if (destinationMap > 0 && destinationMap != gMapHeader.index) continue;
+            }
+            int nearTile = -1;
+            // The normal climb-up action always walks to the SE hex. A
+            // scroll marker can limit the camera without blocking that use.
+            const bool climbsUp = proto->scenery.type == SCENERY_TYPE_LADDER_UP;
+            const int first = climbsUp ? ROTATION_SE : ROTATION_FIRST;
+            const int last = climbsUp ? ROTATION_SE : ROTATION_LAST;
+            for (int direction = first; direction <= last; direction++) {
+                const int candidate = tileGetTileInDirection(object->tile, static_cast<Rotation>(direction), 1);
+                if (hexGridTileIsValid(candidate) && !exitTiles.test(candidate)
+                    && elevationTileFree(candidate, gElevation, climbsUp ? gDude : nullptr)) {
+                    nearTile = candidate;
+                    break;
+                }
+            }
+            if (nearTile < 0) continue;
+            const int distance = tileDistanceBetween(gDude->tile, nearTile);
+            if (distance < chosenDistance) {
+                chosen = object;
+                approachTile = nearTile;
+                chosenDistance = distance;
+                chosenBuiltTile = builtTile;
+                chosenDestinationMap = destinationMap;
+            }
+        }
+        if (chosen == nullptr || approachTile < 0) {
+            note("stairs probe failed: no reachable stairs on %s e%d dest=%s requestedTile=%d (stairs=%d ladderUp=%d ladderDown=%d elevator=%d otherScenery=%d)\n",
+                gMapHeader.name, static_cast<int>(gElevation),
+                gStairsProbeDestination[0] != '\0' ? gStairsProbeDestination : "(same-map elevation)",
+                gStairsProbeRequestedTile, stairsSeen, ladderUpSeen, ladderDownSeen, elevatorSeen, otherSeen);
+            finishPickProbe();
+        } else {
+            gExitProbeMap = gStairsProbeDestination[0] != '\0' ? chosenDestinationMap : gMapHeader.index;
+            gExitProbeTile = builtTileGetTile(chosenBuiltTile);
+            gExitProbeElevation = builtTileGetElevation(chosenBuiltTile);
+            gExitProbeSourceMap = gMapHeader.index;
+            gStairsProbeObjectId = chosen->id;
+            gStairsProbeObjectPid = chosen->pid;
+            gStairsProbeSourceElevation = gElevation;
+            gExitProbeLoadSerial = mapGetLoadSerial();
+            gExitProbeSourceTile = chosen->tile;
+            stripMapExtension(gMapHeader.name, gExitProbeSource, sizeof(gExitProbeSource));
+            note("stairs selected: source=%s/e%d/%d id=%d pid=%08x approach=%d dest=map%d/e%d/%d\n",
+                gExitProbeSource, static_cast<int>(gElevation), gExitProbeSourceTile, chosen->id,
+                static_cast<unsigned int>(chosen->pid), approachTile, gExitProbeMap,
+                static_cast<int>(gExitProbeElevation), gExitProbeTile);
+            objectSetLocation(gDude, approachTile, gElevation, nullptr);
+            gEgg->x = 0;
+            gEgg->y = 0;
+            tileSetCenter(approachTile, TILE_SET_CENTER_FLAG_IGNORE_SCROLL_RESTRICTIONS
+                | TILE_SET_CENTER_FLAG_IGNORE_BOUNDS | TILE_SET_CENTER_REFRESH_WINDOW);
+            scene_renderer::setStaticCameraCenterTile(-1);
+            // The projection and the click wait for the next tick: the scene
+            // needs a frame around the new centre before a hex pick lands.
+        }
+    } else if (stage == 501 && gStairsProbe) {
+        Object* stairs = selectedStairsObject();
+        int mx, my;
+        if (stairs == nullptr) {
+            note("stairs probe failed: selected stairs=%d no longer present on source load and floor\n", gExitProbeSourceTile);
+            finishPickProbe();
+        } else if (!findStairsUsePoint(stairs, &mx, &my)) {
+            note("stairs probe failed: no sampled point picked selected stairs=%d\n", gExitProbeSourceTile);
+            finishPickProbe();
+        } else {
+            // An interactive object: the arrow lets the hover pick the
+            // stairs action; the click then walks the hero up and uses.
+            gameMouseSetMode(GAME_MOUSE_MODE_ARROW);
+            _mouse_set_position(mx, my);
+            gPickProbeClick[0] = mx;
+            gPickProbeClick[1] = my;
+            gPickProbeExitPending = true;
+            gPickProbeExitWaitFrames = 0;
+            note("stairs probe queued: source=%s/%d stairs=%d dest=map%d/e%d/%d at (%d,%d)\n",
+                gExitProbeSource, gExitProbeSourceMap, gExitProbeSourceTile,
+                gExitProbeMap, static_cast<int>(gExitProbeElevation), gExitProbeTile, mx, my);
         }
     } else if (stage == 500) {
         if (strcmp(gMapHeader.name, "KLAMALL.MAP") == 0) {
@@ -4280,6 +4625,13 @@ static void runDialogFixtureFrame()
 void vanillaPresented()
 {
     observeTransitionFrame("2d");
+    // The world map loops inside mapHandleTransition, where the main loop's
+    // update() never runs: its presented frames pump a scene script instead.
+    if (scriptedInputActive() && scriptedInputStarted()
+        && (GameMode::getCurrentGameMode() & GameMode::kWorldmap) != GameMode::kNone) {
+        scriptedInputPump();
+        if (scriptedInputTakeSnapshotRequest()) takeSnapshot(true);
+    }
     if (gClockLadder && gClassic) classicClockLadderFrame();
     if (gDialogCursorCheckCursorMoveInProgress) return;
     if (gCombatFixtureRequested && gCombatFixtureIsClassic) runCombatFixtureFrame();
@@ -4321,6 +4673,24 @@ void dialogFixtureBeforePresent()
 
 void sceneLiveFrameReady()
 {
+    if (gTransitionLiveCapturePending) {
+        // The back buffer holds the frame about to be shown: read it back.
+        gTransitionLiveCapturePending = false;
+        gForceLiveSnapshot = true;
+        const bool captured = takeSnapshot();
+        gForceLiveSnapshot = false;
+        if (FILE* log = fopen(devLogPath("devtransitions.log").c_str(), "a")) {
+            fprintf(log, "first-3d-frame-capture result=%s status=%s load=%d\n",
+                captured ? "pass" : "fail", gStatus, mapGetLoadSerial());
+            fclose(log);
+        }
+    }
+    if (gScriptedModalSnapshotPending) {
+        gScriptedModalSnapshotPending = false;
+        gForceLiveSnapshot = true;
+        takeSnapshot(true);
+        gForceLiveSnapshot = false;
+    }
     if (!gLiveSnapshotOncePending || !scene_renderer::isActive() || !scene::shouldPresent()
         || scene::activeView() != scene::View::Full || gSdlTextureSurface == nullptr
         || gSdlTextureSurface->pixels == nullptr) return;
@@ -4336,7 +4706,24 @@ void sceneLiveFrameReady()
 void sceneOverlaySynced(bool on)
 {
     // --dev-pick-probe: the click took the game out of the scene (a dialog).
-    if (!on && gPickProbeStage > 115 && !gPickProbeExitPending && gExitProbeDestination[0] == '\0') finishPickProbe();
+    // The exit and stairs probes launch into the boot itself and must live
+    // through its overlay switches, so only the plain pick probe dies here.
+    if (!on && gPickProbeStage > 115 && !gPickProbeExitPending && gExitProbeDestination[0] == '\0'
+        && !gStairsProbe) {
+        finishPickProbe();
+    }
+}
+
+void takeScriptedModalSnapshot()
+{
+    gScriptedModalSnapshotPending = true;
+    renderPresent();
+    // The 3D path captures its back buffer before swapping. The 2D path
+    // can still read its indexed surface after the present.
+    if (gScriptedModalSnapshotPending) {
+        gScriptedModalSnapshotPending = false;
+        takeSnapshot(true);
+    }
 }
 
 // Ctrl+F11: the window between 16:9 and 21:9. The engine sizes its screen once
@@ -4787,7 +5174,7 @@ const char* activeRendererName()
 bool menuSnapshotRequested() { return gMenuSnapshot; }
 bool menuWithoutWideArt() { return gMenuWithoutWideArt; }
 
-bool takeSnapshot()
+bool takeSnapshot(bool scriptedInput)
 {
     // 157: the capture (a draw, a readback, a PNG) is the test game's own work;
     // on newr1 it put 400 ms into the load time before the first frame.
@@ -5061,6 +5448,7 @@ bool takeSnapshot()
         "  \"still_snapshot\": %s,\n"
         "  \"combat_fixture\": {\"phase\":\"%s\",\"in_combat\":%s,\"player_turn\":%s,\"enemy_turn\":%s,\"scene_availability\":\"%s\"},\n"
         "  \"snapshot_run\": \"%s\",\n"
+        "  \"scripted_input\": %s,\n"
         "  \"view_tile\": %d,\n"
         "  \"preview_requested\": %s,\n"
         "  \"scene_3d_enabled\": %s,\n"
@@ -5110,6 +5498,7 @@ bool takeSnapshot()
         isInCombat() && _combat_whose_turn() != gDude ? "true" : "false",
         scene::availability(),
         gSnapshotRun,
+        scriptedInput ? "true" : "false",
         gCenterTile,
         previewRequested ? "true" : "false",
         scene::enabled() ? "true" : "false",

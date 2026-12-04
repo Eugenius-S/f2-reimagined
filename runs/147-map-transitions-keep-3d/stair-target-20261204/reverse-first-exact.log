@@ -1,0 +1,5 @@
+stairs scan: ladder up at 17072 destMap=0 destBuiltTile=738212623
+stairs scan: ladder up at 18712 destMap=0 destBuiltTile=201346883
+stairs selected: source=KLARATCV/e2/17072 id=5238 pid=0200008b approach=17272 dest=map11/e1/15119
+probe done: hero tile=17272 busy=0 scene=available
+stairs probe failed: no usable point on selected stairs=17072

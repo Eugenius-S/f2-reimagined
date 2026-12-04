@@ -1413,7 +1413,7 @@ int doPreferences(bool animated)
         }
 
         renderPresent();
-        if (devtools::scriptedInputTakeSnapshotRequest()) devtools::takeSnapshot();
+        if (devtools::scriptedInputTakeSnapshotRequest()) devtools::takeSnapshot(true);
         sharedFpsLimiter.throttle();
     }
 

@@ -163,6 +163,21 @@ try {
     Set-Content -LiteralPath $watch -Value 'first-3d-capture result=pass map=arcaves elevation=1 hero=30297 status=snapshot: devshot-arrival.json'
     Check ($null -eq (Find-SnapshotExitArrival $probe $watch 'arcaves' @($candidate))) 'a same-map capture on another floor passed'
 
+    Set-Content -LiteralPath $probe -Value "$pass load=3"
+    Set-Content -LiteralPath $watch -Value @(
+        'first-3d-frame-capture result=pass status=snapshot: devshot-arrival.json load=2',
+        'first-3d-capture result=pass map=arcaves elevation=0 hero=28707 status=snapshot: devshot-arrival.json'
+    )
+    $arrivalMetadata.view = 'vanilla-framebuffer'
+    $arrivalMetadata.image = 'scr00011.png'
+    Write-Arrival
+    $gameShots = Join-Path $testRoot 'shots\game'
+    New-Item -ItemType Directory -Path $gameShots -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $gameShots $arrivalMetadata.image) -Value 'synthetic frame'
+    Check ($null -eq (Find-SnapshotExitArrival $probe $watch 'arcaves' @($candidate) $testRoot)) 'old load and arrival preview replaced the presented frame'
+    Add-Content -LiteralPath $watch -Value 'first-3d-frame-capture result=pass status=snapshot: devshot-arrival.json load=3'
+    Check ((Find-SnapshotExitArrival $probe $watch 'arcaves' @($candidate) $testRoot).Name -eq $candidate.Name) 'the displayed frame from the matching load was not found'
+
     Write-Host "snapshot-output: $script:checks checks passed"
     $global:LASTEXITCODE = 0
 } finally {
