@@ -565,6 +565,23 @@ class InstallTests(LauncherFixture):
         self.assertFalse(launcher.exists())
         self.assertFalse(settings.exists())
 
+    def test_failed_first_install_restores_the_original_art_and_clears_introduced_art(self):
+        for name in (*REQUIRED, "version.txt"):
+            (self.root / name).unlink()
+        splash = self.root / "data/art/splash/splash0.rix"
+        splash.parent.mkdir(parents=True)
+        splash.write_bytes(b"existing loose splash")
+        self.payload[splash.relative_to(self.root).as_posix()] = b"packaged splash"
+        self.package()
+        with read_lock(splash):
+            code, output = self.run_launcher()
+        self.assertNotEqual(code, 0, output)
+        self.assertIn("previous build was restored in full", output)
+        self.assertFalse((self.root / ART).exists())
+        self.assertFalse((self.root / "version.txt").exists())
+        self.assertEqual(splash.read_bytes(), b"existing loose splash")
+        self.assertFalse((self.root / "f2reimagined-backups/update-in-progress.txt").exists())
+
     def test_uninstall_preserves_junction_targets_and_unbound_settings(self):
         code, output = self.run_launcher()
         self.assertEqual(code, 0, output)

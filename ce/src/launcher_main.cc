@@ -1135,7 +1135,6 @@ bool backupInstalledBuild(const fs::path& root, const std::string& version,
         logf("cannot create build backup: %s", error.message().c_str());
         return false;
     }
-    bool savedAny = false;
     auto files = buildFiles();
     files.push_back(kAssetReceipt);
     for (const std::string& name : files) {
@@ -1146,11 +1145,6 @@ bool backupInstalledBuild(const fs::path& root, const std::string& version,
             logf("cannot back up %s: %s", name.c_str(), error.message().c_str());
             return false;
         }
-        savedAny = true;
-    }
-    if (!savedAny) {
-        log("no installed build files were available to back up");
-        return false;
     }
     // The package overlays these paths. Other files in the same player
     // directories were never part of this transaction.
@@ -3399,7 +3393,7 @@ int runConsole(Options options)
         }
         std::string keptBackup;
         bool refill = installedGamePresent && packageVersion == installedVersion;
-        bool journaling = installedGamePresent;
+        bool journaling = installedGamePresent || hasArt;
         std::vector<launcher_update::PendingPath> intended;
         if (journaling) {
             auto add = [&](const std::string& name) {
@@ -3487,6 +3481,10 @@ int runConsole(Options options)
                 "close the program holding it and retry recovery");
         }
         fs::remove_all(work, error);
+        if (journaling && !installedGamePresent) {
+            // The pre-install snapshot is for crash recovery and has no playable mod to roll back to.
+            fs::remove_all(launcher_update::backupsRoot(root) / fs::u8path(keptBackup), error);
+        }
         // A refill keeps every backup there was: it changed no version, so
         // no older rollback point becomes stale because of it.
         if (!refill) cleanOlderBuildLeftovers(root, keptBackup);
