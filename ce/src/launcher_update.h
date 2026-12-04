@@ -184,37 +184,15 @@ inline bool readUpdatePaths(const fs::path& manifest, std::vector<PendingPath>* 
     return false;
 }
 
-// A running exe cannot be overwritten but can be renamed: the old copy moves
-// aside (deleted on the next run) and the new one takes its name.
-inline bool copyLauncherFile(const fs::path& source, const fs::path& target)
-{
-    std::error_code error;
-    if (fs::copy_file(source, target, fs::copy_options::overwrite_existing, error)) return true;
-
-    fs::path aside = target;
-    aside += ".old";
-    fs::remove(aside, error);
-    if (error) return false;
-    fs::rename(target, aside, error);
-    if (error) return false;
-    fs::copy_file(source, target, fs::copy_options::overwrite_existing, error);
-    std::error_code ignored;
-    if (error) {
-        fs::rename(aside, target, ignored);
-        return false;
-    }
-    // A running launcher keeps this file open until its next start.
-    fs::remove(aside, ignored);
-    return true;
-}
-
 using HashFn = std::function<bool(const fs::path&, std::string*)>;
+using ReplaceLauncherFn = bool (*)(const fs::path&, const fs::path&);
+inline constexpr const char* kAssetReceipt = "f2r-installed-assets.txt";
 
 // Copy one regular file of the saved build back into the game folder.  The
 // launcher takes the rename-aside path (kRootLauncher in launcher_main.cc;
 // the name is ASCII, and the backup folder names are sanitized ASCII too).
 inline bool restoreBuildFile(const fs::path& backupFolder, const fs::path& gameRoot,
-    const std::string& name, const HashFn& hash, std::string* blockedFile)
+    const std::string& name, const HashFn& hash, std::string* blockedFile, ReplaceLauncherFn replaceLauncher)
 {
     fs::path source = backupFolder / fs::u8path(name);
     std::error_code error;
@@ -225,8 +203,8 @@ inline bool restoreBuildFile(const fs::path& backupFolder, const fs::path& gameR
         std::string saved, current;
         if (hash(source, &saved) && hash(target, &current) && saved == current) return true;
     }
-    bool ok = name == "Fallout 2 Reimagined.exe"
-        ? copyLauncherFile(source, target)
+    bool ok = name == "Fallout 2 Reimagined.exe" && replaceLauncher != nullptr
+        ? replaceLauncher(source, target)
         : (fs::copy_file(source, target, fs::copy_options::overwrite_existing, error), !error);
     if (!ok && blockedFile != nullptr) *blockedFile = name;
     return ok;
@@ -470,7 +448,7 @@ inline bool validateRecoveryPaths(const fs::path& backupFolder, const std::vecto
         const std::string& name = entry.relative;
         *blockedFile = name;
         bool owned = std::find(buildFiles.begin(), buildFiles.end(), name) != buildFiles.end()
-            || (name == "fallout2.cfg" && !entry.existed)
+            || name == kAssetReceipt || (name == "fallout2.cfg" && !entry.existed)
             || std::any_of(buildTrees.begin(), buildTrees.end(), [&](const std::string& tree) {
                 return name.rfind(tree + "/", 0) == 0;
             });
@@ -488,7 +466,7 @@ inline bool validateRecoveryPaths(const fs::path& backupFolder, const std::vecto
 // A pending restore only touches the paths listed before replacement.
 inline bool restoreSavedBuild(const fs::path& gameRoot, const fs::path& backupFolder,
     const std::vector<std::string>& buildFiles, const HashFn& hash,
-    std::vector<PendingPath> paths, std::string* blockedFile)
+    std::vector<PendingPath> paths, std::string* blockedFile, ReplaceLauncherFn replaceLauncher = nullptr)
 {
     bool legacy = paths.empty();
     if (legacy) {
@@ -509,7 +487,7 @@ inline bool restoreSavedBuild(const fs::path& gameRoot, const fs::path& backupFo
                 return false;
             }
             fs::create_directories(target.parent_path(), error);
-            if (!error && restoreBuildFile(backupFolder, gameRoot, entry.relative, hash, blockedFile)) continue;
+            if (!error && restoreBuildFile(backupFolder, gameRoot, entry.relative, hash, blockedFile, replaceLauncher)) continue;
         } else {
             // A directory at a file target is an obstruction, not a file we introduced.
             if (!fs::is_directory(target, error)) {

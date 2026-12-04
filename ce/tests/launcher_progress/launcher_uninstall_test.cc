@@ -44,7 +44,7 @@ int main()
     check(languageOf(english) == "english", "language read from [system]");
     check(languageOf("[other]\nlanguage=russian\n").empty(), "other sections are not the game language");
 
-    check(installedFiles().size() == 4 && installedFolders().size() == 3, "the removal lists");
+    check(installedFiles().size() == 4 && installedFolders().size() == 2, "the removal lists");
     for (const std::string& name : installedFiles()) {
         check(name != "master.dat" && name != "critter.dat" && name != "patch000.dat" && name != "fallout2.exe"
                 && name != "fallout2.cfg",

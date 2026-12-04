@@ -40,9 +40,11 @@ inline bool removeLauncherSettings(const std::filesystem::path& roamingAppData, 
     std::filesystem::path directory = settingsDirectory(roamingAppData);
     if (std::filesystem::remove(directory / "launcher.ini", *error) && removed != nullptr) *removed = true;
     if (*error) return false;
-    error->clear();
-    std::filesystem::remove(directory, *error); // Empty only; preserve any unrelated settings.
-    if (*error == std::errc::directory_not_empty) error->clear();
+    // Windows can report access denied when removing a nonempty directory.
+    if (std::filesystem::is_directory(directory, *error) && std::filesystem::is_empty(directory, *error))
+        std::filesystem::remove(directory, *error);
+    if (*error == std::errc::no_such_file_or_directory
+        || *error == std::errc::directory_not_empty) error->clear();
     return !*error;
 }
 
@@ -58,10 +60,10 @@ inline const std::vector<std::string>& installedFiles()
 inline constexpr const char* kWideMenuArt =
     "user-assets/fullscreen-20261028/wallpapers-selected/hires/menu/art__intrface__hr_mainmenu__d0_f0_21-9.png";
 
-// Folders only the mod makes: the 3D scene data, the old builds kept on update, the wide art.
+// Private folders created by the scene exporter and updater.
 inline const std::vector<std::string>& installedFolders()
 {
-    static const std::vector<std::string> names = {"mod-cache", "f2reimagined-backups", "user-assets/fullscreen-20261028"};
+    static const std::vector<std::string> names = {"mod-cache", "f2reimagined-backups"};
     return names;
 }
 

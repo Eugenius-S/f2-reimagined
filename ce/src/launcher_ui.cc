@@ -67,6 +67,7 @@ struct UiArgs {
 };
 
 struct ReleaseInfo {
+    unsigned request = 0;
     std::wstring version;
     std::wstring notes;
     std::wstring launcherHash;
@@ -123,9 +124,11 @@ bool g_translationFailed = false;
 bool g_logDragging = false;
 bool g_busy = false;
 bool g_haveRelease = false;
+unsigned g_releaseRequest = 0;
 std::wstring g_releaseError;
 bool g_installed = false;
 bool g_operationCompleted = false;
+bool g_uninstalling = false;
 bool g_closeAfterUninstall = false;
 bool g_rootBusy = false;
 Operation g_lastOperation = Operation::Install;
@@ -836,6 +839,7 @@ void startOperation(Operation operation)
         return;
     }
     saveSettings();
+    g_uninstalling = operation == Operation::Uninstall;
     g_operationCompleted = false;
     g_rootBusy = false;
     g_translationFailed = false;
@@ -871,11 +875,12 @@ void checkReleaseAsync()
         args.push_back(L"--release-info-url");
         args.push_back(g_args.releaseInfoUrl);
     }
-    std::thread([args = std::move(args)]() {
+    std::thread([args = std::move(args), request = ++g_releaseRequest]() {
         SECURITY_ATTRIBUTES security = {sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
         HANDLE readPipe = nullptr;
         HANDLE writePipe = nullptr;
         ReleaseInfo* info = new ReleaseInfo();
+        info->request = request;
         if (!CreatePipe(&readPipe, &writePipe, &security, 0)) {
             if (!PostMessageW(g_window, WM_RELEASE_INFO, 0, reinterpret_cast<LPARAM>(info))) delete info;
             return;
@@ -1009,6 +1014,46 @@ void createControl(HWND window, const wchar_t* klass, const wchar_t* title, DWOR
     if (control != nullptr && g_font != nullptr) SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(g_font), TRUE);
 }
 
+LRESULT CALLBACK choiceBoxProc(HWND control, UINT message, WPARAM wParam, LPARAM lParam,
+    UINT_PTR, DWORD_PTR)
+{
+    if (message == WM_PAINT || message == WM_PRINTCLIENT) {
+        PAINTSTRUCT paint = {};
+        HDC dc = message == WM_PAINT ? BeginPaint(control, &paint) : reinterpret_cast<HDC>(wParam);
+        RECT box = {};
+        GetClientRect(control, &box);
+        FillRect(dc, &box, g_editBackground);
+        const bool active = IsWindowEnabled(control) != FALSE;
+        const bool focused = GetFocus() == control && active;
+        const COLORREF trim = focused ? RGB(236, 190, 91) : RGB(140, 112, 69);
+        HBRUSH border = CreateSolidBrush(trim);
+        FrameRect(dc, &box, border);
+        POINT arrow[] = {{box.right - 17, box.bottom / 2 - 2},
+            {box.right - 9, box.bottom / 2 - 2}, {box.right - 13, box.bottom / 2 + 2}};
+        HGDIOBJ oldPen = SelectObject(dc, GetStockObject(NULL_PEN));
+        HGDIOBJ oldBrush = SelectObject(dc, border);
+        Polygon(dc, arrow, static_cast<int>(std::size(arrow)));
+        SelectObject(dc, oldBrush);
+        SelectObject(dc, oldPen);
+        DeleteObject(border);
+        wchar_t text[192] = {};
+        GetWindowTextW(control, text, static_cast<int>(std::size(text)));
+        box.left += 7;
+        box.right -= 23;
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, active ? RGB(234, 231, 218) : RGB(146, 146, 143));
+        HGDIOBJ font = SelectObject(dc, g_font);
+        DrawTextW(dc, text, -1, &box, DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+        SelectObject(dc, font);
+        if (message == WM_PAINT) EndPaint(control, &paint);
+        return 0;
+    }
+    const LRESULT result = DefSubclassProc(control, message, wParam, lParam);
+    if (message == WM_SETFOCUS || message == WM_KILLFOCUS || message == WM_ENABLE
+        || message == CB_SETCURSEL || message == CB_SHOWDROPDOWN) InvalidateRect(control, nullptr, FALSE);
+    return result;
+}
+
 void createControls(HWND window)
 {
     g_font = CreateFontW(18, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
@@ -1026,11 +1071,13 @@ void createControls(HWND window)
     createControl(window, L"BUTTON", L"Browse...", BS_OWNERDRAW, 642, 234, 130, 38, ID_BROWSE);
     g_browse = GetDlgItem(window, ID_BROWSE);
     createControl(window, L"STATIC", L"Text", SS_LEFT, 24, 286, 55, 24, ID_TEXT_LABEL);
-    createControl(window, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 80, 282, 278, 180, ID_RUSSIAN);
+    createControl(window, L"COMBOBOX", L"", CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL | WS_TABSTOP, 80, 282, 278, 180, ID_RUSSIAN);
     g_russian = GetDlgItem(window, ID_RUSSIAN);
     createControl(window, L"STATIC", L"Voice", SS_LEFT, 385, 286, 75, 24, ID_VOICE_LABEL);
-    createControl(window, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, 465, 282, 249, 150, ID_VOICE);
+    createControl(window, L"COMBOBOX", L"", CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_TABSTOP, 465, 282, 249, 150, ID_VOICE);
     g_voice = GetDlgItem(window, ID_VOICE);
+    SetWindowSubclass(g_russian, choiceBoxProc, 0, 0);
+    SetWindowSubclass(g_voice, choiceBoxProc, 0, 0);
     createControl(window, L"BUTTON", L"Restoration Project (official RPU release, a 900 MB download)",
         BS_OWNERDRAW | BS_NOTIFY, 24, 316, 690, 28, ID_RP);
     g_rp = GetDlgItem(window, ID_RP);
@@ -1145,8 +1192,7 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
             return reinterpret_cast<LRESULT>(g_editBackground);
         }
         SetTextColor(dc, RGB(228, 219, 191));
-        SetBkColor(dc, RGB(18, 25, 34));
-        SetBkMode(dc, OPAQUE);
+        SetBkMode(dc, TRANSPARENT);
         return reinterpret_cast<LRESULT>(g_background);
     }
     case WM_CTLCOLOREDIT:
@@ -1156,8 +1202,37 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
         SetBkColor(dc, RGB(8, 13, 19));
         return reinterpret_cast<LRESULT>(g_editBackground);
     }
+    case WM_MEASUREITEM: {
+        auto* item = reinterpret_cast<MEASUREITEMSTRUCT*>(lParam);
+        if (item->CtlType != ODT_COMBOBOX) break;
+        item->itemHeight = 20;
+        return TRUE;
+    }
     case WM_DRAWITEM: {
         DRAWITEMSTRUCT* item = reinterpret_cast<DRAWITEMSTRUCT*>(lParam);
+        if (item->CtlType == ODT_COMBOBOX) {
+            const bool selected = (item->itemState & ODS_SELECTED) != 0;
+            HBRUSH background = selected ? CreateSolidBrush(RGB(46, 54, 53)) : g_editBackground;
+            FillRect(item->hDC, &item->rcItem, background);
+            if (selected) DeleteObject(background);
+            if ((item->itemState & (ODS_FOCUS | ODS_NOFOCUSRECT)) == ODS_FOCUS) {
+                HBRUSH focus = CreateSolidBrush(RGB(140, 112, 69));
+                FrameRect(item->hDC, &item->rcItem, focus);
+                DeleteObject(focus);
+            }
+            if (item->itemID != static_cast<UINT>(-1)) {
+                const LRESULT size = SendMessageW(item->hwndItem, CB_GETLBTEXTLEN, item->itemID, 0);
+                if (size == CB_ERR) return TRUE;
+                std::wstring text(static_cast<size_t>(size) + 1, L'\0');
+                SendMessageW(item->hwndItem, CB_GETLBTEXT, item->itemID, reinterpret_cast<LPARAM>(text.data()));
+                RECT label = item->rcItem;
+                label.left += 5;
+                SetBkMode(item->hDC, TRANSPARENT);
+                SetTextColor(item->hDC, selected ? RGB(236, 210, 139) : RGB(234, 231, 218));
+                DrawTextW(item->hDC, text.c_str(), -1, &label, DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            }
+            return TRUE;
+        }
         if (item->CtlID == ID_RP || item->CtlID == ID_AUTO_UPDATE) {
             const bool enabled = (item->itemState & ODS_DISABLED) == 0;
             const bool checked = item->CtlID == ID_RUSSIAN ? g_russianInstall
@@ -1256,7 +1331,10 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
         if (LOWORD(wParam) == ID_GAME_ROOT && HIWORD(wParam) == EN_CHANGE) {
             if (!g_root || !g_play) return 0;
             fs::path root = chosenRoot();
-            if (g_args.gameRoot != root.wstring()) {
+            const bool changed = g_args.gameRoot != root.wstring();
+            if (changed) {
+                ++g_releaseRequest;
+                g_installedLauncherHash.clear();
                 g_args.gameRoot = root.wstring();
                 g_textWish.clear();
                 g_voiceWish.clear();
@@ -1272,7 +1350,7 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
             syncRpFromDisk();
             EnableWindow(g_install, !g_busy && valid);
             EnableWindow(g_remove, !g_busy && g_installed);
-            EnableWindow(g_play, !g_busy && g_installed && !rpRecoveryPending());
+            EnableWindow(g_play, !g_busy && g_installed && !rpRecoveryPending() && !updatePending());
         } else if (LOWORD(wParam) == ID_LANGUAGE && HIWORD(wParam) == BN_CLICKED) {
             HMENU menu = CreatePopupMenu();
             AppendMenuW(menu, MF_STRING | (g_uiLanguage == L"en" ? MF_CHECKED : 0), 1, L"English");
@@ -1362,6 +1440,7 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
         return 0;
     case WM_RELEASE_INFO: {
         std::unique_ptr<ReleaseInfo> info(reinterpret_cast<ReleaseInfo*>(lParam));
+        if (info->request != g_releaseRequest) return 0;
         g_releaseVersion = info->version;
         g_releaseNotes = info->notes;
         g_releaseLauncherHash = info->launcherHash;
@@ -1377,8 +1456,6 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
             EnableWindow(g_play, g_installed && !rpRecoveryPending() && !updatePending());
             EnableWindow(g_remove, g_installed);
             EnableWindow(g_install, true);
-            syncRussianFromDisk();
-            syncRpFromDisk();
             if (g_busy || g_operationCompleted || g_rootBusy) return 0;
             std::ifstream installed(gameRoot / L"version.txt");
             std::string installedVersion;
@@ -1440,6 +1517,7 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
             setStatus(result == 0 || g_translationFailed ? doneStatus(operation) : failedStatus(operation));
         }
         g_closeAfterUninstall = result == 0 && operation == Operation::Uninstall;
+        g_uninstalling = false;
         if (!g_closeAfterUninstall) saveSettings();
         // After a removal the launcher may be gone: nothing is left to run the release check or an install.
         const bool launcherLeft = fs::exists(exePath());
@@ -1448,8 +1526,11 @@ LRESULT CALLBACK launcherWindowProc(HWND window, UINT message, WPARAM wParam, LP
         if (g_closeAfterUninstall) PostMessageW(window, WM_CLOSE, 0, 0);
         return 0;
     }
+    case WM_CLOSE:
+        if (g_uninstalling) return 0;
+        break;
     case WM_DESTROY:
-        if (!g_closeAfterUninstall) saveSettings();
+        if (!g_uninstalling && !g_closeAfterUninstall) saveSettings();
         if (g_logo != nullptr) DeleteObject(g_logo);
         if (g_font != nullptr) DeleteObject(g_font);
         if (g_headingFont != nullptr) DeleteObject(g_headingFont);

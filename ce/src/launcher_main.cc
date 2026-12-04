@@ -31,6 +31,7 @@
 #include <iterator>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <chrono>
 #include <vector>
 
@@ -688,6 +689,10 @@ bool canReplaceLauncher(const fs::path& target)
     return regular;
 }
 
+bool rpContained(const fs::path& root, const fs::path& relative);
+bool ordinaryTree(const fs::path& root, const fs::path& relative);
+constexpr const char* kLauncherWork = "launcher-swap";
+
 // Reserve an unused name on the same volume. Never claim a pre-existing .old.
 fs::path reserveLauncherFile(const fs::path& root, const wchar_t* prefix)
 {
@@ -786,12 +791,21 @@ bool renameOpenedLauncher(HANDLE file, const fs::path& destination, BOOL replace
 bool copyLauncher(const fs::path& source, const fs::path& target)
 {
     std::error_code error;
-    const fs::path temporary = reserveLauncherFile(target.parent_path(), L"f2s");
+    const fs::path root = target.parent_path();
+    const fs::path work = launcher_update::backupsRoot(root) / kLauncherWork;
+    if (!rpContained(root, work.lexically_relative(root))) return false;
+    fs::create_directories(work, error);
+    if (error) return false;
+    const fs::path temporary = reserveLauncherFile(work, L"f2s");
     if (temporary.empty()) {
         logf("  %s: cannot stage update (%lu)", kRootLauncher, GetLastError());
         return false;
     }
     fs::copy_file(source, temporary, fs::copy_options::overwrite_existing, error);
+    // The ordinary case can publish atomically. Windows refuses that rename
+    // over a mapped image, whose old copy must move aside first.
+    if (!error && MoveFileExW(temporary.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        return true;
     fs::path aside;
     HANDLE oldFile = INVALID_HANDLE_VALUE;
     bool moved = false;
@@ -801,7 +815,7 @@ bool copyLauncher(const fs::path& source, const fs::path& target)
         if (oldFile == INVALID_HANDLE_VALUE && openError != ERROR_FILE_NOT_FOUND)
             error = std::error_code(openError, std::system_category());
         if (oldFile != INVALID_HANDLE_VALUE) {
-            aside = reserveLauncherFile(target.parent_path(), L"f2r");
+            aside = reserveLauncherFile(work, L"f2r");
             if (aside.empty() || !renameOpenedLauncher(oldFile, aside, TRUE))
                 error = std::error_code(GetLastError(), std::system_category());
             else moved = true;
@@ -913,6 +927,175 @@ const std::vector<std::string>& buildTrees()
     return names;
 }
 
+std::string readWholeFile(const fs::path& path);
+bool rpRelativePath(const std::string& path);
+bool validSha256(const std::string& value);
+
+constexpr const char* kAssetOriginals = "asset-originals";
+using launcher_update::kAssetReceipt;
+
+struct AssetRecord {
+    std::string installed;
+    std::string original;
+};
+using AssetReceipt = std::map<std::string, AssetRecord>;
+
+// Exact legacy inventory from the fixed wide-art release asset.
+constexpr std::pair<const char*, const char*> kLegacyArt[] = {
+    {"data/art/russian/splash/splash0.rix", "b5a21b9ee1509643210c63098343d4c0a0c62857003213823b65c73d2abfd765"},
+    {"data/art/russian/splash/splash1.rix", "0b5a29249507072805f3cec1481d4cd95a7fd6e442d8279b29f9b5a885c6ce03"},
+    {"data/art/russian/splash/splash2.rix", "17243feefb8219d21655b92e77279259f938a6e5291139d900cce4d297ff5999"},
+    {"data/art/russian/splash/splash3.rix", "ed20a222b5c36b681396c03a66e3510459a175e95a7d0cb3a2671c2af390a36a"},
+    {"data/art/russian/splash/splash4.rix", "3aa3d9332f922cf399a8a8a79ec7b51a7cba8648e63a8836edd619b9d233da99"},
+    {"data/art/russian/splash/splash5.rix", "d5f5ffc96cc03803fea3e71ae45a268f42feca60b679285606611c9acae2e030"},
+    {"data/art/russian/splash/splash6.rix", "c25da12b566c83bdc4207711cb932da3be763cd871d4a814f4d35e664d10891f"},
+    {"data/art/splash/splash0.rix", "2546d8eab48b1c9d330fc7057b0e43dd6d4c487c9565c3ee683e0dc324e67768"},
+    {"data/art/splash/splash1.rix", "b17645a40eb24c071741800882fdb64f0ccd24fc0f6d5dc25fdcf270cfa77a7f"},
+    {"data/art/splash/splash2.rix", "995843271e679e730ac94adfa6fcd71f6bb56b2defd7cf27c720cfe00a58a876"},
+    {"data/art/splash/splash3.rix", "36c7d5ab3f59fbcf345eeb713363f3675e855700bdbee0c3110020fcec6b7fd2"},
+    {"data/art/splash/splash4.rix", "127fa55acef08acd213e6fa63e5eab181cd1a9401e9b9b7b732641019f708161"},
+    {"data/art/splash/splash5.rix", "b4b59a3e6585e2fd56c6e5255853ccd1ccc5861167ffbad315637287db988320"},
+    {"data/art/splash/splash6.rix", "83660ae32c768e002ad5329079027cb60a82a941fc847db281b7bb34b0cb0bc5"},
+    {"user-assets/fullscreen-20261028/wallpapers-selected/common/death/death.png", "086eb6704ab3e48d69c24ae0de6baa35dd7100335d3e5602cfcf43c75c695cdf"},
+    {launcher_uninstall::kWideMenuArt, "95bab3c4fe6bbd2cfa3b29812597bfd976fd1e553d62b141ef5ede2dc4bfd943"},
+};
+
+bool validAssetPath(const std::string& name)
+{
+    return rpRelativePath(name) && std::any_of(buildTrees().begin(), buildTrees().end(),
+        [&](const std::string& folder) { return name.rfind(folder + "/", 0) == 0; });
+}
+
+bool readAssetReceipt(const fs::path& root, AssetReceipt* assets)
+{
+    if (!rpContained(root, kAssetReceipt)) return false;
+    std::error_code error;
+    if (!fs::exists(root / kAssetReceipt, error)) return !error;
+    std::ifstream file(root / kAssetReceipt, std::ios::binary);
+    std::string line;
+    if (!std::getline(file, line) || line != "F2R assets 1") return false;
+    std::set<std::wstring> paths;
+    while (std::getline(file, line)) {
+        size_t first = line.find(' ');
+        size_t second = first == std::string::npos ? first : line.find(' ', first + 1);
+        if (second == std::string::npos) return false;
+        std::string installed = line.substr(0, first);
+        std::string original = line.substr(first + 1, second - first - 1);
+        std::string name = line.substr(second + 1);
+        if (!validSha256(installed) || (original != "-" && !validSha256(original)) || !validAssetPath(name)
+            || !paths.insert(launcher_uninstall::normalizedPath(fs::u8path(name))).second) return false;
+        assets->emplace(std::move(name), AssetRecord{std::move(installed), std::move(original)});
+    }
+    return file.eof();
+}
+
+bool writeAssetReceipt(const fs::path& root, const AssetReceipt& assets)
+{
+    std::string receipt = "F2R assets 1\n";
+    for (const auto& [name, record] : assets) receipt += record.installed + " " + record.original + " " + name + "\n";
+    return launcher_uninstall::writeFileAtomic(root / kAssetReceipt, receipt, nullptr);
+}
+
+bool matchesHash(const fs::path& file, const std::string& expected)
+{
+    std::string actual;
+    return sha256File(file, &actual) && actual == expected;
+}
+
+bool removeIdentifiedLauncherAlias(const fs::path& root, const fs::path& reference)
+{
+    std::string identity;
+    if (!sha256File(reference, &identity)) return true;
+    const fs::path alias = root / kZipLauncher;
+    if (!rpContained(root, kZipLauncher) || !matchesHash(alias, identity)) return true;
+    std::error_code error;
+    fs::remove(alias, error);
+    if (error) logf("  cannot remove %s (%s)", kZipLauncher, error.message().c_str());
+    return !error;
+}
+
+bool recordAsset(const fs::path& root, const fs::path& stage, const std::string& name, AssetReceipt* assets)
+{
+    const fs::path relative = fs::u8path(name);
+    if (!validAssetPath(name) || !rpContained(root, relative)) return false;
+    std::string incoming;
+    if (!sha256File(stage / relative, &incoming)) return false;
+    std::string original = "-";
+    std::error_code error;
+    if (fs::exists(root / relative, error)) {
+        std::string current;
+        if (!sha256File(root / relative, &current)) return false;
+        const auto previous = assets->find(name);
+        if (previous != assets->end() && previous->second.installed == current) {
+            original = previous->second.original;
+        } else if (!std::any_of(std::begin(kLegacyArt), std::end(kLegacyArt),
+                [&](const auto& legacy) { return name == legacy.first && current == legacy.second; })) {
+            original = current;
+            const fs::path stored = launcher_update::backupsRoot(root) / kAssetOriginals / original;
+            if (!rpContained(root, stored.lexically_relative(root))) return false;
+            fs::create_directories(stored.parent_path(), error);
+            if (error) return false;
+            if (!fs::exists(stored, error)) {
+                const fs::path temporary = reserveLauncherFile(stored.parent_path(), L"f2a");
+                if (error || temporary.empty()) return false;
+                fs::copy_file(root / relative, temporary, fs::copy_options::overwrite_existing, error);
+                if (error || !matchesHash(temporary, original)
+                    || !MoveFileExW(temporary.c_str(), stored.c_str(), MOVEFILE_WRITE_THROUGH)) {
+                    fs::remove(temporary, error);
+                    return false;
+                }
+            }
+            if (!matchesHash(stored, original)) return false;
+        }
+    } else if (error) {
+        return false;
+    }
+    (*assets)[name] = {std::move(incoming), std::move(original)};
+    return true;
+}
+
+bool removeOwnedAssets(const fs::path& root)
+{
+    AssetReceipt assets;
+    if (!readAssetReceipt(root, &assets)) {
+        log("  asset receipt is unreadable; owned art cleanup cannot continue");
+        return false;
+    }
+    for (const auto& [name, hash] : kLegacyArt) assets.try_emplace(name, AssetRecord{hash, "-"});
+    for (const auto& [name, record] : assets) {
+        const fs::path relative = fs::u8path(name);
+        if (!rpContained(root, relative)) continue;
+        const fs::path target = root / relative;
+        std::error_code error;
+        if (!fs::exists(target, error) && !error) continue;
+        std::string actual;
+        if (!sha256File(target, &actual)) {
+            logf("  cannot read %s during removal", name.c_str());
+            return false;
+        }
+        if (actual != record.installed) continue;
+        if (record.original != "-" && record.original != actual) {
+            const auto original = launcher_update::backupsRoot(root) / kAssetOriginals / record.original;
+            if (!rpContained(root, original.lexically_relative(root)) || !matchesHash(original, record.original)
+                || !launcher_uninstall::writeFileAtomic(target, readWholeFile(original), nullptr)) {
+                logf("  cannot restore the original %s during removal", name.c_str());
+                return false;
+            }
+        } else if (record.original == "-") {
+            if (!fs::remove(target, error) && error) {
+                logf("  cannot remove %s (%s)", name.c_str(), error.message().c_str());
+                return false;
+            }
+            for (auto dir = target.parent_path(); dir != root; dir = dir.parent_path()) {
+                if (!fs::is_empty(dir, error) || error || !fs::remove(dir, error)) break;
+            }
+        }
+    }
+    std::error_code error;
+    fs::remove(root / kAssetReceipt, error);
+    return !error;
+}
+
 bool backupInstalledBuild(const fs::path& root, const std::string& version,
     const std::vector<launcher_update::PendingPath>& intended, std::string* folderName)
 {
@@ -953,7 +1136,9 @@ bool backupInstalledBuild(const fs::path& root, const std::string& version,
         return false;
     }
     bool savedAny = false;
-    for (const std::string& name : buildFiles()) {
+    auto files = buildFiles();
+    files.push_back(kAssetReceipt);
+    for (const std::string& name : files) {
         fs::path source = root / name;
         if (!fs::exists(source, error) && !error) continue;
         if (!error) fs::copy_file(source, backup / name, fs::copy_options::none, error);
@@ -967,21 +1152,15 @@ bool backupInstalledBuild(const fs::path& root, const std::string& version,
         log("no installed build files were available to back up");
         return false;
     }
-    for (const std::string& name : buildTrees()) {
-        fs::path source = root / fs::u8path(name);
-        if (!fs::is_directory(source, error)) {
-            if (error && error != std::errc::no_such_file_or_directory) return false;
-            continue;
-        }
-        fs::create_directories(backup / fs::u8path(name).parent_path(), error);
+    // The package overlays these paths. Other files in the same player
+    // directories were never part of this transaction.
+    for (const auto& entry : intended) {
+        if (!entry.existed || !validAssetPath(entry.relative)) continue;
+        const fs::path name = fs::u8path(entry.relative);
+        fs::create_directories((backup / name).parent_path(), error);
+        if (!error) fs::copy_file(root / name, backup / name, fs::copy_options::none, error);
         if (error) {
-            logf("cannot prepare the backup folder for %s: %s", name.c_str(), error.message().c_str());
-            return false;
-        }
-        fs::copy(source, backup / fs::u8path(name),
-            fs::copy_options::recursive | fs::copy_options::overwrite_existing, error);
-        if (error) {
-            logf("cannot back up %s: %s", name.c_str(), error.message().c_str());
+            logf("cannot back up %s: %s", entry.relative.c_str(), error.message().c_str());
             return false;
         }
     }
@@ -1002,23 +1181,50 @@ void cleanOlderBuildLeftovers(const fs::path& root, const std::string& keptBacku
 {
     std::error_code error;
     for (const fs::path& gone : launcher_uninstall::staleBackups(root / "f2reimagined-backups", keptBackup)) {
+        if (gone.filename() == kAssetOriginals || gone.filename() == kLauncherWork
+            || !ordinaryTree(root, gone.lexically_relative(root))) continue;
         fs::remove_all(gone, error);
         logf("  older backup %s: %s", gone.filename().string().c_str(), error ? error.message().c_str() : "removed");
     }
-    // Fails quietly while it is the running program; the next start takes it.
-    if (fs::remove(root / kZipLauncher, error)) logf("  %s: removed (the launcher is %s now)", kZipLauncher, kRootLauncher);
+    removeIdentifiedLauncherAlias(root, root / kRootLauncher);
+    if (!keptBackup.empty())
+        removeIdentifiedLauncherAlias(root, launcher_update::backupsRoot(root) / fs::u8path(keptBackup) / kRootLauncher);
+}
 
-    char tempPath[MAX_PATH] = {};
-    GetTempPathA(MAX_PATH, tempPath);
-    std::string own = std::to_string(GetCurrentProcessId());
-    auto dayAgo = fs::file_time_type::clock::now() - std::chrono::hours(24);
-    for (fs::directory_iterator it(tempPath, error), end; !error && it != end; it.increment(error)) {
-        std::string name = it->path().filename().string();
-        if (name.rfind("f2ce3d-", 0) != 0 || name.substr(name.rfind('-') + 1) == own) continue;
+void removeAbandonedLauncherSwaps(const fs::path& root)
+{
+    const fs::path work = launcher_update::backupsRoot(root) / kLauncherWork;
+    if (!rpContained(root, work.lexically_relative(root))) return;
+    std::error_code error;
+    for (fs::directory_iterator it(work, error), end; !error && it != end; it.increment(error)) {
+        const auto name = it->path().filename().native();
+        if ((name.rfind(L"f2s", 0) != 0 && name.rfind(L"f2r", 0) != 0)
+            || it->path().extension() != L".tmp"
+            || !rpContained(root, it->path().lexically_relative(root))) continue;
         std::error_code ignored;
-        if (!it->is_directory(ignored) || fs::last_write_time(it->path(), ignored) > dayAgo) continue;
-        fs::remove_all(it->path(), ignored);
+        if (it->is_regular_file(ignored)) fs::remove(it->path(), ignored);
     }
+}
+
+bool removeAbandonedUpdateDownloads(const fs::path& root)
+{
+    std::error_code error;
+    const fs::path temp = fs::temp_directory_path(error);
+    bool ok = !error;
+    for (fs::directory_iterator it(temp, error), end; !error && it != end; it.increment(error)) {
+        const fs::path filename = it->path().filename();
+        if (filename.native().rfind(L"f2ce3d-", 0) != 0
+            || !rpContained(temp, filename / "game-root.txt")) continue;
+        if (readWholeFile(it->path() / "game-root.txt") != root.generic_u8string()) continue;
+        if (!ordinaryTree(temp, filename)) {
+            ok = false;
+            continue;
+        }
+        std::error_code removed;
+        fs::remove_all(it->path(), removed);
+        if (removed) ok = false;
+    }
+    return ok && !error;
 }
 
 // 307: an update that died between replacement steps leaves newer files mixed
@@ -1040,7 +1246,7 @@ bool recoverInterruptedUpdate(const fs::path& root)
         backupFolder.c_str());
     std::error_code error;
     fs::path backup = root / launcher_update::kBackupsFolder / fs::u8path(backupFolder);
-    if (!fs::is_directory(backup, error)) {
+    if (!ordinaryTree(root, backup.lexically_relative(root)) || !fs::is_directory(backup, error)) {
         logf("recovery blocked: the backup f2reimagined-backups/%s is not there", backupFolder.c_str());
         return false;
     }
@@ -1057,8 +1263,14 @@ bool recoverInterruptedUpdate(const fs::path& root)
         return false;
     }
     std::string blocked;
+    for (const auto& entry : paths) {
+        if (!rpRelativePath(entry.relative) || !rpContained(root, fs::u8path(entry.relative))) {
+            logf("recovery blocked: %s is not a safe update target", entry.relative.c_str());
+            return false;
+        }
+    }
     if (!launcher_update::validateRecoveryPaths(backup, buildFiles(), buildTrees(), paths, &blocked)
-        || !launcher_update::restoreSavedBuild(root, backup, buildFiles(), sha256File, std::move(paths), &blocked)) {
+        || !launcher_update::restoreSavedBuild(root, backup, buildFiles(), sha256File, std::move(paths), &blocked, copyLauncher)) {
         logf("recovery blocked: %s could not be restored; the f2reimagined-backups folder is kept as it is",
             blocked.c_str());
         return false;
@@ -1083,6 +1295,10 @@ bool rollbackInstalledBuild(const fs::path& root)
     fs::path selected = launcher_update::repairBackup(root, currentVersion, &selectedVersion);
     if (selected.empty()) {
         log("no build different from the installed version is available for rollback");
+        return false;
+    }
+    if (!ordinaryTree(root, selected.lexically_relative(root))) {
+        log("rollback refused: the backup is redirected");
         return false;
     }
     fs::path manifest = selected / launcher_update::kCommittedManifestName;
@@ -1122,7 +1338,7 @@ bool rollbackInstalledBuild(const fs::path& root)
         return false;
     }
     std::string blocked;
-    if (!launcher_update::restoreSavedBuild(root, selected, buildFiles(), sha256File, {}, &blocked)) {
+    if (!launcher_update::restoreSavedBuild(root, selected, buildFiles(), sha256File, {}, &blocked, copyLauncher)) {
         logf("rollback failed: %s could not be restored; the backup stays as it is", blocked.c_str());
         return false;
     }
@@ -1368,6 +1584,18 @@ bool rpContained(const fs::path& root, const fs::path& relative)
         } else if (attributes & FILE_ATTRIBUTE_REPARSE_POINT) return false;
     }
     return true;
+}
+
+bool ordinaryTree(const fs::path& root, const fs::path& name)
+{
+    if (!rpContained(root, name)) return false;
+    std::error_code error;
+    if (!fs::exists(root / name, error)) return !error;
+    for (fs::recursive_directory_iterator it(root / name, error), end; !error && it != end; it.increment(error)) {
+        const DWORD attributes = GetFileAttributesW(it->path().c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
+    }
+    return !error;
 }
 
 bool rpPresent(const fs::path& path)
@@ -1905,6 +2133,10 @@ bool removeRussianTranslation(const fs::path& root)
         }
         log("  kept the unowned mods/rpu_russian.dat");
     }
+    if (launcher_uninstall::languageOf(readWholeFile(root / kCfg)) == "russian") {
+        if (!setLanguage(root, "english")) return false;
+        log("  game language set back to English");
+    }
     fs::path orderPath = root / "mods" / "mods_order.txt";
     if (fs::exists(orderPath, error)) {
         bool removed = false;
@@ -1924,10 +2156,6 @@ bool removeRussianTranslation(const fs::path& root)
         }
     }
     fs::remove(root / "mods", error); // only when empty
-    if (launcher_uninstall::languageOf(readWholeFile(root / kCfg)) == "russian") {
-        if (setLanguage(root, "english")) log("  game language set back to English");
-        else ok = false;
-    }
     return ok;
 }
 
@@ -2404,11 +2632,19 @@ bool removeLauncherSettings(const fs::path& root)
     wchar_t appData[32768] = {};
     DWORD size = GetEnvironmentVariableW(L"APPDATA", appData, static_cast<DWORD>(std::size(appData)));
     if (size == 0 || size >= std::size(appData)) return true;
-    const fs::path settings = launcher_uninstall::settingsDirectory(fs::path(appData)) / "launcher.ini";
+    const fs::path relative = launcher_uninstall::settingsDirectory({}) / "launcher.ini";
+    if (!rpContained(fs::path(appData), relative)) {
+        log("  preserving redirected launcher settings");
+        return true;
+    }
+    const fs::path settings = fs::path(appData) / relative;
     wchar_t configuredRoot[32768] = {};
     GetPrivateProfileStringW(L"launcher", L"game_root", L"", configuredRoot,
         static_cast<DWORD>(std::size(configuredRoot)), settings.c_str());
-    if (configuredRoot[0] != L'\0' && !launcher_uninstall::samePath(root, fs::path(configuredRoot))) {
+    if (configuredRoot[0] == L'\0') return true;
+    std::error_code pathError;
+    const fs::path canonicalRoot = fs::canonical(configuredRoot, pathError);
+    if (pathError || !launcher_uninstall::samePath(root, canonicalRoot)) {
         log("  preserving launcher settings because they point to a different game folder");
         return true;
     }
@@ -2425,11 +2661,40 @@ bool removeLauncherSettings(const fs::path& root)
 
 bool uninstallMod(const fs::path& root, const RootWriterLock& rootLock)
 {
+    if (!canReplaceLauncher(root / kRootLauncher)) return false;
+    for (const char* path : {"fallout2.cfg", "mods", "backup", "mod-cache", "f2reimagined-backups"}) {
+        if (!rpContained(root, path)) {
+            if (std::string_view(path) == "mods" && rpPresent(root / kRpManifest))
+                log("invalid installer manifest: the mods folder is redirected");
+            else
+                logf("  cannot remove the mod through redirected path %s", path);
+            return false;
+        }
+    }
+    for (const auto& name : launcher_uninstall::installedFiles()) {
+        if (!rpContained(root, fs::u8path(name))) {
+            logf("  cannot remove redirected file %s", name.c_str());
+            return false;
+        }
+    }
+    for (const auto& name : translationTargets()) {
+        if (!rpContained(root, fs::u8path(name))) {
+            logf("  cannot remove redirected translation file %s", name.c_str());
+            return false;
+        }
+    }
     if ((fs::exists(root / "mods/f2r-text-choice.txt") || fs::exists(root / "mods/f2r-voice-choice.txt"))
         && !changeTextTranslation(root, fs::exists(root / "mods/f2r-text-choice.txt") ? "original" : "", {},
             fs::exists(root / "mods/f2r-voice-choice.txt") ? "original" : "", true)) return false;
     if (!removeRestorationProject(root)) return false;
-    bool ok = true;
+    for (const auto& name : launcher_uninstall::installedFolders()) {
+        if (!ordinaryTree(root, fs::u8path(name))) {
+            logf("  cannot remove %s: the folder is redirected or unreadable", name.c_str());
+            return false;
+        }
+    }
+    if (!removeOwnedAssets(root)) return false;
+    bool ok = removeIdentifiedLauncherAlias(root, root / kRootLauncher);
     std::error_code error;
     log("removing the mod from the game folder:");
     for (const std::string& name : launcher_uninstall::installedFiles()) {
@@ -2452,8 +2717,20 @@ bool uninstallMod(const fs::path& root, const RootWriterLock& rootLock)
             logf("  removed the folder %s", name.c_str());
         }
     }
-    fs::remove(root / "user-assets", error); // only when nothing of the player's is left in it
-    if (!removeRussianTranslation(root)) ok = false;
+    bool legacyRussian = false;
+    launcher_uninstall::removeModLine(readWholeFile(root / "mods/mods_order.txt"), "rpu_russian.dat", &legacyRussian);
+    const fs::path russianDat = root / "mods/rpu_russian.dat";
+    if (legacyRussian && (!rpPresent(russianDat) || matchesHash(russianDat, kOfficialRussianHash))
+        && !removeRussianTranslation(root)) ok = false;
+    if (ok && !removeAbandonedUpdateDownloads(root)) {
+        log("  cannot clear the launcher download workspace");
+        ok = false;
+    }
+    if (ok && !removeLauncherSettings(root)) ok = false;
+    if (!ok) {
+        log("the mod is only partly removed; see the lines above and retry");
+        return false;
+    }
 
     // The launcher itself, last. Never assume that an ordinary .old file belongs to us.
     const fs::path launcher = root / kRootLauncher;
@@ -2487,7 +2764,6 @@ bool uninstallMod(const fs::path& root, const RootWriterLock& rootLock)
         }
         CloseHandle(file);
     }
-    if (ok && !removeLauncherSettings(root)) ok = false;
     log(ok ? (deferredLauncherRemoval
             ? "mod files removed; launcher removal is pending until the launcher closes"
             : "the mod is removed; your saves and the original Fallout 2 files were not touched")
@@ -2809,8 +3085,13 @@ int runConsole(Options options)
             static_cast<unsigned long>(rootLock.error()));
         return 1;
     }
+    if (!rpContained(root, launcher_update::kBackupsFolder)) {
+        log("f2reimagined-backups is redirected; close the launcher and remove the redirection before retrying");
+        return 1;
+    }
     bool recoveredPendingUpdate = launcher_update::markerExists(root);
     if (recoveredPendingUpdate && !recoverInterruptedUpdate(root)) return 1;
+    removeAbandonedLauncherSwaps(root);
     if (options.recoverBuildOnly || (options.rollback && recoveredPendingUpdate)) return 0;
 
     if (!options.installRp && !options.removeRp && !options.uninstall) {
@@ -3013,15 +3294,17 @@ int runConsole(Options options)
         // --- download and unpack ---
         if (installedVersion.empty()) logf("installing: none -> %s", remoteVersion.c_str());
         else logf("updating: %s -> %s", installedVersion.c_str(), remoteVersion.c_str());
-        char tempPath[MAX_PATH] = {};
-        GetTempPathA(MAX_PATH, tempPath);
-        fs::path work = fs::path(tempPath) / ("f2ce3d-" + std::to_string(GetCurrentProcessId()));
         std::error_code error;
-        fs::remove_all(work, error);
-        fs::create_directories(work, error);
-        fs::path zip = work / kZipAsset;
-        fs::path stage = work / "stage";
-        fs::create_directories(stage, error);
+        const fs::path temp = fs::temp_directory_path(error);
+        const fs::path work = temp / ("f2ce3d-" + std::to_string(GetCurrentProcessId())
+            + "-" + std::to_string(GetTickCount64()));
+        if (error || !fs::create_directory(work, error)) die("cannot create the update download workspace");
+        const fs::path zip = work / kZipAsset;
+        const fs::path stage = work / "stage";
+        if (!writeTextFile(work / "game-root.txt", root.generic_u8string()) || !fs::create_directory(stage, error)) {
+            fs::remove_all(work, error);
+            die("cannot prepare the update download workspace");
+        }
 
         std::string downloadError;
         logf("downloading %s", kZipAsset);
@@ -3082,12 +3365,38 @@ int runConsole(Options options)
 
         constexpr const char* kOptionalTrees[] = {"user-assets", "data/art/splash", "data/art/russian/splash"};
         for (const char* name : kOptionalTrees) {
-            if (!canInstallTreeIfPresent(stage, name, root)) {
+            if ((fs::exists(stage / name, error) && !ordinaryTree(root, name))
+                || error || !canInstallTreeIfPresent(stage, name, root)) {
                 fs::remove_all(work, error);
                 die("optional art folder is unavailable (%s); no game files were changed", name);
             }
         }
 
+        AssetReceipt assets;
+        if (!readAssetReceipt(root, &assets)) {
+            fs::remove_all(work, error);
+            die("the installed asset receipt is unreadable; no game files were changed");
+        }
+        bool hasArt = false;
+        std::vector<std::string> artPaths;
+        for (const std::string& tree : buildTrees()) {
+            const auto source = stage / fs::u8path(tree);
+            if (!fs::exists(source, error) && !error) continue;
+            for (fs::recursive_directory_iterator it(source, error), end; !error && it != end; it.increment(error)) {
+                if (!it->is_regular_file(error)) continue;
+                const auto name = it->path().lexically_relative(stage).generic_u8string();
+                if (!recordAsset(root, stage, name, &assets)) {
+                    fs::remove_all(work, error);
+                    die("cannot keep the original asset for %s; no game files were changed", name.c_str());
+                }
+                hasArt = true;
+                artPaths.push_back(name);
+            }
+            if (error) {
+                fs::remove_all(work, error);
+                die("cannot read the package art inventory; no game files were changed");
+            }
+        }
         std::string keptBackup;
         bool refill = installedGamePresent && packageVersion == installedVersion;
         bool journaling = installedGamePresent;
@@ -3106,20 +3415,10 @@ int runConsole(Options options)
             bool ready = add(kGameExe) && add("ce.dat") && add(kExporterExe) && add(kVersionTxt);
             if (ready && fs::exists(stage / kZipLauncher, error)) ready = add(kRootLauncher);
             ready = ready && !error;
-            for (const std::string& tree : buildTrees()) {
-                if (!ready) break;
-                auto source = stage / fs::u8path(tree);
-                if (!fs::exists(source, error) && !error) continue;
-                for (fs::recursive_directory_iterator it(source, error), end; !error && it != end; it.increment(error)) {
-                    if (it->is_regular_file(error)
-                        && !add(it->path().lexically_relative(stage).generic_u8string())) {
-                        ready = false;
-                        break;
-                    }
-                    if (error) break;
-                }
-                ready = ready && !error;
+            for (const auto& name : artPaths) {
+                if (ready) ready = add(name);
             }
+            if (ready && hasArt) ready = add(kAssetReceipt);
             if (ready && !fs::exists(root / kCfg, error) && !error && fs::exists(stage / kCfg, error)) {
                 intended.push_back({kCfg, false});
             }
@@ -3159,6 +3458,10 @@ int runConsole(Options options)
         }
         for (const char* name : kOptionalTrees) {
             if (!copyTreeIfPresent(stage, name, root)) stopUpdate();
+        }
+        if (hasArt && !writeAssetReceipt(root, assets)) {
+            log("  could not write the installed asset receipt");
+            stopUpdate();
         }
         if (fs::exists(root / kCfg)) {
             log("  fallout2.cfg: kept (the player's file is never overwritten)");
