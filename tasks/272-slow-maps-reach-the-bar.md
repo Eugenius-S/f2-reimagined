@@ -57,3 +57,18 @@ Next: Continue reducing the remaining walking spikes and isolate SFCHINA's
 separate CPU delay. The 80 FPS target and wider acceptance remain open.
 
 Check: [Matched receiver samples and profiler results](../runs/272-city-motion/README.md#shadow-receiver-checkpoint).
+
+### 2026-12-05 gpt (current motion fixes)
+
+Done: Removed the classic strip paint under the 3D world and clipped
+captured-text copies to the affected records. On `e3f68da2a`, Windows
+Release passed 39/39 CTest and 15 Verify checks. Eight controlled main and
+candidate views are pixel-identical. The 32-run candidate suite covers ten
+cities with 25 matched baseline pairs. The 80 FPS 1% low remains open.
+
+Next: Review the current fixes in draft PR 631. At the owner's stop, the
+remaining city repeats and the RGBA copy experiment were left pending.
+Klamath still misses the walking target, and the longer BHRNDDST walking
+interval needs a repeat. Whole-map load acceptance remains open.
+
+Check: [Matched city results and raw traces](../runs/272-city-motion/README.md#final-windows-city-runs).

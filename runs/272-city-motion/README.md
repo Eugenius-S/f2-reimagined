@@ -220,3 +220,177 @@ Removing the strip paint eliminated the measured hundred-millisecond
 scroll stalls. These two profiles each have one sample per route.
 Average FPS and late frame counts do not show a general speedup from this
 specific fix. Walking still misses the 80 FPS target.
+
+## Remaining frame time
+
+The Windows Release code at `46ace9278c949c9541858957ed1b6f6b425b5e01`
+passed 39/39 CTest cases. The clean executable SHA-256 is
+`f54445db60e9a8d428a8543f868b00ae3f76c16e16d19784b6e716a05f505c1c`.
+Movement timing uses the same product code with the isolated input and
+QPC instrumentation applied. The timed executable SHA-256 is
+`d2214d37c089cf20b863f07ee3479d9c6633b4c77f56e966523f8119ff00d43f`.
+
+[Per-frame OpenGL timestamps](gpu-cost.jsonl) come from separate profiling
+runs. The scene draws after the game's own update and overlay preparation.
+Submit-and-swap time can include driver waits for prior GPU work. The table
+counts samples above 12.5 ms and lists each maximum in parentheses.
+
+| Walk and edge scroll | GPU | Before draw | CPU submit and swap |
+| --- | ---: | ---: | ---: |
+| KLADWTWN | 4 (12.580 ms) | 3 (15.009 ms) | 70 (30.805 ms) |
+| SFCHINA | 0 (9.587 ms) | 217 (73.833 ms) | 0 (4.100 ms) |
+| NEWR1 | 0 (8.766 ms) | 164 (37.934 ms) | 0 (4.858 ms) |
+| VCTYCTYD | 0 (6.177 ms) | 10 (17.589 ms) | 0 (3.027 ms) |
+| NCR1 | 0 (9.317 ms) | 11 (18.116 ms) | 0 (2.463 ms) |
+| DENBUS1 | 0 (8.357 ms) | 0 (11.458 ms) | 7 (18.822 ms) |
+| GECKSETL | 0 (8.391 ms) | 0 (11.126 ms) | 6 (19.769 ms) |
+| MODMAIN | 0 (7.637 ms) | 4 (14.666 ms) | 0 (3.214 ms) |
+
+Klamath still benefits from reducing work in its receiver shaders and from
+tracking where the driver stalls. San Francisco and New Reno benefit first
+from reducing the pre-draw cost. The recorded slow spans include game
+input and overlay sync, plus object and light preparation on some frames.
+
+The [pacing trials](pacing-samples.jsonl) kept VSync at 1 and counted waits in the full present
+interval. In Klamath, waiting for the prior GPU fence at the beginning of
+present reduced the worst walking interval from 37.910 to 22.163 ms, while
+average FPS dropped from 94.39 to 56.18 and late intervals rose from 75 to
+447. Waiting after scene refresh left 264 late intervals and reduced the
+pan 1% low from 75.06 to 41.76 FPS. Deferring the overlay refresh alone had
+a clean single pan but more late walking intervals (172 versus 75). A
+second wall depth pass and spatial light-window bins also failed to
+improve both motion routes. The product diff keeps the shadow receiver
+reuse and the 3D strip-paint fix.
+
+## Floating text on the moving overlay
+
+[Overlay profiles](overlay-profiles.jsonl) split the contour scan, text,
+cursor and window paint on the same routes. SFCHINA spent 94.048 ms in
+1,192 contour visits, 984 empty, versus 1,446.540 ms on text and 1,101.909
+ms in window paint. NEWR1 spent 90.371 ms in 913 contour visits, versus
+750.089 ms on text and 1,615.192 ms in window paint. The contour scan
+remained below 0.36 ms per call. Neither route needed an outline index.
+
+The text detail profile separates projection and pixel copying.
+Projection took less than 2 ms over an entire walk. The copy and
+overwrite paths now skip text records outside the rectangles involved.
+The destination lookup builds entries only for ink that a copy can find
+in its pre-copy snapshot. Owner witnesses, coverage, palette values and
+overlap ordering still use the existing code.
+
+| Profiled route | Text blit before, total / max | Text blit after, total / max | 1% low before / after | Worst interval before / after |
+| --- | ---: | ---: | ---: | ---: |
+| SFCHINA walk and edge scroll | 1,182.549 / 9.776 ms | 265.781 / 1.569 ms | 22.93 / 41.25 FPS | 50.838 / 30.545 ms |
+| NEWR1 walk and edge scroll | 2,450.697 / 13.840 ms | 377.775 / 1.613 ms | 29.96 / 61.76 FPS | 36.329 / 20.407 ms |
+
+These are single on/off profiles in one executable. The after runs
+contained more text blit calls, 3,349 versus 3,013 in SFCHINA and 1,796
+versus 681 in NEWR1. The maximum full overlay sync fell from 28.172
+to 6.733 ms in SFCHINA and 18.243 to 5.020 ms in NEWR1.
+
+Three [unprofiled pairs on the same experimental executable](text-copy-pairs.jsonl)
+held their walk destinations and final camera centers. The following
+values cover the full movement intervals.
+
+| Route | Work mode | Average FPS | 1% low FPS | Over 12.5 ms | Worst interval |
+| --- | --- | ---: | ---: | ---: | ---: |
+| SFCHINA | Previous | 68.91-82.67 | 28.07-35.78 | 170-299 | 38.987-49.705 ms |
+| SFCHINA | Clipped | 78.20-86.60 | 38.56-43.35 | 183-252 | 27.087-31.074 ms |
+| NEWR1 | Previous | 71.34-101.78 | 37.13-60.74 | 65-346 | 17.881-30.103 ms |
+| NEWR1 | Clipped | 76.37-93.19 | 44.73-56.91 | 106-354 | 18.737-29.146 ms |
+
+SFCHINA improved its 1% low and worst interval in all three pairs. NEWR1
+improved in two pairs and fell back in the first. Its median 1% low rose
+from 42.85 to 54.16 FPS. Neither route met the 80 FPS gate.
+
+## Walking with the camera held
+
+The [separate Klamath stationary-camera series](stationary-walk.jsonl)
+kept center 22298 while the player walked 22705 to 18907. It is distinct
+from the walking-and-edge-scroll row.
+
+| Windows build | Average FPS | 1% low FPS | Over 12.5 ms | Worst interval |
+| --- | ---: | ---: | ---: | ---: |
+| Base | 97.63-100.02 | 30.63-34.75 | 72-80 | 31.371-34.241 ms |
+| Candidate | 104.96-112.85 | 56.11-64.79 | 20-38 | 17.467-22.247 ms |
+
+The first fresh base launch was refused at 30.25% CPU. The first row uses
+the earlier matching quiet base run and two fresh quiet repeats.
+
+## Renderer and scroll visual checks
+
+The clean main and candidate executables produced
+[eight pixel-identical deterministic pairs](final-visual.jsonl) at
+3440x1440/2x. The cases cover a turned low daylight angle, moonlight,
+visible cloud shadows, doors open, the unturned New Reno view, a laser
+with the dynamic-light fixture, and the fixed 2D and 3D scroll endpoints.
+Both runs of the laser fixture reported
+`EFFECT_LIGHT_CHECK PASS move/offset/hide/restore/lights-off/native-map`.
+The cloud image differs from the cloud-free day image, and the open-door
+image differs from the closed-door image.
+
+The separate live scroll probes reached the same SFCHINA endpoints. The
+left step in Classic moved 26504 to 26505. The turned 3D pan stopped at
+13814 with the same authored clip, hero cell and screen displacement.
+The live screenshots changed 4,972 and 572 pixels respectively. Their
+fixed endpoint recaptures were identical, while retaining the live probes
+as the evidence for movement and the stop.
+
+The three-spot Klamath automated fly tour covered nine views against the
+same RP scene cache. One live view differed in
+[72 pixels around an NPC hoof](tour-live-changed.jpg). The controlled
+rerun at tile 24292 with animations held was pixel-identical at all three
+turns. [Fixed tour summary](tour-still-changed.jpg).
+
+## Floating text release and screen checks
+
+The clean Windows Release executable at
+`e3f68da2ac9daf998edd4e2a981a6b30a4b55951` has SHA-256
+`da771c492501275ed5b3a0c725d41e0f2aee253cb59f1a4c3b05997de1abf6b8`.
+CTest passed all 39 cases. [Verify](https://github.com/Eugenius-S/f2-reimagined/actions/runs/47481948121)
+passed all 15 checks for this commit. The publish job was skipped.
+[All eight deterministic scenes](text-product-scenes.jsonl) were repeated
+with this executable and were pixel-identical to the clean main build.
+
+The [live text fixtures](text-product-fixtures.jsonl) use that Release
+build and the preceding clean scroll build on KLADWTWN e0, tile 25075,
+3440x1440 at 2x. The Russian bark shows 1,955 foreground pixels for the
+first line and 595 for its replacement in both builds. Both clear all
+visible runs at expiry. The English message log presents font 101 and
+preserves the real in-game date and HUD green (`75,213,31`) in both builds.
+These live scenes contain unrelated changing runs, so the fixture compares
+the requested text, coverage and replacement behavior.
+
+The turned bark confirmed the same visible and replacement pixels and a
+camera screen shift of `-28,50` in both logs. The snapshot wrapper refused
+both with `Sharp-on bark snapshot lacks a drawn font-101 pass`. An earlier
+inventory check also timed out at `engine_key=105` on both executables.
+Both screen checks remain incomplete.
+
+## Final Windows city runs
+
+The final candidate ran 32 quiet passes on ten cities, with pan and walk
+with edge scroll measured separately. The timed executable uses the
+`e3f68da2a` product code and diagnostic input/QPC patch. Its SHA-256 is
+`ada0f2ad05a1e6b536959f12c99f701d2e5566f41e5faea75bbebf94d37a2c8c`.
+The base snapshots identify their instrumentation worktree commit as
+`943c90a30`. Its tracked `ce/` source matches `d142a16ca`.
+
+[Full rows](text-product-routes.jsonl) record configuration, input, cells,
+host CPU and timings per run. They include 25 matched pairs, one pair with
+a different VCTYCTYD walking camera path, and six candidate runs still
+missing a matching baseline. The process ended after the final candidate
+pass at the owner's stop. Further paired repeats and the RGBA diagnostic
+were left pending. The [pan traces](text-product-pan.zip) and
+[walking traces](text-product-recenter.zip) retain the raw samples,
+including the nonmatched runs.
+
+Klamath improved average FPS and reduced late walking frames in all three
+pairs. Its 1% low remains 28.11-28.95 FPS while walking and edge scrolling.
+The two matched San Francisco walking passes reduced the worst interval
+from 132.953-137.062 ms to 29.131-32.288 ms, while late frame counts varied.
+New Reno's matched walking pair improved 26.51 to 55.99 FPS at the 1% low.
+BHRNDDST's one matched walking pair rose from one late frame to three and
+its worst interval went from 13.930 to 21.771 ms. A repeat is still needed
+to distinguish that change from run-to-run variance. The 80 FPS movement
+target remains open.
