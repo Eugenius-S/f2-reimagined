@@ -14,10 +14,10 @@ namespace owner_shot {
 // a second press saves the clean PNG, the marked PNG and the JSON with the
 // regions, Esc cancels.
 //
-// With the dev tools on, F9 stays the dev snapshot (the tours and the panel
-// keep their devshot format), so this handler runs after devtools::handleKey
-// and only answers the keys left over.
+// F12 and Ctrl+F12 are routed by the shared input loop, including modal screens.
+// F9 stays a dev snapshot when devtools are on.
 bool handleKey(int key);
+void requestPresentedMark();
 void requestPresentedShot();
 void captureRequestedPresentedShot();
 int observeKeyRelease(int scancode);

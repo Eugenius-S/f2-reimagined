@@ -30,10 +30,12 @@
 #include "../combat.h"
 #include "../dev_output.h"
 #include "../devtools/devtools.h"
+#include "../dinput.h"
 #include "../platform_compat.h"
 #include "../display_monitor.h"
 #include "../dialog.h"
 #include "../game_dialog.h"
+#include "../game.h"
 #include "../game_mouse.h"
 #include "../game_movie.h"
 #include "../kb.h"
@@ -151,6 +153,8 @@ bool gMarkDragPixelVerified = false;
 // the owner drags rectangles, Enter or a second press saves the clean PNG,
 // the marked PNG and the JSON with the regions, Esc cancels.
 bool gMarkMode = false;
+bool gPresentedMarkRequested = false;
+bool gMarkRestoreMouseCapture = false;
 bool gMarkF12Released = false;
 MarkRepeatGuard<SDL_NUM_SCANCODES> gMarkRepeatGuard;
 bool gMarkRestoreScrolling = false;
@@ -351,11 +355,11 @@ void assembleContext(ShotContext& out)
 
     // The object under the cursor, as the game's own pick reads the hex.
     out.cursorJson = "null";
-    {
+    if ((static_cast<unsigned int>(GameMode::getCurrentGameMode()) & ~(GameMode::kCombat | GameMode::kPlayerTurn)) == 0) {
         int mouseX = 0;
         int mouseY = 0;
         mouseGetPosition(&mouseX, &mouseY);
-        const int tile = tileFromScreenXY(mouseX, mouseY);
+        const int tile = windowGetAtPoint(mouseX, mouseY) == gIsoWindow ? tileFromScreenXY(mouseX, mouseY) : -1;
         if (tile >= 0 && gDude != nullptr) {
             for (Object* object = objectFindFirstAtLocation(gDude->elevation, tile);
                 object != nullptr; object = objectFindNextAtLocation()) {
@@ -458,6 +462,14 @@ void writeShotFiles(const std::string& imagePath, const std::string& sidecarPath
     launchEncodeThread(std::move(worker));
 }
 
+bool readPresentedFrame(std::vector<unsigned char>& pixels, int* width, int* height, std::string* failure)
+{
+    if (scene_renderer::isActive()) return scene_renderer::capturePresentedFrameBuffer(pixels, width, height, failure);
+    if (gSdlRenderer == nullptr || SDL_GetRendererOutputSize(gSdlRenderer, width, height) != 0 || *width <= 0 || *height <= 0) return false;
+    pixels.resize(static_cast<size_t>(*width) * *height * 4);
+    return SDL_RenderReadPixels(gSdlRenderer, nullptr, SDL_PIXELFORMAT_RGBA32, pixels.data(), *width * 4) == 0;
+}
+
 bool takeShot(bool presented = false)
 {
     namespace fs = std::filesystem;
@@ -516,12 +528,8 @@ bool takeShot(bool presented = false)
     int width = 0;
     int height = 0;
     std::string captureError;
-    if (presented && scene_renderer::isActive()) {
-        if (!scene_renderer::capturePresentedFrameBuffer(pixels, &width, &height, &captureError)) return false;
-    } else if (presented && gSdlRenderer != nullptr) {
-        if (SDL_GetRendererOutputSize(gSdlRenderer, &width, &height) != 0 || width <= 0 || height <= 0) return false;
-        pixels.resize(static_cast<std::size_t>(width) * height * 4);
-        if (SDL_RenderReadPixels(gSdlRenderer, nullptr, SDL_PIXELFORMAT_RGBA32, pixels.data(), width * 4) != 0) return false;
+    if (presented) {
+        if (!readPresentedFrame(pixels, &width, &height, &captureError)) return false;
     } else if (!readFrame(pixels, indexed, palette, &width, &height, &captureError)) {
         return false;
     }
@@ -558,6 +566,9 @@ bool takeShot(bool presented = false)
 bool freezeMarkTilePositions()
 {
     gMarkTilePositions.clear();
+    const unsigned int mode = static_cast<unsigned int>(GameMode::getCurrentGameMode());
+    if ((mode & ~(GameMode::kCombat | GameMode::kPlayerTurn)) != 0 || gDude == nullptr
+        || !scene::shouldPresent() || scene::activeView() != scene::View::Full) return false;
     if (gSdlSurface == nullptr) return false;
     scene_renderer::SpriteCardProjection projection;
     if (!scene_renderer::currentGameProjection(&projection)) return false;
@@ -568,7 +579,8 @@ bool freezeMarkTilePositions()
         if (!scene_renderer::spritePixelToGround(projection, px, py, &wx, &wz)) continue;
         double sx, sy;
         if (scene_renderer::staticScreenFromWorld(wx, 0.0, wz, &sx, &sy)
-            && sx >= 0 && sx < gSdlSurface->w && sy >= 0 && sy < gSdlSurface->h) {
+            && sx >= 0 && sx < gSdlSurface->w && sy >= 0 && sy < gSdlSurface->h
+            && windowGetAtPoint(static_cast<int>(sx), static_cast<int>(sy)) == gIsoWindow) {
             gMarkTilePositions[tile] = { static_cast<int>(sx), static_cast<int>(sy) };
         }
     }
@@ -578,12 +590,7 @@ bool freezeMarkTilePositions()
 // The regions under the dragged rectangles, read off the frozen camera.
 std::string buildRegionsJson()
 {
-    std::string out = "null";
-    if (gMarkRects.empty() || gDude == nullptr) return out;
-
-    if (gMarkTilePositions.size() != 40000) return out;
-
-    out = "[\n";
+    std::string out = "[\n";
     bool firstRegion = true;
     for (const MarkRect& rect : gMarkRects) {
         const int rx0 = std::min(rect.x0, rect.x1);
@@ -595,7 +602,7 @@ std::string buildRegionsJson()
         std::vector<int> tiles;
         std::vector<int> squares;
         std::vector<std::string> objectPieces;
-        for (int tile = 0; tile < 40000; ++tile) {
+        for (int tile = 0; tile < static_cast<int>(gMarkTilePositions.size()); ++tile) {
             const SDL_Point& point = gMarkTilePositions[tile];
             if (point.x < rx0 || point.x > rx1 || point.y < ry0 || point.y > ry1) continue;
             if (tiles.size() < kMaxRegionTiles) tiles.push_back(tile);
@@ -753,14 +760,9 @@ bool saveMark()
     return true;
 }
 
-void enterMarkMode()
+void enterMarkMode(bool presented = false)
 {
     if (gMarkMode) return;
-    if (!(scene_renderer::isActive() && scene::shouldPresent()
-            && scene::activeView() == scene::View::Full)) {
-        displayMonitorAddMessage(scene::menuStatusText("mark failed: the 3D view is not up", settings.system.language).c_str());
-        return;
-    }
 
     char stamp[32] = {};
     {
@@ -807,9 +809,20 @@ void enterMarkMode()
     std::vector<unsigned char> indexed;
     std::vector<unsigned char> palette;
     std::string failure;
-    if (!readFrame(pixels, indexed, palette, &gMarkWidth, &gMarkHeight, &failure)) {
+    if (!(presented ? readPresentedFrame(pixels, &gMarkWidth, &gMarkHeight, &failure)
+                    : readFrame(pixels, indexed, palette, &gMarkWidth, &gMarkHeight, &failure))) {
         displayMonitorAddMessage(scene::menuStatusText("mark failed: capture unavailable", settings.system.language).c_str());
         return;
+    }
+    if (!indexed.empty()) {
+        pixels.resize(indexed.size() * 4);
+        for (size_t i = 0; i < indexed.size(); ++i) {
+            const size_t entry = static_cast<size_t>(indexed[i]) * 3;
+            pixels[i * 4] = palette[entry];
+            pixels[i * 4 + 1] = palette[entry + 1];
+            pixels[i * 4 + 2] = palette[entry + 2];
+            pixels[i * 4 + 3] = 255;
+        }
     }
     if (gSdlSurface == nullptr || gSdlSurface->w <= 0 || gSdlSurface->h <= 0) {
         displayMonitorAddMessage(scene::menuStatusText("mark failed: capture unavailable", settings.system.language).c_str());
@@ -835,6 +848,8 @@ void enterMarkMode()
     gMarkRepeatGuard.begin(gPressedPhysicalKeys);
     gMarkRestoreScrolling = gmouse_scrolling_is_enabled();
     _gmouse_disable_scrolling();
+    gMarkRestoreMouseCapture = mouseDeviceIsCaptured();
+    if (gMarkRestoreMouseCapture) mouseDeviceSetCaptured(false);
     // No monitor message here: the game floats the last monitor message over
     // the map view and the next frames' pictures, and the clean capture must
     // stay clean of it. The hint lives in draw().
@@ -843,8 +858,9 @@ void enterMarkMode()
 
 void exitMarkMode()
 {
-    const bool hadRects = !gMarkRects.empty() || gMarkDragging;
     gMarkMode = false;
+    if (gMarkRestoreMouseCapture) mouseDeviceSetCaptured(true);
+    gMarkRestoreMouseCapture = false;
     if (gMarkRestoreScrolling) _gmouse_enable_scrolling();
     gMarkRestoreScrolling = false;
     gMarkClean.clear();
@@ -857,14 +873,12 @@ void exitMarkMode()
     // the next refresh re-blits over them, under the interface windows nothing
     // ever does. Re-blit the screen once, or the last mark stays on the
     // bottom panel forever.
-    if (hadRects) {
-        Rect screen;
-        screen.left = _scr_size.left;
-        screen.top = _scr_size.top;
-        screen.right = _scr_size.right;
-        screen.bottom = _scr_size.bottom;
-        windowRefreshAll(&screen);
-    }
+    Rect screen;
+    screen.left = _scr_size.left;
+    screen.top = _scr_size.top;
+    screen.right = _scr_size.right;
+    screen.bottom = _scr_size.bottom;
+    windowRefreshAll(&screen);
 }
 
 // The scripted input's fake mouse device (preferences_probe.h): its events
@@ -935,9 +949,18 @@ void requestPresentedShot()
     gPresentedShotRequested = true;
 }
 
+void requestPresentedMark()
+{
+    gPresentedMarkRequested = true;
+}
+
 void captureRequestedPresentedShot()
 {
     devtools::dialogFixtureBeforePresent();
+    if (gPresentedMarkRequested) {
+        gPresentedMarkRequested = false;
+        enterMarkMode(true);
+    }
     if (!gPresentedShotRequested) return;
     gPresentedShotRequested = false;
     if (!takeShot(true)) {
@@ -947,8 +970,7 @@ void captureRequestedPresentedShot()
 
 bool handleKey(int key)
 {
-    // The owner's shot key. The dev tools' handler runs first: with them on,
-    // F9 stays the dev snapshot and never reaches here.
+    // F9 stays the dev snapshot when devtools consume it.
     if (gMarkMode) {
         // The mark holds the whole input: the game gets nothing.
         //

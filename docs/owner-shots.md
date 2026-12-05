@@ -59,13 +59,15 @@ on), and the PNG encode plus the two file writes run on a worker thread.
 
 ## Regions (the mark)
 
-Ctrl+F9 or Alt+F9 enters the mark: the game holds on the frozen frame, the
+Ctrl+F12 enters the mark on the current screen: the game holds on the frozen frame, the
 owner drags one or more rectangles over the defect, Enter or a second press
 saves, Esc cancels. The files: the clean PNG, the marked PNG
 (`...-marked.png`, the red outlines on the clean capture) and the JSON with
 a `regions` list - each region's pixel rect, the hexes whose centers fall
 inside it (`tiles`), the square tiles covered (`squares`) and the objects
 under those hexes (`objects`: prototype id, name, object type, tile). When
+the map is covered by a menu or is not a local 3D scene, the screen rectangle
+is still recorded and the map lists are empty. When
 the batch has marked shots, start from `regions` and the objects listed in
 them: they name the defect's place and pieces without opening the picture;
 the clean PNG and the marked PNG sit next to the JSON.

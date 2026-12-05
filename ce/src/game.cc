@@ -121,6 +121,8 @@ static GameState gGameState = GameState::Normal;
 // 0x5186BC game_in_mapper
 static bool gIsMapper = false;
 
+bool gameIsMapper() { return gIsMapper; }
+
 // 0x5186C0 game_global_vars
 int* gGameGlobalVars = nullptr;
 
@@ -978,9 +980,6 @@ int gameHandleKey(int eventCode, bool isInCombatMode)
     case KEY_F1:
         soundPlayFile("ib1p1xx1");
         showHelp();
-        break;
-    case KEY_F2:
-        gameSoundSetMasterVolume(gameSoundGetMasterVolume() - 2047);
         break;
     case KEY_F3:
         gameSoundSetMasterVolume(gameSoundGetMasterVolume() + 2047);
