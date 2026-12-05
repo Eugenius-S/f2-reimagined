@@ -8,7 +8,7 @@ code. Their exact binary SHA-256 is in each run's `run.txt` and snapshot JSON.
 
 ## Setup and sample window
 
-- Isolated RP 2.4.34 assets copied from `E:/Projects/rp-scratch/game`. The
+- Isolated RP 2.4.34 assets copied from `<private-rp-game>`. The
   exporter wrote a private cache for each map, identified by its provenance
   file. Saves and the installed game are outside this harness.
 - Windows RTX 5070 with NVIDIA 621.47, 3440x1440 at 144 Hz, SDL borderless
@@ -123,7 +123,7 @@ their path targets.
 metadata, game step logs and cache provenance. [`controls.zip`](controls.zip)
 contains the one-setting controls and the detailed baseline profiler trace.
 [`experiments.zip`](experiments.zip) contains the discarded comparisons. The
-archives contain numeric and text evidence. The raw PNGs remain local.
+archives contain numeric and text evidence. The raw PNGs remain local. Host-specific paths use portable directory labels. Python can extract the baseline archive with `py -3 -m zipfile -e baselines.zip baseline`.
 
 ## Reproduce on Windows
 
