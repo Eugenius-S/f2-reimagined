@@ -46,3 +46,14 @@ Done: Captured Windows RP 2.4.34 movement baselines on ten city maps at borderle
 Next: Continue the exact receiver-light profiling from the archived control trace. Rerun the other city routes three times with any verified candidate and keep the original quality before accepting the 80 FPS target.
 
 Check: [Windows movement evidence and reproduction](../runs/272-city-motion/README.md), draft PR 631. The whole-map load acceptance remains open.
+
+### 2026-12-05 gpt (shadow receiver checkpoint)
+
+Done: Reused each composite shadow verdict across its pixels and skipped
+disk comparisons where caster-depth bounds prove the result. Three matched
+Windows Klamath repeats improved both motion routes with original settings.
+
+Next: Continue reducing the remaining walking spikes and isolate SFCHINA's
+separate CPU delay. The 80 FPS target and wider acceptance remain open.
+
+Check: [Matched receiver samples and profiler results](../runs/272-city-motion/README.md#shadow-receiver-checkpoint).

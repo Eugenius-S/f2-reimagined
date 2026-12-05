@@ -162,3 +162,34 @@ The scroll experiment's full CTest was 38/39. The launcher UI case briefly
 failed to save the `levy` choice, then hit WinError 32 while cleaning its
 temporary lock. The isolated repeat passed both on pristine base and in this
 worktree. Those checks do not certify the movement FPS target.
+
+## Shadow receiver checkpoint
+
+The first candidate keeps the 25-tap filter, lighting settings and scroll
+bounds. It uses the nearest and farthest caster depths to skip provably
+irrelevant comparisons, shares the ground walk's center lookup, and computes
+each composite object's binary shadow verdict once per frame.
+
+Three KLADWTWN repeats at the same RP camera, starting actor and destination
+measured the combined change. All candidate pan samples reached 14837 in 34
+steps, and all walks finished at 18907. Recorded pre-run CPU use was
+11.75-18.75%. The matched measurement patch and executable hash apply to
+the values in [receiver-samples.jsonl](receiver-samples.jsonl).
+
+| Route | Build | Average FPS | 1% low FPS | Over 12.5 ms | Worst interval |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Pan | Base | 81.93-88.09 | 48.52-60.40 | 40-48 | 16.783-20.716 ms |
+| Pan | Receiver candidate | 101.24-106.05 | 62.99-79.09 | 2-20 | 12.645-16.143 ms |
+| Walk and edge scroll | Base | 75.86-80.05 | 22.08-22.50 | 136-188 | 47.012-48.604 ms |
+| Walk and edge scroll | Receiver candidate | 89.65-96.50 | 28.84-29.89 | 70-116 | 35.213-35.928 ms |
+
+The separate range-only pilot improved the walking tail to 35.802 ms but
+its pan reached 27.020 ms. The combined candidate still has late frames on
+every measured route and does not reach the 80 FPS gate. The first matched
+Klamath day frame at the initial turned camera is pixel-identical.
+
+An additional baseline SFCHINA profile reproduced a 141.900 ms play
+interval. The profiler recorded 129.54 ms between script handling and the
+end of loop dispatch on the corresponding slow frame. GPU windows near
+the pause were around 10 ms. This is evidence of a separate CPU delay,
+with the exact call inside that span still to be isolated.

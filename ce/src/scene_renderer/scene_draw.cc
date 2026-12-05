@@ -193,7 +193,7 @@ void drawStaticPreview(bool withWalls, bool withHero)
     }
     // 241: no card is in a group until its draw says so.
     glUniform1i(gSceneShadowGroupLocation, -1);
-    if (lit) bindShadowGroups(9);
+    bindShadowGroups(lit && shadowed, x, y, width, height);
     glActiveTexture(kTexture0);
     glUniform1i(gSceneTextureLocation, 0);
     glBindVertexArray(gFloorVao);
