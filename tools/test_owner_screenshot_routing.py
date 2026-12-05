@@ -7,6 +7,23 @@ SOURCE = Path(__file__).resolve().parents[1] / "ce" / "src"
 
 
 class OwnerScreenshotRoutingTest(unittest.TestCase):
+    def test_local_options_keep_3d_but_transitions_still_block_it(self):
+        view = (SOURCE / "scene" / "scene_view.cc").read_text(encoding="utf-8")
+        state = view.split("PreviewRuntimeState runtimeState()", 1)[1].split("const char* blockReasonName", 1)[0]
+        self.assertRegex(state, r"const bool modal = .*GameMode::kOptions")
+        self.assertRegex(state, r"const bool coveringTransition = .*GameMode::kWorldmap.*GameMode::kSaveGame.*GameMode::kLoadGame")
+        self.assertIn("coveringTransition, dialogueTransition", state)
+
+    def test_game_hotkeys_pass_devtools_even_in_flight_and_mark_stays_modal(self):
+        dev = (SOURCE / "devtools" / "devtools.cc").read_text(encoding="utf-8")
+        handler = dev.split("bool handleKey(int key)", 1)[1]
+        guard = "key == KEY_CTRL_F12 || key == KEY_CTRL_F11 || (gFlying && key == KEY_CTRL_F10)"
+        self.assertLess(handler.index(guard), handler.index("if (!gEnabled)"))
+        self.assertNotIn("if (key == KEY_CTRL_F12)", handler)
+        game = (SOURCE / "game.cc").read_text(encoding="utf-8").split("int gameHandleKey(", 1)[1]
+        self.assertLess(game.index("owner_shot::markMode()"), game.index("devtools::handleKey(eventCode)"))
+        self.assertLess(game.index("devtools::handleKey(eventCode)"), game.index("owner_shot::handleKey(eventCode)", game.index("devtools::handleKey(eventCode)")))
+
     def test_plain_f12_runs_before_modal_dispatch_and_preserves_region_mark(self):
         source = (SOURCE / "input.cc").read_text(encoding="utf-8")
         shared = source.split("int inputGetInput()", 1)[1].split("void get_input_position", 1)[0]

@@ -9,7 +9,7 @@ namespace owner_shot {
 // these shots with the owner's notes later. Lives outside the dev tools:
 // the owner plays a build without --dev-tools.
 //
-// F9 takes the shot. Ctrl+F9 or Alt+F9 enters the region mark: the game
+// F12 takes the shot. Ctrl+F12 enters the region mark: the game
 // freezes, the owner drags one or more rectangles over the defect, Enter or
 // a second press saves the clean PNG, the marked PNG and the JSON with the
 // regions, Esc cancels.

@@ -152,7 +152,7 @@ const std::vector<Translation>& catalog()
         { "3D setting is unavailable", cp1251(u8"настройка 3D недоступна") },
         { "transition rejected", cp1251(u8"переход отклонён") },
         { "the fly camera needs the 3D scene", cp1251(u8"для полёта нужна 3D-сцена") },
-        { "fly camera: WASD, mouse, Q/E down/up, Shift fast, Ctrl slow; Ctrl+F12 or Esc to land", cp1251(u8"Полёт: WASD, мышь, Q/E вниз/вверх; Shift быстрее, Ctrl медленнее; Esc: выход") },
+        { "fly camera: WASD, mouse, Q/E down/up, Shift fast, Ctrl slow; Ctrl+F11 or Esc to land", cp1251(u8"Полёт: WASD, мышь, Q/E вниз/вверх; Shift быстрее, Ctrl медленнее; Ctrl+F11 или Esc: выход") },
         { "refused: combat/dialog/movie", cp1251(u8"недоступно во время боя, диалога или видео") },
         { "already on this elevation", cp1251(u8"этот уровень уже открыт") },
         { "3D scene on (Ctrl+F10 to return)", cp1251(u8"3D-сцена включена (Ctrl+F10: назад)") },
