@@ -96,3 +96,8 @@ build apply stages.diff alone and put frame272.h under ce/src; build the
 fallout2-ce game target. Run direct.ps1 with -Profile for each city.
 current-profile.py summarizes the timings. age-long.diff is a distinct probe
 on the clean product, with a warm prelude and two measured return windows.
+
+The matched clean products also produced identical RGBA images at New Reno
+midnight and at the stock entrance (1920x1080). Both entrance captures differ
+from the stored golden by 517,359 pixels. The paired comparison passed and
+the golden comparison failed on both products. [Digests](visual-extra.json).
