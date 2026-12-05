@@ -14,6 +14,7 @@ struct SharpTextSurface {
     int width = 0;
     int height = 0;
     int pitch = 0;
+    std::vector<unsigned char> glyphRows; // rows that may contain ink
 };
 
 struct PreparedSharpTextFrame {

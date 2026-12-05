@@ -581,8 +581,7 @@ bool presentFrameForCapture(const unsigned char* rgba, int frameWidth, int frame
     // Reuse the prepared sharp pass from the same frame shown live.
     const PreparedSharpTextFrame& text = preparedSharpTextFrame();
     const bool sharpReady = text.active && text.width == frameWidth && text.height == frameHeight
-        && uploadSharpTextOverlay(text.overlay.pixels.data(), text.overlay.width,
-            text.overlay.height, text.overlay.pitch);
+        && uploadSharpTextOverlay(text.overlay);
     if (text.active && !sharpReady) disableSharpText("OpenGL upload failed during frame capture");
     // The next present clears and redraws the back buffer; nothing is swapped.
     presentFrame(sharpReady ? text.restoredRgba.data() : rgba,
@@ -711,8 +710,7 @@ bool presentStaticPreview(bool withWalls, bool withHero, bool includeOverlay,
         glDisable(kBlend);
         const PreparedSharpTextFrame& text = preparedSharpTextFrame();
         if (text.active) {
-            const bool uploaded = uploadSharpTextOverlay(text.overlay.pixels.data(), text.overlay.width,
-                text.overlay.height, text.overlay.pitch);
+            const bool uploaded = uploadSharpTextOverlay(text.overlay);
             if (!uploaded) disableSharpText("OpenGL upload failed during static preview capture");
             if (uploaded && drawPreparedSharpTextOverlay()) {
                 // The sharp pass completed over the cached game overlay.

@@ -1,4 +1,5 @@
 #include "context.h"
+#include "text_draw.h"
 
 #include "../dev_output.h"
 #include "../settings.h"
@@ -60,6 +61,7 @@ unsigned int gTexture = 0;
 unsigned int gSharpTextTexture = 0;
 int gSharpTextTextureWidth = 0;
 int gSharpTextTextureHeight = 0;
+std::vector<unsigned char> gUploadedGlyphRows;
 unsigned int gPatchTexture = 0; // 219: the small overlays (mark rectangles) keep their own texture
 int gPatchTextureWidth = 0;
 int gPatchTextureHeight = 0;
@@ -315,6 +317,7 @@ void shutdown()
             gSharpTextTexture = 0;
             gSharpTextTextureWidth = 0;
             gSharpTextTextureHeight = 0;
+            gUploadedGlyphRows.clear();
         }
         if (gPatchTexture != 0) {
             glDeleteTextures(1, &gPatchTexture);
@@ -468,14 +471,20 @@ bool sharpTextOutputSize(int* width, int* height)
     return fitRect(gLogicalWidth, gLogicalHeight, gWindowWidth, gWindowHeight, &x, &y, width, height);
 }
 
-bool uploadSharpTextOverlay(const unsigned char* rgba, int width, int height, int pitch)
+bool uploadSharpTextOverlay(const SharpTextSurface& surface)
 {
+    const int width = surface.width;
+    const int height = surface.height;
+    const int pitch = surface.pitch;
+    const auto* rgba = surface.pixels.data();
     if (!gInitialized || rgba == nullptr || width <= 0 || height <= 0 || pitch < width * 4
-        || pitch % 4 != 0 || gSharpTextTexture == 0) return false;
+        || pitch % 4 != 0 || gSharpTextTexture == 0
+        || surface.glyphRows.size() != static_cast<std::size_t>(height)) return false;
     if (glErrorChecksEnabled()) while (glGetError() != 0) {
     }
     glActiveTexture(kTexture0);
-    if (width != gSharpTextTextureWidth || height != gSharpTextTextureHeight) {
+    const bool resized = width != gSharpTextTextureWidth || height != gSharpTextTextureHeight;
+    if (resized) {
         glBindTexture(kTexture2D, gSharpTextTexture);
         glTexImage2D(kTexture2D, 0, kRgba8, width, height, 0, kRGBA, kUnsignedByte, nullptr);
         glTexParameteri(kTexture2D, kTextureMinFilter, kNearest);
@@ -487,9 +496,32 @@ bool uploadSharpTextOverlay(const unsigned char* rgba, int width, int height, in
     }
     glBindTexture(kTexture2D, gSharpTextTexture);
     glPixelStorei(kUnpackRowLength, pitch / 4);
-    glTexSubImage2D(kTexture2D, 0, 0, 0, width, height, kRGBA, kUnsignedByte, rgba);
+    // A new texture needs transparent pixels everywhere. Later uploads cover both
+    // old and current glyph rows so disappearing text is erased.
+    if (resized || gUploadedGlyphRows.size() != surface.glyphRows.size()) {
+        glTexSubImage2D(kTexture2D, 0, 0, 0, width, height, kRGBA, kUnsignedByte, rgba);
+    } else {
+        int y = 0;
+        while (y < height) {
+            if (!surface.glyphRows[y] && !gUploadedGlyphRows[y]) {
+                ++y;
+                continue;
+            }
+            const int first = y++;
+            while (y < height && (surface.glyphRows[y] || gUploadedGlyphRows[y])) ++y;
+            glTexSubImage2D(kTexture2D, 0, 0, first, width, y - first, kRGBA, kUnsignedByte,
+                rgba + static_cast<std::size_t>(first) * pitch);
+        }
+    }
     glPixelStorei(kUnpackRowLength, 0);
-    return !glErrorChecksEnabled() || glGetError() == 0;
+    if (glErrorChecksEnabled() && glGetError() != 0) {
+        gSharpTextTextureWidth = 0;
+        gSharpTextTextureHeight = 0;
+        gUploadedGlyphRows.clear();
+        return false;
+    }
+    gUploadedGlyphRows = surface.glyphRows;
+    return true;
 }
 
 bool drawSharpTextOverlay()
