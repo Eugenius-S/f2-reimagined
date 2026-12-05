@@ -317,14 +317,14 @@ unsigned long long sharpGlyphKey(unsigned long long staticKey, const std::vector
     mix(&recordCount, sizeof(recordCount));
     for (const scene::TextRecord& record : records) {
         mix(record.run.text.data(), record.run.text.size());
-        const int fields[16] = {
+        const int fields[17] = {
             record.run.font, static_cast<int>(record.run.sizeRole),
             static_cast<int>(record.run.colorAndFlags), static_cast<int>(record.run.colorRole),
             static_cast<int>(record.run.outlineColor), record.run.hasOutline ? 1 : 0,
             record.run.x, record.run.y, record.run.width, record.run.cellWidth,
             record.run.lineHeight, record.run.verticalAlignmentBoxY,
             record.run.verticalAlignmentBoxHeight, record.run.sharpTextOffsetY,
-            record.run.sharpRightAlignX, record.run.sharpEligible ? 1 : 0,
+            record.run.sharpRightAlignX, record.run.sharpEligible ? 1 : 0, record.run.hangingBullet ? 1 : 0,
         };
         mix(fields, sizeof(fields));
         mix(&record.bounds, sizeof(record.bounds));

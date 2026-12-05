@@ -99,7 +99,7 @@ bool sameRun(const TextRunInfo& a, const TextRunInfo& b)
         && a.lineHeight == b.lineHeight && a.verticalAlignmentBoxY == b.verticalAlignmentBoxY
         && a.verticalAlignmentBoxHeight == b.verticalAlignmentBoxHeight
         && a.sharpTextOffsetY == b.sharpTextOffsetY && a.sharpRightAlignX == b.sharpRightAlignX
-        && a.sharpEligible == b.sharpEligible && a.characterX == b.characterX
+        && a.sharpEligible == b.sharpEligible && a.hangingBullet == b.hangingBullet && a.characterX == b.characterX
         && a.characterCellX == b.characterCellX;
 }
 

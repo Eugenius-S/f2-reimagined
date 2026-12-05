@@ -2372,6 +2372,7 @@ void gameDialogOptionOnMouseEnter(int index)
     }
 
     // NOTE: Uninline.
+    ScopedTextCaptureTag captureTag(TextCaptureTag::DialogueOption);
     text_to_rect_wrapped(windowGetBuffer(gameDialogOptionsWindow),
         &_optionRect,
         dialogOptionEntry->text,
@@ -2420,7 +2421,7 @@ void gameDialogOptionOnMouseExit(int index)
     _optionRect.right = 388;
 
     // NOTE: Uninline.
-    ScopedTextCaptureTag captureTag(TextCaptureTag::Conversation);
+    ScopedTextCaptureTag captureTag(TextCaptureTag::DialogueOption);
     text_to_rect_wrapped(windowGetBuffer(gameDialogOptionsWindow),
         &_optionRect,
         dialogOptionEntry->text,
@@ -2619,7 +2620,7 @@ void _gdProcessUpdate()
             }
 
             // NOTE: Uninline.
-            ScopedTextCaptureTag captureTag(TextCaptureTag::Conversation);
+            ScopedTextCaptureTag captureTag(TextCaptureTag::DialogueOption);
             text_to_rect_wrapped(windowGetBuffer(gameDialogOptionsWindow),
                 &_optionRect,
                 dialogOptionEntry->text,

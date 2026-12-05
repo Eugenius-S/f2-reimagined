@@ -405,7 +405,12 @@ bool renderSharpText(const std::vector<scene::TextRecord>& records,
         }
         const bool monospaced = (run.colorAndFlags & DRAW_TEXT_FLAG_MONOSPACED) != 0
             && run.characterCellX.size() == run.text.size() && run.cellWidth > 0;
-        const double proportionalCondense = naturalWidth <= 0.0 ? 1.0 : std::min(1.0, run.width / naturalWidth);
+        const bool dialogueBullet = run.hangingBullet && !monospaced && codepoints.size() >= 3
+            && run.characterX.size() == codepoints.size();
+        const int prefixWidth = dialogueBullet ? run.characterX[2] - run.x : 0;
+        const double bodyWidth = dialogueBullet ? naturalWidth - advances[0] - advances[1] : naturalWidth;
+        const double proportionalCondense = bodyWidth <= 0.0 ? 1.0
+            : std::clamp((run.width - prefixWidth) / bodyWidth, 0.0, 1.0);
         const unsigned int colorIndex = static_cast<unsigned int>(run.colorAndFlags) & 0xFF;
         if (colorIndex >= static_cast<unsigned int>(paletteEntries)) continue;
         const unsigned char* rgb = nullptr;
@@ -434,6 +439,11 @@ bool renderSharpText(const std::vector<scene::TextRecord>& records,
             cursorX += logOwner->bulletAdvance;
         }
         for (std::size_t index = 0; index < codepoints.size(); ++index) {
+            // The option wrapper already places continuations at this pen position.
+            if (dialogueBullet && index == 1) {
+                cursorX = run.characterX[2];
+                continue;
+            }
             int advanceUnits = 0;
             int bearingUnits = 0;
             stbtt_GetCodepointHMetrics(font, static_cast<int>(codepoints[index]), &advanceUnits, &bearingUnits);
@@ -453,9 +463,9 @@ bool renderSharpText(const std::vector<scene::TextRecord>& records,
                 static_cast<float>(fontScaleY), bold);
             // A full glyph cache returns nullptr; the caller falls back to the pixel text.
             if (glyph == nullptr) return false;
-            if (logBulletLead && index == 0) {
+            if ((logBulletLead || dialogueBullet) && index == 0) {
                 positioned.push_back({ glyph, anchorX - glyph->xoff });
-                cursorX = static_cast<double>(run.characterX[1]);
+                if (logBulletLead) cursorX = run.characterX[1];
                 continue;
             }
             positioned.push_back({ glyph, anchorX });
