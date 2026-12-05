@@ -8,6 +8,7 @@
 #include "../color.h"
 #include "../game_mouse.h"
 #include "../map.h"
+#include "../map_edge.h"
 #include "../object.h"
 #include "../scene_renderer/context.h"
 #include "../scene_renderer/camera.h"
@@ -195,6 +196,14 @@ bool syncOverlay()
     // scene's camera as it glides.
     if (on || was) tileWindowRefresh();
     return on;
+}
+
+bool refreshOverlayAfterScroll()
+{
+    if (!tileSceneOverlayActive() || mapEdgeIsMapperMode()) return false;
+    // The 3D view owns the terrain. Refresh the cursor and text at the new center.
+    tileWindowRefresh();
+    return true;
 }
 
 void maskOverlay(const unsigned char* indices, int indexPitch, unsigned char* rgba, int rgbaPitch,

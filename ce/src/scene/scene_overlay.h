@@ -12,6 +12,7 @@ namespace scene {
 // scene overlay on or off (tileSetSceneOverlay) and redraws it. Returns
 // whether it is on.
 bool syncOverlay();
+bool refreshOverlayAfterScroll();
 
 bool localBackdropPanelVisible();
 bool buildOverlayMask(unsigned char* mask, int width, int height);

@@ -194,8 +194,29 @@ yielded the same image as the ordinary daylight fixture, so it does not
 prove a visible cloud case. The before and after executable and RGB hashes
 are in the paired records.
 
+## SFCHINA scroll stalls
+
 An additional baseline SFCHINA profile reproduced a 141.900 ms play
-interval. The profiler recorded 129.54 ms between script handling and the
-end of loop dispatch on the corresponding slow frame. GPU windows near
-the pause were around 10 ms. This is evidence of a separate CPU delay,
-with the exact call inside that span still to be isolated.
+interval with 129.54 ms between script handling and the end of loop
+dispatch. Instrumenting that span found 133.06 and 125.51 ms in the
+classic strip paint during 147.46 and 139.85 ms frames. The existing
+overlay painter already cleared and redrew those strips for the 3D view.
+After the normal scroll step resolves, the 3D path now redraws the
+overlay once without rendering classic terrain. The same bounds, EDG
+edge result and classic blit path still select and paint their steps.
+
+Matched [diagnostic samples](sf-scroll-samples.jsonl) toggle this change
+in one executable. Both pans reached 13814 in 54 steps, and both walks
+reached 22504 with the center at 22904.
+
+| SFCHINA route | Path | Average FPS | 1% low FPS | Over 12.5 ms | Worst interval |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Pan | Classic strips under 3D | 87.07 | 14.89 | 31 | 118.011 ms |
+| Pan | 3D overlay | 85.57 | 61.45 | 36 | 16.624 ms |
+| Walk and edge scroll | Classic strips under 3D | 70.11 | 14.49 | 236 | 134.532 ms |
+| Walk and edge scroll | 3D overlay | 66.83 | 25.67 | 262 | 42.402 ms |
+
+Removing the strip paint eliminated the measured hundred-millisecond
+scroll stalls. These two profiles each have one sample per route.
+Average FPS and late frame counts do not show a general speedup from this
+specific fix. Walking still misses the 80 FPS target.
