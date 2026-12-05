@@ -139,7 +139,7 @@ SharpFrameScan sharpScanFrame(const unsigned char* indices, int width, int heigh
     mix(dims, sizeof(dims));
     gSharpShownMask.resize(static_cast<size_t>(width) * height); // windowShownMask clears it
     gSharpShownMaskValid = false;
-    if (!windowShownMask(gIsoWindow, gSharpShownMask.data(), width, height)) {
+    if (!scene::buildOverlayMask(gSharpShownMask.data(), width, height)) {
         // No mask: the overlay would show the whole frame (maskOverlay gives
         // up the same way), so key everything and never take the cached path.
         for (int y = 0; y < height; y++) {
@@ -420,7 +420,7 @@ void patchCyclingRegion(SDL_Surface* indexedSurface, SDL_Surface* rgbaSurface,
         auto* saved = frame.restoredRgba.data() + static_cast<size_t>(y) * frame.rgbaPitch + x0 * 4;
         std::memcpy(saved, pixel, rect.w * 4);
         for (int x = x0; x <= x1; x++, pixel += 4) {
-            if (shown[x] != 0 && index[x] == COLOR_FIRST) {
+            if (scene::overlayPixelIsTransparent(shown[x], index[x])) {
                 pixel[0] = pixel[1] = pixel[2] = pixel[3] = 0;
             } else {
                 pixel[3] = 255;

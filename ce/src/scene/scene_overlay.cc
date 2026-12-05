@@ -1,5 +1,6 @@
 #include "scene_overlay.h"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -14,6 +15,8 @@
 #include "../scene_renderer/picking.h"
 #include "../scene_renderer/sprite_card.h"
 #include "scene_objects.h"
+#include "text_capture.h"
+#include "../settings.h"
 #include "../tile.h"
 #include "../window_manager.h"
 
@@ -21,6 +24,36 @@ namespace fallout {
 namespace scene {
 
 namespace {
+
+int localBackdropPanelIndex()
+{
+    int count = 0;
+    windowGetDrawOrderWindow(0, &count);
+    for (int index = count - 1; index >= 0; --index) {
+        const Window* window = windowGetDrawOrderWindow(index, nullptr);
+        if ((window->flags & (WINDOW_HIDDEN | WINDOW_LOCAL_SCENE_BACKDROP)) == WINDOW_LOCAL_SCENE_BACKDROP) {
+            return index;
+        }
+    }
+    return -1;
+}
+
+bool cornerIsCovered(int panelIndex, int x, int y, const TextCursorSnapshot& cursor)
+{
+    const int cursorX = x - cursor.x;
+    const int cursorY = y - cursor.y;
+    if (cursor.visible && cursorX >= 0 && cursorX < cursor.width && cursorY >= 0 && cursorY < cursor.height
+        && cursor.pixels[static_cast<std::size_t>(cursorY) * cursor.pitch + cursorX] != cursor.transparentIndex) {
+        return true;
+    }
+    for (int index = panelIndex + 1; const Window* window = windowGetDrawOrderWindow(index, nullptr); ++index) {
+        const Rect& rect = window->rect;
+        if ((window->flags & WINDOW_HIDDEN) == 0 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+            return true;
+        }
+    }
+    return false;
+}
 
 // Where the scene shows a hex, relative to where the tile window would draw it.
 bool sceneTileShift(int tile, int* dx, int* dy)
@@ -169,19 +202,55 @@ void maskOverlay(const unsigned char* indices, int indexPitch, unsigned char* rg
 {
     static std::vector<unsigned char> shown;
     shown.resize(static_cast<size_t>(width) * height);
-    if (!windowShownMask(gIsoWindow, shown.data(), width, height)) return;
+    if (!buildOverlayMask(shown.data(), width, height)) return;
     for (int y = 0; y < height; y++) {
         const unsigned char* index = indices + static_cast<size_t>(y) * indexPitch;
         const unsigned char* world = shown.data() + static_cast<size_t>(y) * width;
         unsigned char* pixel = rgba + static_cast<size_t>(y) * rgbaPitch;
         for (int x = 0; x < width; x++, pixel += 4) {
-            if (world[x] != 0 && index[x] == COLOR_FIRST) {
+            if (overlayPixelIsTransparent(world[x], index[x])) {
                 pixel[0] = pixel[1] = pixel[2] = pixel[3] = 0;
             } else {
                 pixel[3] = 255;
             }
         }
     }
+}
+
+bool localBackdropPanelVisible()
+{
+    return localBackdropPanelIndex() >= 0;
+}
+
+bool buildOverlayMask(unsigned char* mask, int width, int height)
+{
+    if (!windowShownMask(gIsoWindow, mask, width, height)) return false;
+    if (activeView() != View::Full || !shouldPresent()) return true;
+    const int panelIndex = localBackdropPanelIndex();
+    const Window* panel = windowGetDrawOrderWindow(panelIndex, nullptr);
+    if (panel == nullptr) return true;
+
+    // The corner radius is in window pixels. The indexed panel scales with the UI.
+    const int radius = std::min({ static_cast<int>(std::lround(5.0 / settings.screen.scale_factor)),
+        panel->width / 2, panel->height / 2 });
+    TextCursorSnapshot cursor = {};
+    textCaptureGetCursorSnapshot(&cursor);
+    const Rect& rect = panel->rect;
+    for (int dy = 0; dy < radius; ++dy) {
+        for (int dx = 0; dx < radius; ++dx) {
+            const double fromCenterX = radius - dx - 0.5;
+            const double fromCenterY = radius - dy - 0.5;
+            if (fromCenterX * fromCenterX + fromCenterY * fromCenterY <= radius * radius) continue;
+            for (int y : { rect.top + dy, rect.bottom - dy }) {
+                for (int x : { rect.left + dx, rect.right - dx }) {
+                    if (x >= 0 && x < width && y >= 0 && y < height && !cornerIsCovered(panelIndex, x, y, cursor)) {
+                        mask[static_cast<std::size_t>(y) * width + x] = kRoundedCorner;
+                    }
+                }
+            }
+        }
+    }
+    return true;
 }
 
 } // namespace scene

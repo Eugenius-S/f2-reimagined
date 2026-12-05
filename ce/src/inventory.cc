@@ -1797,7 +1797,8 @@ static bool _setup_inventory(int inventoryWindowType)
             : inventoryGetCenteredWindowY(windowHeight);
         gInventoryWindow = windowCreate(
             inventoryWindowX, inventoryWindowY, windowWidth, windowHeight,
-            static_cast<ColorWithFlags>(257), WINDOW_MODAL | WINDOW_MOVE_ON_TOP);
+            static_cast<ColorWithFlags>(257), WINDOW_MODAL | WINDOW_MOVE_ON_TOP
+                | (isNormalWindow ? WINDOW_LOCAL_SCENE_BACKDROP : 0));
         gInventoryWindowMaxX = windowWidth + inventoryWindowX;
         gInventoryWindowMaxY = windowHeight + inventoryWindowY;
 

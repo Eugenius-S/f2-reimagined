@@ -1453,7 +1453,7 @@ static int characterEditorWindowInit()
         EDITOR_WINDOW_WIDTH,
         EDITOR_WINDOW_HEIGHT,
         static_cast<ColorWithFlags>(256),
-        characterEditorGetModalWindowFlags());
+        characterEditorGetModalWindowFlags() | (gCharacterEditorIsCreationMode ? 0 : WINDOW_LOCAL_SCENE_BACKDROP));
     if (gCharacterEditorWindow == -1) {
         for (i = 0; i < EDITOR_GRAPHIC_COUNT; i++) {
             if (gCharacterEditorFrmShouldCopy[i]) {

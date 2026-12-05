@@ -911,7 +911,7 @@ static void renderPresentBody()
                     devtools::sceneOverlayPresented();
                     return;
                 }
-                scene::drawDialogueBackdrop();
+                scene::drawLocalModalBackdrop();
                 // The game's interface, mouse cursor and floating text over it.
                 scene_renderer::drawSceneOverlayWithSharpText(gSdlSurface, gSdlTextureSurface, sharpTextReady);
                 scene_renderer::perfMark("overlay");
