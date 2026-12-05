@@ -572,8 +572,7 @@ bool prepareSharpTextForPresent(SDL_Surface* indexedSurface, SDL_Surface* rgbaSu
         }
         patchChanges();
         const PreparedSharpTextFrame& frame = preparedSharpTextFrame();
-        if (!uploadSharpTextOverlay(frame.overlay.pixels.data(), frame.overlay.width,
-                frame.overlay.height, frame.overlay.pitch)) {
+        if (!uploadSharpTextOverlay(frame.overlay)) {
             disableSharpText("OpenGL texture upload failed");
             return false;
         }
@@ -598,8 +597,7 @@ bool prepareSharpTextForPresent(SDL_Surface* indexedSurface, SDL_Surface* rgbaSu
     }
     const PreparedSharpTextFrame& frame = preparedSharpTextFrame();
     if (!frame.active) return false;
-    if (!uploadSharpTextOverlay(frame.overlay.pixels.data(), frame.overlay.width,
-            frame.overlay.height, frame.overlay.pitch)) {
+    if (!uploadSharpTextOverlay(frame.overlay)) {
         disableSharpText("OpenGL texture upload failed");
         return false;
     }
