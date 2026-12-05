@@ -2,7 +2,7 @@
 id: 272
 title: Every map loads in 2 seconds and holds an 80 fps 1% low
 milestone: M1
-status: todo
+status: doing
 owner: gpt
 suggested: gpt
 priority: high
