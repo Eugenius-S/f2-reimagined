@@ -1,0 +1,83 @@
+Test project C:/Users/jiraf/.codex/worktrees/272-frame-budget/fallout2-ce-3d/build
+      Start  1: camera_turn_tests
+ 1/39 Test  #1: camera_turn_tests .................   Passed    0.04 sec
+      Start  2: fps_counter_tests
+ 2/39 Test  #2: fps_counter_tests .................   Passed    0.04 sec
+      Start  3: launcher_progress_tests
+ 3/39 Test  #3: launcher_progress_tests ...........   Passed    0.05 sec
+      Start  4: launcher_routes_tests
+ 4/39 Test  #4: launcher_routes_tests .............   Passed    0.04 sec
+      Start  5: launcher_ru_tests
+ 5/39 Test  #5: launcher_ru_tests .................   Passed    0.04 sec
+      Start  6: launcher_uninstall_tests
+ 6/39 Test  #6: launcher_uninstall_tests ..........   Passed    0.09 sec
+      Start  7: launcher_update_tests
+ 7/39 Test  #7: launcher_update_tests .............   Passed    0.20 sec
+      Start  8: launcher_rp_tests
+ 8/39 Test  #8: launcher_rp_tests .................   Passed    0.04 sec
+      Start  9: launcher_translations_tests
+ 9/39 Test  #9: launcher_translations_tests .......   Passed    0.04 sec
+      Start 10: preview_policy_tests
+10/39 Test #10: preview_policy_tests ..............   Passed    0.04 sec
+      Start 11: dialogue_fade_tests
+11/39 Test #11: dialogue_fade_tests ...............   Passed    0.04 sec
+      Start 12: ground_pick_tests
+12/39 Test #12: ground_pick_tests .................   Passed    0.04 sec
+      Start 13: sprite_card_tests
+13/39 Test #13: sprite_card_tests .................   Passed    0.04 sec
+      Start 14: game_view_tests
+14/39 Test #14: game_view_tests ...................   Passed    0.04 sec
+      Start 15: sfall_perks_tests
+15/39 Test #15: sfall_perks_tests .................   Passed    0.04 sec
+      Start 16: launcher_voice_tests
+16/39 Test #16: launcher_voice_tests ..............   Passed    0.89 sec
+      Start 17: launcher_text_lock_tests
+17/39 Test #17: launcher_text_lock_tests ..........   Passed    0.96 sec
+      Start 18: launcher_text_ui_tests
+18/39 Test #18: launcher_text_ui_tests ............   Passed    2.89 sec
+      Start 19: launcher_rp_text_external_tests
+19/39 Test #19: launcher_rp_text_external_tests ...   Passed    0.19 sec
+      Start 20: launcher_install_tests
+20/39 Test #20: launcher_install_tests ............   Passed   42.87 sec
+      Start 21: launcher_recovery_tests
+21/39 Test #21: launcher_recovery_tests ...........   Passed    0.59 sec
+      Start 22: launcher_lock_tests
+22/39 Test #22: launcher_lock_tests ...............   Passed   12.21 sec
+      Start 23: launcher_rp_install_tests
+23/39 Test #23: launcher_rp_install_tests .........   Passed   25.24 sec
+      Start 24: map_clip_tests
+24/39 Test #24: map_clip_tests ....................   Passed    0.04 sec
+      Start 25: fixed_screen_options_tests
+25/39 Test #25: fixed_screen_options_tests ........   Passed    0.04 sec
+      Start 26: snapshot_rows_tests
+26/39 Test #26: snapshot_rows_tests ...............   Passed    0.04 sec
+      Start 27: scene_build_tests
+27/39 Test #27: scene_build_tests .................   Passed    0.12 sec
+      Start 28: dev_output_tests
+28/39 Test #28: dev_output_tests ..................   Passed    0.05 sec
+      Start 29: embedded_fonts_tests
+29/39 Test #29: embedded_fonts_tests ..............   Passed    0.20 sec
+      Start 30: clean_edges_boundary_mask_tests
+30/39 Test #30: clean_edges_boundary_mask_tests ...   Passed    0.04 sec
+      Start 31: effect_emission_tests
+31/39 Test #31: effect_emission_tests .............   Passed    0.04 sec
+      Start 32: muzzle_mask_tests
+32/39 Test #32: muzzle_mask_tests .................   Passed    0.05 sec
+      Start 33: sun_tests
+33/39 Test #33: sun_tests .........................   Passed    0.04 sec
+      Start 34: band_span_tests
+34/39 Test #34: band_span_tests ...................   Passed    0.04 sec
+      Start 35: text_layer_tests
+35/39 Test #35: text_layer_tests ..................   Passed    0.07 sec
+      Start 36: text_capture_tests
+36/39 Test #36: text_capture_tests ................   Passed    0.09 sec
+      Start 37: dialogue_layout_tests
+37/39 Test #37: dialogue_layout_tests .............   Passed    0.04 sec
+      Start 38: settings_3d_tests
+38/39 Test #38: settings_3d_tests .................   Passed    0.05 sec
+      Start 39: options_panel_model_tests
+39/39 Test #39: options_panel_model_tests .........   Passed    0.05 sec
+
+100% tests passed out of 39
+
+Total Test time (real) =  88.92 sec

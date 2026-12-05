@@ -21,3 +21,37 @@ The new candidate reuses the 40,000-cell light field only while its native
 spread inputs and resolved per-light RGB inputs still match. Dynamic point
 lights and ambient lighting continue to update each frame. Release A/B,
 visual parity, session age and all-map coverage are pending at this checkpoint.
+
+## CPU and GPU traces
+
+The separate candidate profiling runs tag SDL performance-counter durations
+and the existing asynchronous OpenGL timestamp queries with the originating
+present interval. [CPU and GPU phase medians](profile.csv) use the same trimmed
+windows as the route measurements. CPU scopes nest: in particular text_copy
+lies within floating-text drawing and window refresh. The GPU runs concurrently.
+Missing unflushed tail rows are excluded. The normal game-loop limiter measured
+below 0.001 ms. VSync was requested. GPU timestamps measure rendering rather
+than physical display latency.
+
+* NEWR2/e0 stand: text copies took 6.92 ms median. During the subsequent
+  ordinary walk the time dropped to 1.98 ms. The simulation span was 0.014 ms
+  median in the walk; input, which includes tickers, was 1.19 ms. The GPU took
+  5.77 ms including 2.43 ms for the floor.
+* NEWR2/e0 follow: 342 ground bakes in 791 intervals and 174 small-field
+  rebuilds, versus 171 and 170 in 718 ordinary walking intervals.
+* KLADWTWN/e0 follow: 362 bakes and 88 field rebuilds in 785 intervals.
+  During the pan the GPU floor median was 4.36 ms and total GPU time 8.43 ms.
+
+For both cities the measured ambient value was exactly 1.0 in every window.
+The GPU still ran the local light loop at that value. A separate local
+experiment is under evaluation. The profile is diagnostic, not benchmark FPS.
+Raw files: [Reno CPU](profile-reno-cpu.zip), [GPU](profile-reno-gpu.zip),
+[engine and configuration identifiers](profile-reno-engine.zip);
+[Klamath CPU](profile-klamath-cpu.zip), [GPU](profile-klamath-gpu.zip),
+[engine](profile-klamath-engine.zip). [Executable hashes](executables.csv).
+The two clean Release city framebuffer pairs match exactly at 3440x1440
+([RGBA digests](visual.json)). [CTest](ctest.txt) passed 39/39.
+The [map inventory](map-inventory.json) from draft PR 516 at
+1652f399be3dbc2b15dfef5eb2cf6f273d2e6b39 contains 270 playable map/elevation
+pairs in this RP installation, with zero missing named maps. Enumeration is
+not a gameplay timing result.
