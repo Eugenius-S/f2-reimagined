@@ -1,4 +1,4 @@
-Test project C:/Users/jiraf/.codex/worktrees/272-frame-budget/fallout2-ce-3d/build
+Test project <worktree>/build
       Start  1: camera_turn_tests
  1/39 Test  #1: camera_turn_tests .................   Passed    0.04 sec
       Start  2: fps_counter_tests
