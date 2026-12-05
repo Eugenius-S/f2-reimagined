@@ -6,10 +6,10 @@ status: todo
 owner: gpt
 suggested: gpt
 priority: high
-tier: 1
+tier: 0
 claude-only: no
 user-check: no
-depends-on: [271]
+depends-on: []
 reviewed: no
 ---
 
@@ -18,6 +18,10 @@ reviewed: no
 No row of 271's table is over 2000 ms of load or under an 80 fps 1% low.
 
 ## Context
+
+- Owner priority, 2026-12-05: diagnose unstable frame times during movement first. Start from the existing Windows captures now. Task 271 remains the final all-map coverage check and does not block profiling. Find a shared cause and validate on another populated city at unchanged visual settings.
+- NEWR2/e0, build 4c1893af, RP 2.4.34: screenshots at 16:11:51 (hero 27707, HUD 9 FPS, 300-frame average 15.4 FPS) and 16:12:11 (hero 19903, average 13.4 FPS, slow percentile 203.99 ms). The owner saw about 2 FPS; that exact sustained rate is unconfirmed. The last 605 non-loading CSV rows (4639-5243) span 38.2 s, average 15.8 FPS, worst 309.385 ms. Across the entire CSV no interval reached 500 ms. The adjacent 3D log windows read 9.8, 8.9, 9.9 FPS with 4198 objects. The 0.4 line spans a change in object count; do not use it as a walking baseline. Neither log records movement events or per-row map names.
+- On the same route compare standing, camera-only movement, hero walking with fixed camera, then walking with follow. Compare moving NPCs with a controlled idle crowd. Capture frame-time percentiles and spikes, CPU/GPU timings, live-object update counts and shadow/light/ground invalidations. Reproduce on the same camera and perform a matched comparison on another city before assigning a cause. Target 80 FPS at 1% low in gameplay, including movement; keep loading and screenshot overhead separate.
 
 - Take the rows from `runs/271-all-map-health-table/README.md`, worst first. Group them by cause before fixing: one cause is one PR.
 - Past causes are in the Logs of 155 and 157 (the atlas build, shadow passes, stdout flushes, the test game's own snapshot).
