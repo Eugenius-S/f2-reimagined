@@ -2,7 +2,7 @@
 id: 272
 title: Every map loads in 2 seconds and holds an 80 fps 1% low
 milestone: M1
-status: todo
+status: doing
 owner: gpt
 suggested: gpt
 priority: high
@@ -86,3 +86,9 @@ Did: Measured identical warm NEWR2 visits after zero, two and four additional ma
 Check: Windows Release, 39/39 CTest, matched city stills, in-game HUD and bark fixtures, and a full-texture readback against the base rasterizer. The stock entrance reference differs equally from the clean base and candidate. [Measurements, exact builds, limitations and raw traces](../runs/272-reno-session/README.md).
 
 Next: Main review and hosted CI. The original sustained severe drop and the all-map 80 FPS walking target remain open.
+
+### 2026-12-05 gpt (frame budget)
+
+Checkpoint: Reproduced walking and follow stalls in the isolated NEWR2 release.
+The first candidate reuses the small-light colour field when the native light
+spreads and resolved colours are equal. [Trace and current coverage](../runs/272-frame-budget/README.md).

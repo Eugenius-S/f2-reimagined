@@ -1,0 +1,6 @@
+run,visit,map,elevation,scenario,frames,low1_fps,p99_ms,max_ms,late_frames,late_runs,longest_run,hero_start,hero_end,center_start,center_end
+initial-reno,0,NEWR2.MAP,0,stand,227,28.39,33.84,36.993,188,18,125,19903,19903,18310,18310
+initial-reno,0,NEWR2.MAP,0,pan,72,30.19,33.12,33.12,30,9,20,19903,19903,18310,15934
+initial-reno,0,NEWR2.MAP,0,walk,750,66.97,12.427,27.78,7,7,1,19903,16903,18310,18310
+initial-reno,0,NEWR2.MAP,0,follow,790,58.99,15.489,18.542,16,15,2,19903,16903,18310,17903
+initial-reno,0,NEWR2.MAP,0,npc,900,61.39,13.237,34.503,12,7,4,19903,19903,18310,18310

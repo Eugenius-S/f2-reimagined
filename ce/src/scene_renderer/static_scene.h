@@ -73,8 +73,8 @@ struct StaticPointLight {
 // and the big lights, each lit from its own point. The scene adds them up as
 // the engine does, in their colours; big lights have no hex steps and walls
 // take more of one they face. Roofs keep the ambient level.
-void setStaticLight(int ambient, std::vector<int> hexLight, std::vector<float> hexColor,
-    std::vector<StaticPointLight> lights);
+void setStaticHexLight(const std::vector<int>& hexLight, std::vector<float> hexColor);
+void setStaticLight(int ambient, std::vector<StaticPointLight> lights);
 void clearStaticLight();
 
 // Objects walls.bin already draws (baked.bin): the caller only picks them.
