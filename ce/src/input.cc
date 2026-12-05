@@ -208,9 +208,36 @@ int inputGetInput()
     _process_bk();
 
     v3 = dequeueInputEvent();
+    if (!gameIsMapper() && v3 == KEY_CTRL_F12) {
+        owner_shot::requestPresentedMark();
+        renderPresent();
+        const GameQuitRequest quitBeforeMark = _game_user_wants_to_quit;
+        while (owner_shot::markMode()) {
+            devtools::scriptedInputPump();
+            _GNW95_process_message();
+            if (_game_user_wants_to_quit != quitBeforeMark) {
+                owner_shot::handleKey(KEY_ESCAPE);
+                break;
+            }
+            if (!gProgramIsActive) {
+                SDL_Delay(125);
+                continue;
+            }
+            // Do not dispatch window buttons or tickers while marking.
+            _mouse_info();
+            int key = _kb_getch();
+            owner_shot::handleKey(key);
+            if (owner_shot::markMode()) {
+                windowRefreshAll(&_scr_size);
+                renderPresent();
+                sharedFpsLimiter.throttle();
+            }
+        }
+        return -1;
+    }
     // Plain F12 takes the current frame regardless of the active menu.
-    // Region marking still owns its save/cancel keys in the gameplay loop.
-    if (v3 == KEY_F12 && !owner_shot::markMode()) {
+    // Region marking owns its save/cancel keys in the shared input loop.
+    if (!gameIsMapper() && v3 == KEY_F12 && !owner_shot::markMode()) {
         owner_shot::requestPresentedShot();
         return -1;
     }

@@ -676,7 +676,7 @@ if ($Parallel) { $arguments += '--dev-parallel' }
 # -Ambient: the map's ambient light held at this level (16384 is the game's
 # darkest night, 65536 full day).
 if ($Ambient -ge 0) { $arguments += "--dev-ambient=$Ambient" }
-# -Fly: the snapshot is taken from the fly camera's start (Ctrl+F12 in the game).
+# -Fly: the snapshot is taken from the fly camera's start (Ctrl+F11 in the game).
 if ($Fly) { $arguments += '--dev-fly' }
 # -FlyTurn D, -FlyPitch D, -FlyDistance U: from there the camera circles the
 # point it looks at, D degrees round, D degrees above the floor, U units from

@@ -1784,7 +1784,7 @@ void prepareStillSnapshot()
 
 namespace {
 
-// Ctrl+F12: a free camera flies over the 3D scene, for looking at a map up
+// Ctrl+F11: a free camera flies over the 3D scene, for looking at a map up
 // close and recording videos. It owns the keyboard and the mouse while it
 // flies; the game keeps running.
 bool gFlying = false;
@@ -1838,7 +1838,7 @@ void startFlying(bool capture)
     gFlyElevation = gElevation;
     mouseDeviceSetCaptured(capture);
     scene_renderer::setStaticFlyCamera(&gFly);
-    setStatus("fly camera: WASD, mouse, Q/E down/up, Shift fast, Ctrl slow; Ctrl+F12 or Esc to land");
+    setStatus("fly camera: WASD, mouse, Q/E down/up, Shift fast, Ctrl slow; Ctrl+F11 or Esc to land");
 }
 
 // The fly camera circles the floor point it looks at: `turn` degrees round,
@@ -4842,9 +4842,8 @@ double cloudPhaseRequested()
 
 bool handleKey(int key)
 {
-    // During combat Ctrl+F12 belongs to the player's region capture, not
-    // the developer fly shortcut. The game handles it below this layer.
-    if (key == KEY_CTRL_F12 && isInCombat()) return false;
+    // These belong to the game even while the fly camera owns other keys.
+    if (key == KEY_CTRL_F12 || key == KEY_CTRL_F11 || (gFlying && key == KEY_CTRL_F10)) return false;
     if (!gEnabled) {
         // A flying camera owns the keyboard in normal play too; Ctrl+F11
         // lands it through the game's own hotkey.
@@ -4872,11 +4871,6 @@ bool handleKey(int key)
         return true;
     }
 
-    if (key == KEY_CTRL_F12) {
-        if (gFlying) stopFlying("fly camera landed", true);
-        else startFlying(true);
-        return true;
-    }
     // A flying camera owns the keyboard: the game gets no key.
     if (gFlying) {
         if (key == KEY_ESCAPE) stopFlying("fly camera landed", true);
