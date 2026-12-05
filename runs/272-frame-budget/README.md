@@ -19,8 +19,7 @@ object walk occupied 3.12 and 4.09 ms respectively. These are overlapping or
 partial CPU spans, not an additive decomposition of the present interval.
 The new candidate reuses the 40,000-cell light field only while its native
 spread inputs and resolved per-light RGB inputs still match. Dynamic point
-lights and ambient lighting continue to update each frame. Release A/B,
-visual parity, session age and all-map coverage are pending at this checkpoint.
+lights and ambient lighting continue to update each frame. Session age and all-map gameplay acceptance remain open.
 
 ## CPU and GPU traces
 
@@ -55,3 +54,45 @@ The [map inventory](map-inventory.json) from draft PR 516 at
 1652f399be3dbc2b15dfef5eb2cf6f273d2e6b39 contains 270 playable map/elevation
 pairs in this RP installation, with zero missing named maps. Enumeration is
 not a gameplay timing result.
+
+## Three alternating Release pairs on each city route
+
+The table lists median 1% low, median p99 ms, maximum ms across the repeats,
+late intervals / measured intervals, and longest consecutive late run.
+Each run's individual tail and streak count are in [routes.csv](routes.csv).
+The matching vpair ZIP contains the raw present intervals, route events and
+process memory. B uses verified-rows-probe, C uses candidate-probe. Separate
+processes start from the same copy and use the same nonzero NPC population
+and normal scripts. NPC identities and endpoints may vary; consult stdout.
+The controlled hero walks end at 16702 in Reno and 19504 in Klamath.
+
+| Map/elevation | Scenario | B | C |
+| --- | --- | --- | --- |
+| NEWR2/e0 | stand | 33.5, 27.71, 35.02, 567/777, 147 | 30.4, 29.03, 40.03, 505/782, 151 |
+| NEWR2/e0 | pan | 40.5, 24.71, 26.34, 79/229, 26 | 38.2, 26.16, 28.30, 75/241, 26 |
+| NEWR2/e0 | walk | 66.0, 12.86, 26.56, 40/2104, 3 | 67.2, 13.03, 20.30, 31/2217, 2 |
+| NEWR2/e0 | follow | 58.7, 13.96, 21.30, 71/2133, 5 | 57.9, 13.81, 22.00, 38/2391, 1 |
+| NEWR2/e0 | npc | 66.9, 12.03, 25.79, 20/2669, 3 | 71.8, 11.71, 25.58, 20/2848, 2 |
+| KLADWTWN/e0 | stand | 80.4, 11.04, 17.30, 6/1706, 1 | 84.1, 10.68, 14.28, 4/1723, 1 |
+| KLADWTWN/e0 | pan | 81.8, 12.07, 12.55, 1/545, 1 | 81.7, 12.22, 19.79, 7/541, 5 |
+| KLADWTWN/e0 | walk | 67.3, 12.98, 23.54, 39/2605, 2 | 68.3, 13.77, 31.73, 50/2617, 4 |
+| KLADWTWN/e0 | follow | 43.8, 21.81, 23.95, 145/2337, 1 | 43.5, 22.05, 24.26, 153/2352, 1 |
+| KLADWTWN/e0 | npc | 81.4, 11.02, 14.24, 8/2418, 1 | 80.0, 11.45, 44.83, 19/2227, 3 |
+
+Ordinary walking improved slightly at 1% low in both cities. Reno walking had
+fewer late frames. Klamath walking had more late frames and a higher maximum.
+Neither city's follow low improved across all three repeats. This is a CPU
+work reduction, not acceptance of a stable gameplay rate.
+
+One Klamath candidate launch rejected walk registration before the measured
+walk. It is excluded. The repeated route reached the same target and camera
+endpoint as base. [Rejected attempt](walk-registration.zip).
+
+For reproduction, unpack the [probe and runner files](replay.zip) in build/.
+Use a private copy of the game and caches as in the HUD study. Build Release
+at the product revision, then use that study's candidate-movement.diff to add
+the route and per-present CSV for the paired runs. For the additional profile
+build apply stages.diff alone and put frame272.h under ce/src; build the
+fallout2-ce game target. Run direct.ps1 with -Profile for each city.
+current-profile.py summarizes the timings. age-long.diff is a distinct probe
+on the clean product, with a warm prelude and two measured return windows.
