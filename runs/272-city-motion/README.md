@@ -185,8 +185,14 @@ the values in [receiver-samples.jsonl](receiver-samples.jsonl).
 
 The separate range-only pilot improved the walking tail to 35.802 ms but
 its pan reached 27.020 ms. The combined candidate still has late frames on
-every measured route and does not reach the 80 FPS gate. The first matched
-Klamath day frame at the initial turned camera is pixel-identical.
+every measured route and does not reach the 80 FPS gate.
+
+[Eight matched 3440x1440 frames](receiver-visual.jsonl) have zero RGB
+changes. They cover ordinary and turned cameras, two pan endpoints,
+daylight, moonlight, and a distinct open-door scene. The cloud invocation
+yielded the same image as the ordinary daylight fixture, so it does not
+prove a visible cloud case. The before and after executable and RGB hashes
+are in the paired records.
 
 An additional baseline SFCHINA profile reproduced a 141.900 ms play
 interval. The profiler recorded 129.54 ms between script handling and the
