@@ -99,3 +99,10 @@ Checkpoint: The lighting change merged in c93c83579. The first extended
 background route stopped producing frames after 15 map changes. It supplied
 one complete timed window. The restart and duration-matched control remain
 open. [Raw samples and test harness](../runs/272-session-age/README.md).
+
+Stop at owner's shared quota threshold (95% used). The two completed cause
+traces associate 50 of 51 late Klamath follow intervals with a local-light
+input change. Only the CE map-panel binding was checked in source. The
+in-game Ctrl+D route and direct-E control were not run. Raw data, interrupted
+trials and experimental patch snapshots are in the
+[checkpoint](../runs/272-session-age/README.md#quota-checkpoint-2026-12-05-1652-utc).
