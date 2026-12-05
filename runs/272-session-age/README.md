@@ -20,3 +20,11 @@ configuration, does not request focus, and leaves production input handling inta
 [private probe diffs and launcher](age-probe.zip). The process sampler and game
 use separate time origins. The full tour, duration-matched stay and restart
 are pending. Launch all with F2R_IDLE_CROWD unset.
+
+In the earlier profiled KLADWTWN/e0 follow route, every late interval
+(47 of 785) included a ground-light bake. All 47 kept the same integer
+camera center. The 412 intervals with neither a center change nor a bake
+stayed within budget. The floor GPU median was 4.53 ms with a bake at the
+same center and 2.43 ms without one. The camera matrix can move within a
+tile. These counts do not identify which key invalidated the bake.
+[Per-condition timings](late-causes.csv).
