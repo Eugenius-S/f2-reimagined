@@ -92,3 +92,10 @@ Next: Main review and hosted CI. The original sustained severe drop and the all-
 Checkpoint: Reproduced walking and follow stalls in the isolated NEWR2 release.
 The first candidate reuses the small-light colour field when the native light
 spreads and resolved colours are equal. [Trace and current coverage](../runs/272-frame-budget/README.md).
+
+### 2026-12-05 gpt (return-session follow-up)
+
+Checkpoint: The lighting change merged in c93c83579. The first extended
+background route stopped producing frames after 15 map changes. It supplied
+one complete timed window. The restart and duration-matched control remain
+open. [Raw samples and test harness](../runs/272-session-age/README.md).

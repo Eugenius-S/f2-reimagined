@@ -1,0 +1,38 @@
+{
+  "product_merge": "c93c83579235e6cdebc71f71d029c41b38bb496b",
+  "completed": false,
+  "map_sequence": [
+    "NEWR2.MAP",
+    "NEWR1.MAP",
+    "KLADWTWN.MAP",
+    "NEWR2.SAV",
+    "NEWR1.SAV",
+    "KLADWTWN.SAV",
+    "NEWR2.SAV",
+    "NEWR1.SAV",
+    "KLADWTWN.SAV",
+    "NEWR2.SAV",
+    "NEWR1.SAV",
+    "KLADWTWN.SAV",
+    "NEWR2.SAV",
+    "NEWR1.SAV",
+    "KLADWTWN.SAV",
+    "NEWR2.SAV"
+  ],
+  "last_present": {
+    "frame": "35899",
+    "ms": "11.938",
+    "load": "0",
+    "visit": "1",
+    "phase": "0",
+    "map": "NEWR2.SAV",
+    "center": "20100",
+    "hero": "20100",
+    "tick": "386394"
+  },
+  "last_process_sample": {
+    "ms": "704472",
+    "private_bytes": "1363177472",
+    "working_set": "272707584"
+  }
+}
