@@ -37,6 +37,7 @@
 #include "proto_instance.h"
 #include "queue.h"
 #include "random.h"
+#include "scene/scene_overlay.h"
 #include "scene_renderer/perf.h"
 #include "script_sound.h"
 #include "scripts.h"
@@ -660,6 +661,7 @@ int mapScroll(int dx, int dy)
         });
     // Preserve the edge cursor response when tileSetCenter redrew an EDG boundary.
     if (accepted.attempt != MapScrollAttempt::Blit) return -1;
+    if (scene::refreshOverlayAfterScroll()) return 0;
     const int screenDx = accepted.step.x;
     const int screenDy = accepted.step.y;
 

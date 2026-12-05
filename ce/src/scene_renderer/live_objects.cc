@@ -54,6 +54,9 @@ constexpr int kMaxGroups = 254; // the wall table's B channel holds group + 1
 std::vector<float> gGroupTexels;
 std::vector<float> gGroupTexelsUploaded;
 unsigned int gGroupTexture = 0;
+unsigned int gGroupBakeTexture = 0;
+unsigned int gGroupBakeFbo = 0;
+bool gGroupBakeFailed = false;
 
 // The pieces of one art set whose cards touch or overlap on the game's
 // screen, with no art file repeated, take one sun verdict (the owner,
@@ -243,21 +246,70 @@ void destroyStaticObjects()
         if (gObjectVbo != 0) glDeleteBuffers(1, &gObjectVbo);
         if (gObjectVao != 0) glDeleteVertexArrays(1, &gObjectVao);
         if (gGroupTexture != 0) glDeleteTextures(1, &gGroupTexture);
+        if (gGroupBakeTexture != 0) glDeleteTextures(1, &gGroupBakeTexture);
+        if (gGroupBakeFbo != 0) glDeleteFramebuffers(1, &gGroupBakeFbo);
     }
     gObjectVbo = 0;
     gObjectVao = 0;
     gGroupTexture = 0;
+    gGroupBakeTexture = 0;
+    gGroupBakeFbo = 0;
+    gGroupBakeFailed = false;
     gGroupTexelsUploaded.clear();
     gObjectVertices.clear();
     gObjectDraws.clear();
 }
 
-void bindShadowGroups(int unit)
+void bindShadowGroups(bool bake, int x, int y, int width, int height)
 {
-    glActiveTexture(kTexture0 + unit);
+    constexpr int kGroupUnit = 9;
+    constexpr int kVerdictUnit = 11;
+    glActiveTexture(kTexture0 + kGroupUnit);
     glBindTexture(kTexture2D, gGroupTexture);
-    glUniform1i(gSceneShadowGroupsLocation, unit);
+    glUniform1i(gSceneShadowGroupsLocation, kGroupUnit);
     glActiveTexture(kTexture0);
+    glUniform1i(gSceneGroupBakeLocation, 0);
+    if (!bake || gGroupTexels.empty() || gGroupBakeFailed) return;
+
+    constexpr unsigned int kDrawFramebuffer = 0x8CA9;
+    int previousFbo = 0;
+    glGetIntegerv(0x8CA6 /* GL_DRAW_FRAMEBUFFER_BINDING */, &previousFbo);
+    glActiveTexture(kTexture0 + kVerdictUnit);
+    if (gGroupBakeFbo == 0) {
+        glGenTextures(1, &gGroupBakeTexture);
+        glBindTexture(kTexture2D, gGroupBakeTexture);
+        glTexImage2D(kTexture2D, 0, kR8, kMaxGroups, 1, 0, kRed, kUnsignedByte, nullptr);
+        glTexParameteri(kTexture2D, kTextureMinFilter, kNearest);
+        glTexParameteri(kTexture2D, kTextureMagFilter, kNearest);
+        glGenFramebuffers(1, &gGroupBakeFbo);
+        glBindFramebuffer(kDrawFramebuffer, gGroupBakeFbo);
+        glFramebufferTexture2D(kDrawFramebuffer, 0x8CE0 /* GL_COLOR_ATTACHMENT0 */, kTexture2D, gGroupBakeTexture, 0);
+        gGroupBakeFailed = glCheckFramebufferStatus(kDrawFramebuffer) != 0x8CD5 /* GL_FRAMEBUFFER_COMPLETE */;
+    }
+    glBindTexture(kTexture2D, 0);
+    glActiveTexture(kTexture0);
+    if (gGroupBakeFailed) {
+        glBindFramebuffer(kDrawFramebuffer, previousFbo);
+        return;
+    }
+
+    // The verdict depends on the group's feet and the current shadow map,
+    // so every wall, card and floor fragment can read the same one-texel result.
+    const int groups = static_cast<int>(gGroupTexels.size() / (kGroupTexels * 4));
+    glBindFramebuffer(kDrawFramebuffer, gGroupBakeFbo);
+    glViewport(0, 0, groups, 1);
+    glDisable(kDepthTest);
+    glUniform1i(gSceneGroupBakeLocation, -1);
+    glBindVertexArray(gFloorVao);
+    glDrawArrays(kTriangles, 0, 3);
+    glEnable(kDepthTest);
+    glBindFramebuffer(kDrawFramebuffer, previousFbo);
+    glViewport(x, y, width, height);
+    glActiveTexture(kTexture0 + kVerdictUnit);
+    glBindTexture(kTexture2D, gGroupBakeTexture);
+    glUniform1i(gSceneGroupVerdictsLocation, kVerdictUnit);
+    glActiveTexture(kTexture0);
+    glUniform1i(gSceneGroupBakeLocation, groups);
 }
 
 } // namespace internal

@@ -235,6 +235,8 @@ extern int gSceneShadowGroundLocation;
 extern int gSceneShadowFeetLocation;
 extern int gSceneShadowGroupLocation; // 241: a card's composite sprite group, -1: none
 extern int gSceneShadowGroupsLocation; // 241: the groups' anchors and casters
+extern int gSceneGroupBakeLocation;
+extern int gSceneGroupVerdictsLocation;
 // The drifting cloud shadows: whether they shade the ambient sun light and
 // their world-space wind offset.
 extern int gSceneCloudOnLocation;
@@ -456,7 +458,7 @@ extern unsigned int gHeroVao;
 extern unsigned int gHeroTexture;
 extern bool gHeroLoaded;
 // 241: binds this frame's composite sprite groups (uShadowGroups) to `unit`.
-void bindShadowGroups(int unit);
+void bindShadowGroups(bool bake, int x, int y, int width, int height);
 extern int gHeroPickId;
 
 void destroyStaticHero();

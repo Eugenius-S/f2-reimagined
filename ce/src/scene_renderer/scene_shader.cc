@@ -22,6 +22,7 @@ layout(location = 6) in float aCasterId; // the depth pass: the caster's object 
 // points are on their own lines of sight already): the point as it is.
 layout(location = 5) in vec3 aDepthNormal;
 uniform mat4 uMvp;
+uniform int uGroupBake;
 uniform int uDepthAt;
 // Whether the egg cuts what is drawn: 0 no, 1 the walls whose object row is
 // set in uSeeThroughObjects (the hero stands behind them), 2 the whole draw.
@@ -40,6 +41,10 @@ flat out float vShadowGroup; // 241: the walls.bin row's composite sprite group,
 flat out int vDepthOnPlane;
 flat out vec4 vDepthPlane; // normal, and its dot with the plane's points
 void main() {
+    if (uGroupBake < 0) {
+        gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0);
+        return;
+    }
     gl_Position = uMvp * vec4(aPosition, 1.0);
     vTexcoord = aTexcoord;
     vWorld = aPosition;
@@ -140,7 +145,7 @@ uniform mat4 uShadowMatrix;
 uniform sampler2D uShadowMap;
 uniform sampler2D uShadowIds;
 uniform bool uShadowOccupancyOn;
-uniform sampler2D uShadowOccupancy; // RG32F, a texel per 16x16 map texels: r 1 where a caster stands, g the farthest one's depth (155)
+uniform sampler2D uShadowOccupancy; // RG32F, nearest and farthest caster depths per 16x16 map texels
 uniform float uShadowStrength;
 uniform float uMoonStrength;
 uniform vec3 uMoonDirection;
@@ -170,6 +175,8 @@ uniform float uShadowFeet;
 // the group's walls.bin casters (row + 1), the feet anchors two a texel.
 uniform int uShadowGroup;
 uniform sampler2D uShadowGroups;
+uniform int uGroupBake; // -1 writes verdicts, positive is the number baked
+uniform sampler2D uGroupVerdicts;
 flat in float vShadowGroup;
 // The casters a group read leaves out at the taps, beside selfId (241).
 vec4 gShadowExclude = vec4(0.0);
@@ -409,21 +416,20 @@ float shadowAxisStretch(vec3 t) {
     float along = dot(t, uShadowLight);
     return 1.0 / max(sqrt(max(1.0 - along * along, 0.0)), 0.25);
 }
-// Whether the disk of taps (and the ground walk to each) can reach no caster
-// texel at all (155): every tap then reads the cleared far depth, none is a
-// hit, and the coverage is 0 without a single map fetch. The disk lies inside
+// Whether every tap (and its ground walk) is in front of all caster depths:
+// none can hit, and coverage is 0 without a per-tap map fetch. The disk lies inside
 // the square of its four corners and the map is orthographic, so the map
 // rectangle it covers follows from the two axes alone; the occupancy texture
-// says per 16x16 block whether the filled map holds anything there. Anything
+// bounds the caster depths in each 16x16 block. Anything
 // unsure (the map's edge, a receiver near the far plane, a wide rectangle)
 // answers "no" and takes the full loop, so the result never changes.
 // Also: when every caster in reach stands farther from the ground than
 // uShadowContact, no tap of the ground walk can fall in the contact band
 // (blocker nearer than the receiver by more than the bias and at most
 // contact), so the walk's four extra reads per tap decide nothing.
-// 0: the full loop, 1: nothing in reach (coverage 0), 2: the loop without
+// 0: the full loop, 1: no blocker in front (coverage 0), 2: the loop without
 // the walk.
-int shadowDiskReach(vec3 base, vec3 a1, vec3 a2) {
+int shadowDiskReach(vec3 base, vec3 a1, vec3 a2, vec2 slope) {
     if (!uShadowOccupancyOn) return 0;
     vec4 c = uShadowMatrix * vec4(base, 1.0);
     vec3 m = c.xyz / c.w * 0.5 + 0.5;
@@ -436,32 +442,37 @@ int shadowDiskReach(vec3 base, vec3 a1, vec3 a2) {
     ivec2 b0 = ivec2(lo * size) / 16;
     ivec2 b1 = ivec2(hi * size) / 16;
     if (b1.x - b0.x > 3 || b1.y - b0.y > 3) return 0;
+    float nearest = 1.0;
     float farthest = 0.0;
     for (int y = b0.y; y <= b1.y; y++) {
         for (int x = b0.x; x <= b1.x; x++) {
             vec2 block = texelFetch(uShadowOccupancy, ivec2(x, y), 0).rg;
-            if (block.x > 0.5) farthest = max(farthest, block.y);
+            nearest = min(nearest, block.x);
+            farthest = max(farthest, block.y);
         }
     }
-    if (farthest == 0.0) return 1;
-    // The receiver's depth at a tap is the center's within the disk's reach,
-    // plus the slope term (at most 16 per uv, a texel away: 0.002).
-    return farthest + uShadowContact + 0.004 < m.z - reach.z ? 2 : 0;
+    // Bound the receiver's depth at every tap, including its shift to the
+    // nearest texel center. Leave slack for the world-to-map roundoff.
+    float depthReach = reach.z + dot(abs(slope), 0.5 / size) + 0.00001;
+    if (nearest >= m.z + depthReach) return 1;
+    return farthest + uShadowContact < m.z - depthReach ? 2 : 0;
 }
 float shadowCoverage(vec3 base, vec3 t1, vec3 t2, vec2 slope, float selfId) {
     float contact = uShadowContact;
-    float sum = 0.0;
-    float count = 0.0;
     bool ground = abs(cross(t1, t2).y) > 0.5;
     vec3 a1 = t1 * (ground ? 1.0 : shadowAxisStretch(t1)) * uShadowStep;
     vec3 a2 = t2 * (ground ? 1.0 : shadowAxisStretch(t2)) * uShadowStep;
-    int diskReach = shadowDiskReach(base, a1, a2);
+    int diskReach = shadowDiskReach(base, a1, a2, slope);
     if (diskReach == 1) return 0.0;
     bool walk = ground && diskReach != 2;
-    for (int i = 0; i < 25; i++) {
+    float center = shadowTapDiff(base, slope, selfId);
+    if (walk && center > uShadowBias && center <= contact) return 0.0;
+    float sum = center > max(uShadowBias, contact) ? 1.0 : 0.0;
+    float count = 1.0;
+    for (int i = 1; i < 25; i++) {
         vec3 q = base + a1 * kShadowTaps[i].x + a2 * kShadowTaps[i].y;
         bool reached = true;
-        for (int k = 0; k <= 3 && i > 0 && walk; k++) {
+        for (int k = 1; k <= 3 && walk; k++) {
             float on = shadowTapDiff(mix(base, q, float(k) * 0.25), slope, selfId);
             if (on > uShadowBias && on <= contact) {
                 reached = false;
@@ -529,6 +540,7 @@ bool seenThroughCaster(vec3 p) {
 // at the taps, or a piece's feet in another piece's shadow would shade
 // the whole group at every hour.
 float groupShadow(int g) {
+    if (g < uGroupBake) return texelFetch(uGroupVerdicts, ivec2(g, 0), 0).r;
     int anchors = int(texelFetch(uShadowGroups, ivec2(0, g), 0).x + 0.5);
     gShadowExclude = texelFetch(uShadowGroups, ivec2(1, g), 0);
     vec2 slope = shadowPlaneSlope(vec3(0.0, 1.0, 0.0));
@@ -804,6 +816,11 @@ bool shadowArtSolid() {
     return false;
 }
 void main() {
+    if (uGroupBake < 0) {
+        gl_FragDepth = gl_FragCoord.z;
+        outColor = vec4(groupShadow(int(gl_FragCoord.x)), 0.0, 0.0, 1.0);
+        return;
+    }
     gFaceCross = cross(dFdx(vWorld), dFdy(vWorld));
     gl_FragDepth = vDepthOnPlane != 0 ? planeDepth() : gl_FragCoord.z;
     if (uClipEnabled != 0) {
@@ -1130,6 +1147,8 @@ int gSceneShadowGroundLocation = -1;
 int gSceneShadowFeetLocation = -1;
 int gSceneShadowGroupLocation = -1;
 int gSceneShadowGroupsLocation = -1;
+int gSceneGroupBakeLocation = -1;
+int gSceneGroupVerdictsLocation = -1;
 int gSceneCloudOnLocation = -1;
 int gSceneCloudOffsetLocation = -1;
 int gSceneGroundBakeModeLocation = -1;
@@ -1241,6 +1260,8 @@ bool createSceneShader(std::string* error)
     gSceneShadowFeetLocation = glGetUniformLocation(gSceneProgram, "uShadowFeet");
     gSceneShadowGroupLocation = glGetUniformLocation(gSceneProgram, "uShadowGroup");
     gSceneShadowGroupsLocation = glGetUniformLocation(gSceneProgram, "uShadowGroups");
+    gSceneGroupBakeLocation = glGetUniformLocation(gSceneProgram, "uGroupBake");
+    gSceneGroupVerdictsLocation = glGetUniformLocation(gSceneProgram, "uGroupVerdicts");
     gSceneCloudOnLocation = glGetUniformLocation(gSceneProgram, "uCloudOn");
     gSceneCloudOffsetLocation = glGetUniformLocation(gSceneProgram, "uCloudOffset");
     if (gSceneMvpLocation < 0 || gSceneTextureLocation < 0

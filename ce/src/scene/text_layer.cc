@@ -421,6 +421,9 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
         return;
     }
 
+    const TextRect copiedSource = { static_cast<int>(sourceLeft), static_cast<int>(sourceTop),
+        static_cast<int>(sourceRight - sourceLeft), static_cast<int>(sourceBottom - sourceTop) };
+    const TextRect copiedDestination = { destinationX, destinationY, sourceRect.width, sourceRect.height };
     // 157: what a destination pixel showed under the ink it holds now: the
     // newest destination record's first pixel at that spot with that ink.
     // Built once per copy; a scan per glyph pixel cost a floating bark ~15 ms
@@ -431,8 +434,11 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
         if (!underlyingBuilt) {
             underlyingBuilt = true;
             for (const auto& record : records_) {
-                if (record.buffer != destination) continue;
+                if (record.buffer != destination || intersection(record.bounds, copiedDestination).width <= 0) continue;
                 for (auto pixelIt = record.pixels.rbegin(); pixelIt != record.pixels.rend(); ++pixelIt) {
+                    // A lookup only sees the palette index present before this copy.
+                    if (!contains(destinationBefore, pixelIt->x, pixelIt->y)
+                        || pixelAt(destinationBefore, pixelIt->x, pixelIt->y) != pixelIt->after) continue;
                     underlyingIndex[{ pixelKey(pixelIt->x, pixelIt->y), pixelIt->after }] = pixelIt->before;
                 }
             }
@@ -442,7 +448,7 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
 
     std::vector<TextRecord> copies;
     for (const auto& sourceRecord : records_) {
-        if (sourceRecord.buffer != source) continue;
+        if (sourceRecord.buffer != source || intersection(sourceRecord.bounds, copiedSource).width <= 0) continue;
         TextRecord clone;
         clone.buffer = destination;
         clone.orphan = destinationOrphan;
@@ -680,7 +686,7 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
     // keeps full-frame image copies proportional to tracked text, not pixels.
     // Clones were already snapshotted above, so same-buffer scrolls are safe.
     for (auto recordIt = records_.begin(); recordIt != records_.end();) {
-        if (recordIt->buffer != destination) {
+        if (recordIt->buffer != destination || intersection(recordIt->bounds, copiedDestination).width <= 0) {
             ++recordIt;
             continue;
         }
@@ -697,8 +703,7 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
             const int sy = static_cast<int>(sourcePixelY);
             return contains(sourceSnapshot, sx, sy) && pixelAt(sourceSnapshot, sx, sy) != transparentIndex;
         };
-        const bool traceRelevant = traceEnabled() && isTraceTarget(recordIt->run)
-            && intersection(recordIt->bounds, { destinationX, destinationY, sourceRect.width, sourceRect.height }).width > 0;
+        const bool traceRelevant = traceEnabled() && isTraceTarget(recordIt->run);
         const std::size_t oldCoverageCount = recordIt->coverage.size();
         const std::size_t oldPixelCount = recordIt->pixels.size();
         auto& mask = recordIt->coverage;
@@ -763,7 +768,7 @@ void TextLayer::overwrite(TextBufferId destination, TextRect destinationRect,
     const std::int64_t right = static_cast<std::int64_t>(destinationRect.x) + destinationRect.width;
     const std::int64_t bottom = static_cast<std::int64_t>(destinationRect.y) + destinationRect.height;
     for (auto recordIt = records_.begin(); recordIt != records_.end();) {
-        if (recordIt->buffer != destination) {
+        if (recordIt->buffer != destination || intersection(recordIt->bounds, destinationRect).width <= 0) {
             ++recordIt;
             continue;
         }
@@ -778,8 +783,7 @@ void TextLayer::overwrite(TextBufferId destination, TextRect destinationRect,
             if (!contains(sourceSnapshot, sx, sy)) return false;
             return pixelAt(sourceSnapshot, sx, sy) != transparentIndex;
         };
-        const bool traceRelevant = traceEnabled() && isTraceTarget(recordIt->run)
-            && intersection(recordIt->bounds, destinationRect).width > 0;
+        const bool traceRelevant = traceEnabled() && isTraceTarget(recordIt->run);
         const std::size_t oldCoverageCount = recordIt->coverage.size();
         const std::size_t oldPixelCount = recordIt->pixels.size();
         auto& mask = recordIt->coverage;
