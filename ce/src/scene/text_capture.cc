@@ -660,6 +660,8 @@ void textCaptureDrawText(unsigned char* buffer, const char* string, int length, 
     // compact value labels in the pixel font so the sharp overlay cannot move
     // or draw them on top of the knob artwork.
     run.sharpEligible = run.font == 101 && activeTextCaptureTag() != TextCaptureTag::PreferencesControl;
+    run.hangingBullet = activeTextCaptureTag() == TextCaptureTag::DialogueOption
+        && run.text.size() >= 3 && static_cast<unsigned char>(run.text[0]) == 0x95 && run.text[1] == ' ';
     const Color sourceColor = static_cast<Color>(static_cast<unsigned int>(color) & 0xFF);
     if (run.sharpEligible && isSemanticGreenColor(sourceColor)) {
         if (activeTextCaptureTag() == TextCaptureTag::CharacterStatsPlaque && sourceColor == COLOR_DARK_GREEN_2) {

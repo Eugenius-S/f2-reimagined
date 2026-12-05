@@ -96,6 +96,7 @@ struct TextRunInfo {
     // Right edge of visible ink in logical coordinates, or -1 for normal text.
     int sharpRightAlignX = -1;
     bool sharpEligible = false;
+    bool hangingBullet = false;
     std::vector<int> characterX;
     std::vector<int> characterCellX;
 };

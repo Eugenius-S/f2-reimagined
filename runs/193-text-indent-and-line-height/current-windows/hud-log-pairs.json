@@ -1,0 +1,74 @@
+{
+  "english-1720-x1": {
+    "crop": [
+      560,
+      641,
+      745,
+      699
+    ],
+    "different_rgb_pixels": 0
+  },
+  "english-1920-x2": {
+    "crop": [
+      360,
+      921,
+      730,
+      1037
+    ],
+    "different_rgb_pixels": 0
+  },
+  "english-3440-x2": {
+    "crop": [
+      1120,
+      1281,
+      1490,
+      1397
+    ],
+    "different_rgb_pixels": 0
+  },
+  "english-960-x1": {
+    "crop": [
+      180,
+      461,
+      365,
+      519
+    ],
+    "different_rgb_pixels": 0
+  },
+  "russian-1720-x1": {
+    "crop": [
+      481,
+      641,
+      666,
+      699
+    ],
+    "different_rgb_pixels": 0
+  },
+  "russian-1920-x2": {
+    "crop": [
+      201,
+      921,
+      571,
+      1037
+    ],
+    "different_rgb_pixels": 0
+  },
+  "russian-3440-x2": {
+    "crop": [
+      961,
+      1281,
+      1331,
+      1397
+    ],
+    "different_rgb_pixels": 0
+  },
+  "russian-960-x1": {
+    "crop": [
+      101,
+      461,
+      286,
+      519
+    ],
+    "different_rgb_pixels": 0
+  }
+}

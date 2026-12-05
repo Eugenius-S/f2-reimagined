@@ -1,0 +1,8 @@
+waitms 600
+snap
+key 31
+waitms 420
+snap
+key 31
+waitms 540
+snap

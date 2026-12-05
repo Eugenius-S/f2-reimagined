@@ -2,8 +2,8 @@
 id: 193
 title: The UI batch, text flush left with room, full-screen screens on a fading backdrop, wide art
 milestone: M1
-status: doing
-owner: any
+status: blocked
+owner: gpt
 suggested: any
 priority: high
 tier: 3
@@ -229,3 +229,25 @@ SharpText off the legacy body had the same limitation. This is evidence
 for an English-data/Russian-setting compatibility case, not a result
 for an installation with Russian assets. Do not silently change the
 selected language or alter external translation files as a workaround.
+
+### 2026-12-05 gpt: Windows follow-up after #310
+
+The engineering increment has paired captures and an exact-build index in the
+[current Windows evidence](../runs/193-text-indent-and-line-height/current-windows/README.md).
+The remaining rows keep this batch blocked. The separate owner check remains
+`user-check: yes`.
+
+| Acceptance row | Status and continuation |
+| --- | --- |
+| A: long reply and hanging answer indent | Done for real EN/RU dialogues. The Russian Sulik page reproduces a hidden seventh answer with Sharp Text on. Reclaim space between options on that dense page and pin the text after its bullet to the continuation column. Seven buttons render after the fix and the seventh closes dialogue by mouse. The long replies keep their shared pen and 13-pixel logical pitch. |
+| A: HUD log, floating text and Sharp Text off | The eight EN/RU HUD log crop pairs, two Classic frames and three settled dialogue frames with Sharp Text off are pixel-identical to the baseline. The log shows aligned bullets in both languages and an aligned English wrapped line. The Russian fixture still needs a visible continuation. The Russian floating-text show, replace and clear checks pass on both builds. |
+| A: #268 synthetic stress fixture | English passes with Sharp Text on. Blocked for its Russian answer override. Both fresh-main and candidate runs entered the option window and timed out at the all-answers gate. Resume with a dense-page fixture that records every missing rectangle and a tested overflow or paging path for the extra wrapped rows. The native Russian page above passes. |
+| B: character, inventory, Pip-Boy | Done for the local Full 3D backdrop and corners. Verified on Windows at both aspects and scales. Recorded open and close frames, real keys, the inventory Done click and return to the same map, elevation and hero tile. |
+| B: dialogue and barter | Current Maida and Sulik frames confirm the #332 TV and talking-head behavior. A real answer exits dialogue, and the Sulik route enters and leaves barter. The remaining four-layout corner acceptance needs a capture and clip for the dialogue's composite panel, including its scrolling lower panel. |
+| B: world map, Save, Load, Options and Skilldex | Verified the existing 2D world-map boundary with a real map exit and return in both aspects. The Options, Save and Load route returns to Full 3D after cancellation in both aspects. The 185x368 Skilldex and 164x217 Options menu are compact surfaces. The 640x480 Save and Load fades and corners stay open pending an acceptance route that preserves the existing save/load presentation boundary. |
+| B: loot | Blocked after two authored Klamath container routes. The bookcase at e0/22474 and bookshelf at e0/23521 both received the ordinary pick-up action, but never entered the loot game mode. Resume with an already open container or reachable corpse and a real input route that confirms the loot window before checking its exit. |
+| C: #128 | Blocked on the rights and provenance of HRP variant-6. Continue after permission for the art is decided. |
+
+Check: clean Windows Release build and CTest 39/39. The clean baseline and
+candidate and the instrumented capture builds are identified by executable
+hash in the evidence. The pixel comparisons above cover the named rows.
