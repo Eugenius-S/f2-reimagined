@@ -1,0 +1,156 @@
+diff --git a/ce/src/devtools/devtools.cc b/ce/src/devtools/devtools.cc
+index bbedb1ff2..2bae08fec 100644
+--- a/ce/src/devtools/devtools.cc
++++ b/ce/src/devtools/devtools.cc
+@@ -2653,7 +2653,23 @@ void update()
+             }
+         }
+     }
+-    if (gDialogFixtureRequested && !gDialogFixtureStarted && !gDialogFixtureFinished
++    static bool diagLootStarted = false;
++    const char* diagLoot = std::getenv("F2R193_DIAG_LOOT");
++    if (diagLoot != nullptr && !diagLootStarted && scriptedInputStarted() && sceneStartupReady()
++        && !inBlockingGameState() && gDude != nullptr) {
++        diagLootStarted = true;
++        const int tile = std::atoi(diagLoot);
++        for (Object* item = objectFindFirstAtElevation(gElevation); item != nullptr; item = objectFindNextAtElevation()) {
++            if (item->tile != tile || FrmId(item).objectType() != OBJ_TYPE_ITEM) continue;
++            printf("UI193 LOOT map=%s elevation=%d hero=%d target=%d pid=%x action=pickup\n",
++                gMapHeader.name, gElevation, gDude->tile, item->tile, static_cast<unsigned>(item->pid));
++            fflush(stdout);
++            actionPickUp(gDude, item);
++            break;
++        }
++    }
++    const char* diagNpc = std::getenv("F2R193_DIAG_NPC");
++    if ((gDialogFixtureRequested || diagNpc != nullptr) && !gDialogFixtureStarted && !gDialogFixtureFinished
+         && sceneStartupReady() && !inBlockingGameState()) {
+         if (!gDialogFixtureBaselineCaptured) {
+             gDialogFixtureBaselineCaptured = true;
+@@ -2699,7 +2715,7 @@ void update()
+                         if (extension != std::string::npos) baseName.resize(extension);
+                         std::transform(baseName.begin(), baseName.end(), baseName.begin(),
+                             [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+-                        if (baseName == "kcsulik") {
++                        if (baseName == (diagNpc != nullptr ? diagNpc : "kcsulik")) {
+                             const int result = _action_can_talk_to(gDude, candidate);
+                             if (speaker == nullptr || result == 0) {
+                                 speaker = candidate;
+@@ -2742,7 +2758,7 @@ void update()
+             gDialogFixtureSpeakerTile, gDude->tile, talkResult);
+         fflush(stdout);
+         gameDialogEnter(speaker, 0);
+-        if (!gameDialogWindowActive() && !gDialogFixtureFinished) {
++        if (diagNpc == nullptr && !gameDialogWindowActive() && !gDialogFixtureFinished) {
+             printf("DIALOG_FIXTURE FAIL map=%s script=%s speaker=%d speaker_tile=%d elevation=%d hero=%d reason=dialog-window-did-not-open\n",
+                 gMapHeader.name, gDialogFixtureScript, gDialogFixtureSpeakerId,
+                 gDialogFixtureSpeakerTile, gDialogFixtureSpeakerElevation, gDude->tile);
+@@ -5606,7 +5622,7 @@ bool takeSnapshot(bool scriptedInput)
+         stamp);
+     fprintf(f, "  \"dialogue_answers\": {\"coordinate_space\":\"logical\",\"items\":[");
+     bool firstDialogAnswer = true;
+-    if (gDialogFixtureRequested && gameDialogWindowActive()) {
++    if ((gDialogFixtureRequested || std::getenv("F2R193_DIAG_NPC") != nullptr) && gameDialogWindowActive()) {
+         const int optionCount = gameDialogGetOptionCount();
+         const int lineHeight = fontGetLineHeight();
+         const int linePitch = scene::sharpTextLinePitch(lineHeight, settings.scene3d.sharp_text);
+diff --git a/ce/src/input.cc b/ce/src/input.cc
+index 97ef1cf83..8b582e761 100644
+--- a/ce/src/input.cc
++++ b/ce/src/input.cc
+@@ -4,6 +4,7 @@
+ #include <lodepng.h>
+
+ #include <filesystem>
++#include <cstdlib>
+
+ #include "audio_engine.h"
+ #include "color.h"
+@@ -197,6 +198,15 @@ void inputExit()
+ // 0x4C8B78
+ int inputGetInput()
+ {
++    static const bool diag = std::getenv("F2R193_DIAG") != nullptr;
++    const auto mode = GameMode::getCurrentGameMode();
++    const auto extra = GameMode::kDialog | GameMode::kInventory | GameMode::kEditor
++        | GameMode::kPipboy | GameMode::kSkilldex | GameMode::kLoot | GameMode::kBarter;
++    if (diag && (mode & extra) != 0 && devtools::scriptedInputStarted()
++        && devtools::scriptedInputActive()) {
++        devtools::scriptedInputPump();
++        if (devtools::scriptedInputTakeSnapshotRequest()) devtools::takeScriptedModalSnapshot();
++    }
+     int v3;
+
+     _GNW95_process_message();
+diff --git a/ce/src/svga.cc b/ce/src/svga.cc
+index ab2ecbb9d..966f0515e 100644
+--- a/ce/src/svga.cc
++++ b/ce/src/svga.cc
+@@ -2,6 +2,7 @@
+
+ #include <limits.h>
+ #include <cmath>
++#include <cstdlib>
+ #include <stdio.h>
+ #include <string.h>
+
+@@ -17,6 +18,10 @@
+ #include "db.h"
+ #include "fps_counter.h"
+ #include "game.h"
++#include "game_dialog.h"
++#include "map.h"
++#include "object.h"
++#include "window_manager.h"
+ #include "interface.h"
+ #include "memory.h"
+ #include "mouse.h"
+@@ -690,6 +695,48 @@ static void renderPresentBody();
+
+ static void swapSceneFrame()
+ {
++    static const bool diag = std::getenv("F2R193_DIAG") != nullptr;
++    if (diag && gDude != nullptr && gMapHeader.name[0] != '\0') {
++        int width = 0;
++        int height = 0;
++        SDL_GL_GetDrawableSize(gSdlWindow, &width, &height);
++        std::vector<unsigned char> pixels;
++        const auto sample = [&](int x, int y) {
++            int value = -1;
++            if (scene_renderer::readPresentPixels(x, y, 8, 8, pixels)) {
++                value = 0;
++                for (size_t i = 0; i < pixels.size(); i += 4) {
++                    value += pixels[i] + pixels[i + 1] + pixels[i + 2];
++                }
++            }
++            return value;
++        };
++        int count = 0;
++        windowGetDrawOrderWindow(0, &count);
++        const Window* top = windowGetDrawOrderWindow(count - 1, nullptr);
++        const int center = sample(width / 2, height / 2);
++        const int left = sample(width / 10, height / 2);
++        const int upper = sample(width / 2, height / 18);
++        int visible = center > 0 || left > 0 || upper > 0;
++        if (!visible && sample(width / 2, height - 20) > 0) visible = 1;
++        if (!visible) {
++            visible = -1;
++            if (scene_renderer::readPresentPixels(0, 0, width, height, pixels)) {
++                visible = 0;
++                for (size_t i = 0; i < pixels.size(); i += 4) {
++                    if ((pixels[i] | pixels[i + 1] | pixels[i + 2]) != 0) { visible = 1; break; }
++                }
++            }
++        }
++        printf("UI193 FRAME ticks=%u mode=%x 3d=%d map=%s e=%d tile=%d x=%d y=%d w=%d h=%d panel=%d side=%d upper=%d visible=%d\n",
++            SDL_GetTicks(), static_cast<unsigned>(GameMode::getCurrentGameMode()),
++            scene::activeView() == scene::View::Full && scene::shouldPresent(),
++            gMapHeader.name, gElevation, gDude->tile,
++            top ? top->rect.left : -1, top ? top->rect.top : -1,
++            top ? top->width : 0, top ? top->height : 0,
++            center, left, upper, visible);
++        fflush(stdout);
++    }
+     owner_shot::captureRequestedPresentedShot();
+     scene_renderer::swap();
+ }

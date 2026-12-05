@@ -1,0 +1,26 @@
+{
+  "169-x1": {
+    "frames": 350,
+    "unknown_or_all_black": 0,
+    "after_pip_boy_frames": 149,
+    "stdout_sha256": "9a3af5f8bfcd56406bde69784ff017788861c8d1e421da751eeb9c8c7711f308"
+  },
+  "169-x2": {
+    "frames": 315,
+    "unknown_or_all_black": 0,
+    "after_pip_boy_frames": 127,
+    "stdout_sha256": "56dc3d14ed162bf4588c36e1679fb093047644c6ba55b4d4af2b3a26f9cc8af4"
+  },
+  "219-x1": {
+    "frames": 262,
+    "unknown_or_all_black": 0,
+    "after_pip_boy_frames": 93,
+    "stdout_sha256": "32f6eb874081635cf1cce551621af25ab2af5e702eae6fce82f4fdf14b4b3178"
+  },
+  "219-x2": {
+    "frames": 243,
+    "unknown_or_all_black": 0,
+    "after_pip_boy_frames": 90,
+    "stdout_sha256": "7f7f5005ff93c5e296bb235e6cd7d460a1406874ff6bfacbc83c2153dc441f37"
+  }
+}

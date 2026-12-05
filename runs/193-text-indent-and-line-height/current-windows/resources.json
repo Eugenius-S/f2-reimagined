@@ -1,0 +1,58 @@
+{
+  "code_base": "a5f46841dc3ca1b213bebf708e12ee973dc55c93",
+  "export_fingerprint_e0": "148be623e2f0e33d27cc1ba2a639c6d9433a593aa732fc7e5eaf85eec84a169a",
+  "elevation": 0,
+  "map": "KLADWTWN.MAP",
+  "profiles": {
+    "english": {
+      "installed_files": {
+        "config/game#patch.cfg": "f5e15127c5646c8edf212211ad2d2b40ce562666a201949c459ca22beefd9701",
+        "critter.dat": "da83d615967c0bac41fbc50e6b86b3088401ff69ed9d8b2e5be1d6ac0c125bcd",
+        "ddraw.ini": "7c1707b5e51fe54f58f119b21307560f6826a0683577abdbdd9033c78708b1e7",
+        "fallout2.cfg": "337e2c3664a136b6c2830b75710c28bb175a5c7e5a16d29758c355d2364e09ad",
+        "master.dat": "9b096d3035edafd4077deeb8ee7877a803b9db98497aa4596624b5c058a84711",
+        "mods/mods_order.txt": "b7dbaea6c62e3f5cb6278d0f111843a2ee90f4c7e143f4bc5f663bf26807e696",
+        "mods/rpu.dat": "27db830e0fb67d02b60e166e2acb772a92292f5f4dd88f733b740b406a0864ee",
+        "sfall.dat": "fd12f149de1153adb9cb9865e3a7564a1ee58434892dc30cdb3e56524db757f1"
+      },
+      "resolved": {
+        "maps/kladwtwn.map": "b70cde0b695426f28bce6530c9ecc1921c7d226e571b2e921a7dd1ecfd62d3e8",
+        "text/english/dialog/kcsulik.msg": "0aed6ffa2ff1d65644ea2bdbed9c51bdaa155501e4ad36d1b69b0d820dd4a035",
+        "text/english/dialog/kcmaida.msg": "a5a3d902975ffa0c3d64c5c90e141a265e2bbddb5a9e6523285b44ff9770be98"
+      }
+    },
+    "russian": {
+      "installed_files": {
+        "config/game#patch.cfg": "f5e15127c5646c8edf212211ad2d2b40ce562666a201949c459ca22beefd9701",
+        "critter.dat": "da83d615967c0bac41fbc50e6b86b3088401ff69ed9d8b2e5be1d6ac0c125bcd",
+        "ddraw.ini": "7c1707b5e51fe54f58f119b21307560f6826a0683577abdbdd9033c78708b1e7",
+        "fallout2.cfg": "337e2c3664a136b6c2830b75710c28bb175a5c7e5a16d29758c355d2364e09ad",
+        "master.dat": "9b096d3035edafd4077deeb8ee7877a803b9db98497aa4596624b5c058a84711",
+        "mods/mods_order.txt": "af48de99c364421e6ce4bfc960ff8168f9b2d5e005208631864fa43bc915fe3c",
+        "mods/rpu.dat": "27db830e0fb67d02b60e166e2acb772a92292f5f4dd88f733b740b406a0864ee",
+        "mods/rpu_russian.dat": "f32d9d0b2696a5066a05a13e431c8dfc9d0772c058932121209049c374d8a8c7",
+        "sfall.dat": "fd12f149de1153adb9cb9865e3a7564a1ee58434892dc30cdb3e56524db757f1"
+      },
+      "resolved": {
+        "maps/kladwtwn.map": "b70cde0b695426f28bce6530c9ecc1921c7d226e571b2e921a7dd1ecfd62d3e8",
+        "text/russian/dialog/kcsulik.msg": "7c959a71c6dcd1fbb9eb0cf9d1992ce91b3f69b79fc03536c888beb3e336261a",
+        "text/russian/dialog/kcmaida.msg": "cfdfe05ab74dea719ced817cb5fa7f2b366355e9f8611f22da7c108f06ca22b4"
+      }
+    }
+  },
+  "cache_files": {
+    "baked.bin": "f834dda1f4dfd738e04e7b46d0481599b50935544d6459b3718f9ec6b153941f",
+    "floor.bin": "47d741be63e676d11ba17e2a7b9e9563b6a90e90cc910e98059aa8d613938add",
+    "light.png": "d4644066955c3fda4330902c861ae3a9c04deafae1aa5312253dfe3b7403a001",
+    "projection.bin": "16f764c8c14820b57e37ccfe40d70712dae31376b7ac2b9b8a26853e7199c059",
+    "provenance.json": "02f9a2beb54fefc6ae0df50d57f8349c631e58ecd6358747ab1a95f9c7157fcb",
+    "roof_fringe.png": "bcbf74df72f9df752589d4ec168ea8ce154b853edf5a0724e7f4498532a91aa7",
+    "scene.json": "3d748f0b14c09547df0e3ba1622ec10fb6059a6919b44600f88f7dec0d8b4910",
+    "shadows.bin": "a700e938aa8a62dfa2e4d4c3c0591d498ebbed538574ef73355cc08f8e5d2404",
+    "sprites0.png": "68c6874748c2c53537275c5f1f9ad8165653172d9c8ee96b1523ea4f5faffb68",
+    "sprites1.png": "200e9d03410542c797d23969647d17140dca43e196fd02eca4079b738de904cc",
+    "sprites2.png": "806e0b7cc1e4183408b5e9ef09e5169c8604118d8a47e27a1cc79ab49ac42340",
+    "tiles.png": "3811c5922e162b9aff54682cdd6611786155eadd0ab1960569e2c4c5eb15c828",
+    "walls.bin": "a1f59732473f989af7af3a0fe7150f0d2f4b83461a6bf7a7b331c9d59d4e3283"
+  }
+}

@@ -1,0 +1,11 @@
+waitms 1800
+snap
+waitms 650
+snap
+move 937 266
+waitms 300
+down 937 266
+waitms 150
+up 937 266
+waitms 2300
+snap

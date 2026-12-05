@@ -1,0 +1,19 @@
+snap
+key 18
+waitms 300
+snap
+key 22
+waitms 300
+snap
+key 41
+waitms 250
+snap
+key 15
+waitms 300
+snap
+key 41
+waitms 250
+snap
+key 41
+waitms 350
+snap
