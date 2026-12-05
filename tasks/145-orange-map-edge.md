@@ -38,6 +38,8 @@ ground before the black, and the edge is cut where the original cuts it.
   the map clip's edge fade, a scroll blocker or exit grid drawn as a tinted
   plane, a tile outside the authored bounds. Find which first.
 
+- Owner repro 2026-12-05, build 4c1893af, NEWR1/e0 at 16:08:41 and KLADWTWN/e0 at 15:01:45: [beige strip in the exterior void](../runs/182-new-reno-owner-20261205/outside-edge.webp). Match the surrounding black beyond the ground without changing scroll limits, interior floor pixels or actual sky above the horizon.
+
 ## Acceptance
 
 - kladwtwn's bottom edge by the cornfield is cut where the original cuts it

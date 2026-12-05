@@ -396,3 +396,5 @@ The owner asked GPT to implement this queue directly. The latest instruction rep
 - **Exterior void, edge batch 145.** In 3D the beige strip beyond the ground must match the surrounding black exterior. NEWR1/e0 at 16:08:41 and KLADWTWN/e0 at 15:01:45 are independent controls. Keep the playable ground, scroll range and true sky above the horizon. [Owner crop](../runs/182-new-reno-owner-20261205/outside-edge.webp).
 
 The original captures are 20261205-160828-newr1-e0, 20261205-160841-newr1-e0, 20261205-161040-newr1-e0 and 20261205-161211-newr2-e0 in the installed game's screenshots directory. These findings are open.
+
+Tracked as 335 (upper facades), 336 (mounted signs and the RENO arch), 337 (damaged pitched roofs) and existing 145 (exterior void). Movement performance takes priority in 272.
