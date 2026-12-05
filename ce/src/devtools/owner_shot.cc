@@ -985,7 +985,7 @@ bool handleKey(int key)
         }
         if ((key == KEY_F12 || key == KEY_CTRL_F12) && !gMarkF12Released) return true;
         if (key == KEY_RETURN || key == KEY_F9 || key == KEY_CTRL_F9 || key == KEY_ALT_F9
-            || key == KEY_F12 || key == KEY_CTRL_F12) {
+            || key == KEY_CTRL_F12) {
             std::string failure;
             if (!saveMark()) {
                 displayMonitorAddMessage(scene::menuStatusText("mark failed: save failed", settings.system.language).c_str());

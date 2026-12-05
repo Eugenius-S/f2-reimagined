@@ -53,15 +53,21 @@ class OwnerScreenshotRoutingTest(unittest.TestCase):
         self.assertIsNotNone(route)
         self.assertLess(route.start(), shared.index("_GNW_check_menu_bars(v3)"))
 
-    def test_f2_keeps_volume_and_mapper_keeps_its_keys(self):
+    def test_f2_keeps_original_volume_and_mapper_keeps_its_keys(self):
         source = (SOURCE / "input.cc").read_text(encoding="utf-8")
         shared = source.split("int inputGetInput()", 1)[1].split("void get_input_position", 1)[0]
-        self.assertIn("!gameIsMapper() && v3 == KEY_F2", shared)
-        self.assertIn("gameSoundSetMasterVolume(gameSoundGetMasterVolume() - 2047)", shared)
+        self.assertNotIn("v3 == KEY_F2", shared)
         self.assertIn("!gameIsMapper() && v3 == KEY_CTRL_F12", shared)
         game = (SOURCE / "game.cc").read_text(encoding="utf-8")
         self.assertIn("gIsMapper = isMapper", game)
-        self.assertNotIn("case KEY_F2:", game)
+        self.assertIn("case KEY_F2:\n        gameSoundSetMasterVolume(gameSoundGetMasterVolume() - 2047);", game)
+
+    def test_plain_f12_does_not_confirm_region(self):
+        source = (SOURCE / "devtools" / "owner_shot.cc").read_text(encoding="utf-8")
+        mark = source.split("bool handleKey(int key)", 1)[1].split("if (key == KEY_CTRL_F9", 1)[0]
+        save = mark.split("if (key == KEY_RETURN", 1)[1].split("if (key == KEY_ESCAPE", 1)[0]
+        self.assertIn("key == KEY_CTRL_F12", save)
+        self.assertNotIn("key == KEY_F12", save)
 
     def test_f12_captures_the_composited_frame_before_swap(self):
         source = (SOURCE / "svga.cc").read_text(encoding="utf-8")

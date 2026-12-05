@@ -981,6 +981,9 @@ int gameHandleKey(int eventCode, bool isInCombatMode)
         soundPlayFile("ib1p1xx1");
         showHelp();
         break;
+    case KEY_F2:
+        gameSoundSetMasterVolume(gameSoundGetMasterVolume() - 2047);
+        break;
     case KEY_F3:
         gameSoundSetMasterVolume(gameSoundGetMasterVolume() + 2047);
         break;

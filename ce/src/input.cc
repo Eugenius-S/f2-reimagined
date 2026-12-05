@@ -16,7 +16,6 @@
 #include "devtools/preferences_probe.h"
 #include "draw.h"
 #include "game.h"
-#include "game_sound.h"
 #include "kb.h"
 #include "memory.h"
 #include "mouse.h"
@@ -209,10 +208,6 @@ int inputGetInput()
     _process_bk();
 
     v3 = dequeueInputEvent();
-    if (!gameIsMapper() && v3 == KEY_F2) {
-        gameSoundSetMasterVolume(gameSoundGetMasterVolume() - 2047);
-        return -1;
-    }
     if (!gameIsMapper() && v3 == KEY_CTRL_F12) {
         owner_shot::requestPresentedMark();
         renderPresent();
