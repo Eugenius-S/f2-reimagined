@@ -78,3 +78,11 @@ Klamath still misses the walking target, and the longer BHRNDDST walking
 interval needs a repeat. Whole-map load acceptance remains open.
 
 Check: [Matched city results and raw traces](../runs/272-city-motion/README.md#final-windows-city-runs).
+
+### 2026-12-05 gpt (New Reno session returns and sharp HUD upload)
+
+Did: Measured identical warm NEWR2 visits after zero, two and four additional map circuits, a timed stationary control and a fresh process. The fourth-lap walking low matched the initial value. Reduced full-resolution sharp text clearing and OpenGL uploads to the occupied rows. Tested with three matched walking, follow, pan, standing and NPC runs in each city.
+
+Check: Windows Release, 39/39 CTest, matched city stills, in-game HUD and bark fixtures, and a full-texture readback against the base rasterizer. The stock entrance reference differs equally from the clean base and candidate. [Measurements, exact builds, limitations and raw traces](../runs/272-reno-session/README.md).
+
+Next: Main review and hosted CI. The original sustained severe drop and the all-map 80 FPS walking target remain open.
