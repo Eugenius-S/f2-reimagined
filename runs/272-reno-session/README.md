@@ -72,3 +72,7 @@ The stock entrance golden failed on base and candidate. Their current entrance i
 4. For the controlled return test build the base with `base-session-resources.diff` alone and copy that executable to `build/resources.exe`. Run `build/age.ps1`; it derives the stationary control deadlines from the actual map tour. `py -3 build/collect.py` summarizes the raw movement windows. Loading, route search and readback runs are outside the FPS comparison.
 
 For the optional Klamath upload traces, start a fresh shell with only F2R_GLYPH_TRACE=1 among the measurement flags. Use build/direct.ps1 with -Map kladwtwn and the corresponding instrumented executable and unique label for each side.
+
+## Session-age diagnostic v2
+
+The [disposable Windows test kit](session-age-v2/README.md) fixes the tour controller's false stop on a late transition and keeps incomplete records separate. It does not change the shipping game or establish a cause for sustained FPS drops.
