@@ -54,3 +54,9 @@ Check: paired Classic, game and fly captures in the evidence above. Run the expo
 The first review found floating material even where orientations were correct. The new contact check detected seven failures on the earlier export. The revised export passed all 153 placements. CTest passed 39/39 and exporter tests passed 191/191. All 18 NCR1 control pairs were pixel-identical. The existing map boundary still clips the information center in a rear view. Inferred wall materials still need work.
 
 Next: upper facade continuity (335), damaged pitched roofs (337), mixed roofs, upper wall trim, wall material and opening checks, then repeating furniture and other props. Leave the owner's visual check open.
+
+### 2026-12-16 gpt, roof profiles
+
+Done: [Upright upper facades](../runs/335-upper-facades/README.md) cover the three New Reno examples under 335. [Roof profiles](../runs/337-roof-profiles/README.md) cover the pitched roofs under 337, the General Store parapet on BROKEN1 and matching forms on NAVARRO and RAIDERS1, mixed adobe edges on NCR3 and VCTYCOCL and the narrow cap on NCR1.
+Check: The profile pass changed eight of the 21 checked elevations. Reviewed 50 targeted pairs and 36 tour pairs. The regular regression has 154 exact pairs against #640. This compares consecutive builds and leaves the repository references untouched.
+Next: Exposed steel, material on inferred wall backs, openings and fences. The mixed storeys at ABBEY and the rear boundary at the information center remain open. Keep the owner's visual check separate.
