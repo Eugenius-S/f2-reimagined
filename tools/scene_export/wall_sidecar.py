@@ -898,7 +898,8 @@ FILL_EDGE = 0.003
 REPEAT_COLUMNS = (8, 16)  # a front up to a corner's decor repeats this many of its last plain columns
 
 
-def _corner_fill(batches, proj, sprites, pages, hpx, px, walls, pool, slab, s0, s1, back, atlas=None, repeat=False):
+def _corner_fill(batches, proj, sprites, pages, hpx, px, walls, pool, slab, s0, s1, back, atlas=None, repeat=False,
+                 backing=False):
     """One face of a block of the wall between s0 and s1 along `slab`: its
     front, or its back when `back`, in the most typical columns of that face
     of the rows in `pool` (_typical_columns). px: picture columns per unit
@@ -928,6 +929,13 @@ def _corner_fill(batches, proj, sprites, pages, hpx, px, walls, pool, slab, s0, 
     else:
         page, c0, c1, y_top, y_bottom, lender = _typical_columns(atlas, sprites, hpx, walls, pool, back,
                                                          abs(s1 - s0) * px[slab.axis])
+        # A door frame can donate its transparent opening to a full-width
+        # corner fill. Use a solid strip of jamb behind the folded trim.
+        if backing and atlas is not None:
+            middle = atlas[page][int((y_top + y_bottom) / 2), int(c0):int(c1), 3]
+            if (middle < 128).any():
+                page, c0, c1, y_top, y_bottom, lender = _typical_columns(
+                    atlas, sprites, hpx, walls, pool, back, REPEAT_COLUMNS[0])
         tiles = None
     z0, zc = walls[lender][5], walls[lender][9]  # as high as the row the columns come from
     foot = _foot_z(walls[lender])
@@ -1558,6 +1566,67 @@ _VC_CORNERS = {
 }
 
 
+def _facade_fronts(slabs, walls, corners, extra=()):
+    """Continuous front spans after the corner pass cuts and extends the wall."""
+    lines = {}
+    for slab in slabs:
+        axis = slab.axis
+        spans = lines.setdefault((axis, slab.plane), [])
+        for i in slab.rows:
+            row = walls[i]
+            a, b = row[1 + axis], row[3 + axis]
+            lo, hi = corners.keep.get(i, (0, 1))
+            lo, hi = max(0, lo), min(1, hi)
+            if lo < hi:
+                spans.append(sorted((a + lo * (b - a), a + hi * (b - a))))
+    for slab, _, start, stop, back in (*corners.fills, *extra):
+        if not back and (slab.axis, slab.plane) in lines:
+            lines[slab.axis, slab.plane].append(sorted((start, stop)))
+    # The exposed end of a perpendicular wall continues this plane.
+    for slab, out, at, _ in corners.ends:
+        key = (1 - slab.axis, round(at, 3))
+        if out > 0 and key in lines:
+            lines[key].append(list(slab.band()))
+    for key, spans in lines.items():
+        merged = []
+        for lo, hi in sorted(spans):
+            if merged and lo <= merged[-1][1] + .001:
+                merged[-1][1] = max(merged[-1][1], hi)
+            else:
+                merged.append([lo, hi])
+        lines[key] = merged
+    return lines
+
+
+def _fit_porthole(face, axis, fronts):
+    """At a step, use the nearest continuous run that carries the whole frame.
+    A recessed run cannot use the part hidden behind its projecting neighbour."""
+    page, points, away = face
+    if len(points) < 3:
+        return None
+    lo, hi = min(p[axis] for p in points), max(p[axis] for p in points)
+    home = points[0][1 - axis] - DECOR_LIFT
+    choices = []
+    for (along, plane), spans in fronts.items():
+        if along != axis or abs(plane - home) > .4:
+            continue
+        if plane < home - .001:
+            for a, b in fronts.get((axis, round(home, 3)), ()):
+                spans = [(lo0, hi0) for start, stop in spans
+                         for lo0, hi0 in ((start, min(stop, a)), (max(start, b), stop)) if hi0 > lo0]
+        for start, stop in spans:
+            if start > hi or stop < lo or stop - start < hi - lo:
+                continue
+            shift = max(start - lo, min(stop - hi, 0))
+            normal = 0 if abs(plane - home) < .001 else plane - home
+            choices.append((abs(shift) + abs(normal), shift, normal))
+    if not choices:
+        return None
+    _, shift, normal = min(choices)
+    du, dv = (shift, normal) if axis == 0 else (normal, shift)
+    return page, [(u + du, v + dv, *rest) for u, v, *rest in points], away
+
+
 def _porthole(proj, sprite, centre, wall, axis):
     """Project the original picture onto the front of its own wall, including
     cards the donor did not recognise as panels. Leave the clear tail off."""
@@ -1577,7 +1646,7 @@ def _porthole(proj, sprite, centre, wall, axis):
     return page, _clip(_clip(face, lambda p: p[2]), lambda p: wall[9] - p[2]), False
 
 
-def _facade_corner(sprite, centre, variant, slabs, walls):
+def _facade_corner(sprite, centre, variant, slabs, walls, fronts, adobe):
     """Choose two perpendicular wall ends beside this corner. The far-side
     corner artwork is anchored one square inward from the rear wall."""
     direction, profile, widths = _VC_CORNERS[variant]
@@ -1610,18 +1679,39 @@ def _facade_corner(sprite, centre, variant, slabs, walls):
     if any(not (0 <= col <= w and 0 <= top < bottom <= h) for col, top, bottom in profile):
         return None
     point = [s.band()[out > 0] + out * DECOR_LIFT for s, out in zip(reversed(chosen), direction)]
+    # Complete the long rear return before sizing its wings. Both faces
+    # must have a donor, otherwise leave the original picture intact.
+    u, v = chosen
+    fills = []
+    if variant in (1, 4) and v.lo - u.plane > CORNER_REACH:
+        for slab, start, stop in ((u, u.hi, v.plane), (v, v.lo, u.band()[0])):
+            pool = [i for i in slab.rows if i in adobe and abs(walls[i][1 + slab.axis] - start) < 1.5]
+            if not pool:
+                return None
+            fills.append((slab, pool, start, stop, slab is u))
+
     faces = []
     for axis, edge in enumerate((profile[0], profile[2])):
         end = point.copy()
-        end[axis] -= direction[axis] * widths[axis]
+        width = widths[axis]
+        if not fills and direction[1 - axis] > 0:
+            # A second corner can trim the wing even on a long source slab.
+            hinge = point[axis] - direction[axis] * DECOR_LIFT
+            spans = fronts[axis, chosen[axis].plane]
+            reach = max((hinge - lo if direction[axis] > 0 else hi - hinge
+                         for lo, hi in spans if lo - .001 <= hinge <= hi + .001), default=0)
+            if reach <= .001:
+                return None
+            width = min(width, reach + DECOR_LIFT)
+        end[axis] -= direction[axis] * width
         (cx, ct, cb), (ex, et, eb) = profile[1], edge
         face = [(*point, z0, x + cx, y + cb), (*end, z0, x + ex, y + eb),
                 (*end, z1, x + ex, y + et), (*point, z1, x + cx, y + ct)]
         faces.append((page, face, direction[1 - axis] < 0))
-    return faces, chosen
+    return faces, chosen, fills
 
 
-def _facades(scene, objects, art_name, facade_art, proj):
+def _facades(scene, objects, art_name, facade_art, proj, corners):
     """Flight-only faces and supporting wall corrections, keyed by source object."""
     walls = scene["walls"]
     boards = {row[5]: i for i, row in enumerate(scene.get("boards") or [])}
@@ -1638,6 +1728,10 @@ def _facades(scene, objects, art_name, facade_art, proj):
     def adobe_slabs(rows):
         return [s for s in _slabs(rows, set(scene.get("hiddenWalls") or []), proj.toward)
                 if adobe.intersection(s.rows)]
+
+    def fit(rows):
+        return _corner_fits(rows, set(scene.get("hiddenWalls") or []), proj.toward,
+                            lambda i: scene["sprites"][rows[i][0]][3], (abs(proj.squ[0]), abs(proj.sqv[0])))
 
     slabs = adobe_slabs(walls)
     # A railing across a short return can pull the entire wall onto the rail
@@ -1665,11 +1759,14 @@ def _facades(scene, objects, art_name, facade_art, proj):
             row[9:11] = [min(row[6], scene["proj"]["roofPx"] / proj.hpx - .004), .4]
         tile = objects[anchor[8]].tile
         candidate = adobe_slabs(trial)
-        corner = _facade_corner(return_tiles[tile], proj.px_to_ground(*hex_px(tile)), 6, candidate, trial)
+        trial_corners = fit(trial)
+        corner = _facade_corner(return_tiles[tile], proj.px_to_ground(*hex_px(tile)), 6, candidate,
+                                trial, _facade_fronts(candidate, trial, trial_corners), adobe)
         if corner and any(trial[i] is not walls[i] for i in corner[1][0].rows):
-            walls, slabs = trial, candidate
+            walls, slabs, corners = trial, candidate, trial_corners
 
-    faces, fills = {}, []
+    fronts = _facade_fronts(slabs, walls, corners)
+    faces, fills, windows = {}, [], []
     for serial, (name, index) in facade_art.items():
         if serial not in sheets and serial not in boards:
             continue
@@ -1682,26 +1779,23 @@ def _facades(scene, objects, art_name, facade_art, proj):
             wall = supports.get((tile, axis))
             if wall is None:
                 continue
-            face = _porthole(proj, sprite, centre, wall, axis)
-            if len(face[1]) < 3:
-                continue
-            faces[serial] = [face]
+            windows.append((serial, axis, _porthole(proj, sprite, centre, wall, axis)))
         else:
-            corner = _facade_corner(sprite, centre, variant, slabs, walls)
+            corner = _facade_corner(sprite, centre, variant, slabs, walls, fronts, adobe)
             if corner is None:
                 continue
-            faces[serial], (u, v) = corner
-            # The rear corner drawing covers a gap longer than CORNER_REACH.
-            # Continue both wall materials under the fold up to the outer edge.
-            if variant in (1, 4) and v.lo - u.plane > CORNER_REACH:
-                for slab, start, stop in ((u, u.hi, v.plane), (v, v.lo, u.band()[0])):
-                    pool = [i for i in slab.rows if i in adobe and abs(walls[i][1 + slab.axis] - start) < 1.5]
-                    if pool:
-                        fills.append((slab, pool, start, stop, slab is u))
+            faces[serial], _, extra = corner
+            fills.extend(extra)
+    if fills:
+        fronts = _facade_fronts(slabs, walls, corners, fills)
+    for serial, axis, window in windows:
+        face = _fit_porthole(window, axis, fronts)
+        if face is not None:
+            faces[serial] = [face]
     hidden = {boards[j] for j in faces if j in boards}
     if hidden:
         scene["flyBoards"] = sorted(set(scene.get("flyBoards", ())) | hidden)
-    return walls, faces, fills
+    return walls, faces, fills, corners
 
 
 
@@ -1804,10 +1898,7 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
     game_walls, game_corners = walls, corners
     attachments, fills = {}, []
     if facade_art:
-        walls, attachments, fills = _facades(scene, map_objects, art_name, facade_art, proj)
-        if walls is not game_walls:
-            corners = _corner_fits(walls, hidden_walls, toward_camera,
-                                   lambda i: sprites[walls[i][0]][3], px)
+        walls, attachments, fills, corners = _facades(scene, map_objects, art_name, facade_art, proj, corners)
     post_homes = _corner_post_homes(game_walls, sprites, atlas, proj.toward)
     chain_link = {i for i, row in enumerate(walls)
                   if row[10] > 0 and row[6] > row[9] and _open_chain_link(row, map_objects, sprites, atlas)}
@@ -1867,12 +1958,15 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
     # Both fronts of a corner with decor run on as they stand up to it.
     decor_ends = {key for index in decor for slab, out, twin, twin_out, _, _ in [corners.pieces[index]]
                   for key in ((id(slab), out), (id(twin), twin_out))}
+    folds = [pair[0][1][0][:2] for pair in attachments.values() if len(pair) == 2]
     for slab, pool, s0, s1, back in corners.fills + fills:
         if pool[0] in chain_link:
             continue
         fly.object = owner(walls[pool[0]][8])
         _corner_fill(fly, proj, sprites, pages, hpx, px, walls, pool, slab, s0, s1, back, atlas,
-                     (id(slab), 1 if s1 > s0 else -1) in decor_ends)
+                     (id(slab), 1 if s1 > s0 else -1) in decor_ends,
+                     backing=not back and any(abs(p[1 - slab.axis] - slab.plane - DECOR_LIFT) < .001
+                                              and abs(p[slab.axis] - s1) < .01 for p in folds))
     for index in decor:
         if index in chain_link:
             continue

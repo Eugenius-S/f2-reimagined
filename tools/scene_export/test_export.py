@@ -35,6 +35,7 @@ from projection_sidecar import (HEADER as PROJECTION_HEADER, MAGIC as PROJECTION
 from shadow_sidecar import (MAGIC as SHADOW_MAGIC, VERSION as SHADOW_VERSION,
                             decode_shadow_sidecar, encode_shadow_sidecar)
 from solids import Projection, row_plane
+import wall_sidecar as walls3d
 from wall_sidecar import (BATCH, HEADER as WALL_HEADER, MAGIC as WALL_MAGIC, VERTEX,
                           VERSION as WALL_VERSION, decode_wall_sidecar, encode_wall_sidecar)
 from vendor.fp import proj as donor_proj
@@ -1386,6 +1387,56 @@ class WallSidecarTests(unittest.TestCase):
         self.assertEqual(len(vertices), 6)
         self.assertTrue(all(0 < q[2] + 50 - v < .01 and 0 < q[1] < 1.88 for q in vertices))
         self.assertEqual(baked_objects(scene, objects)[1][2], BAKED_FLY_SKIP)
+
+    def test_facade_window_moves_past_the_cut_edge_to_a_supported_plane(self):
+        # A raised strip overlaps the start of a longer, recessed wall.
+        rows = [[0, 2., 3., 0., 3., 0., 2., 0, 0, 2., .4],
+                [0, 2., 2.7, .2, 2.7, 0., 2., 0, 1, 2., .4]]
+        corners = walls3d._Corners()
+        corners.keep[0] = (.8, 1.)
+        slabs = walls3d._slabs(rows, set(), (1, 1))
+        fronts = walls3d._facade_fronts(slabs, rows, corners)
+        window = (0, [(x, 3.004, z, 0, 0) for x, z in ((.25, 0), (1., 0), (1., 1), (.25, 1))], False)
+        self.assertIsNone(walls3d._fit_porthole(window, 0, {(0, 3.): fronts[0, 3.]}))
+        _, vertices, _ = walls3d._fit_porthole(window, 0, fronts)
+        self.assertAlmostEqual(min(v[0] for v in vertices), .4)
+        self.assertAlmostEqual(max(v[0] for v in vertices), 1.15)
+        self.assertTrue(all(abs(v[1] - 2.704) < 1e-6 for v in vertices))
+
+    def test_facade_corner_requires_a_positive_run_on_each_side_of_its_fold(self):
+        rows = [[0, 2., 3., 0., 3., 0., 2., 0, 0, 2., .4],
+                [0, 2., 1., 2., 3., 0., 2., 0, 1, 2., .4]]
+        slabs = walls3d._slabs(rows, set(), (1, 1))
+        corners = walls3d._Corners()
+        corners.keep[1] = (.8, 1.)
+        fronts = walls3d._facade_fronts(slabs, rows, corners)
+
+        def fold():
+            return walls3d._facade_corner((0, 0, 0, 68, 90), (2., 3.), 5, slabs, rows, fronts, {0, 1})
+
+        faces, _, _ = fold()
+        self.assertAlmostEqual(min(v[1] for v in faces[1][1]), 2.6)
+        self.assertAlmostEqual(max(v[1] for v in faces[1][1]), 3.004)
+        for spans in ([], [[3., 4.]], [[3.005, 4.]], [[1., 2.8]]):
+            fronts[1, 2.] = spans
+            self.assertIsNone(fold())
+
+    def test_facade_corner_fill_avoids_the_door_opening_only_under_trim(self):
+        image = np.ones((30, 40, 4), dtype=np.uint8) * 255
+        image[3:, 9:32, 3] = 0
+        sprites = [[0, 0, 0, 40, 30, 0, 0]]
+        rows = [[0, 1., 3., 0., 3., 0., 2., 0, 0, 2., .4, -1]]
+        slab = walls3d._slabs(rows, set(), (1, 1))[0]
+
+        def strip(backing):
+            with mock.patch.object(walls3d, "_polygon") as draw:
+                walls3d._corner_fill({}, None, sprites, [(40, 30)], 15, (40, 40),
+                                     rows, [0], slab, 1., 2., False, [image], backing=backing)
+            a, b = draw.call_args.args[4][:2]
+            return image[:, a[3]:b[3], 3]
+
+        self.assertFalse(strip(False).all())
+        self.assertTrue(strip(True).all())
 
     def test_facade_grille_folds_on_both_wall_ends_and_keeps_game_panel(self):
         scene = self.sample_scene()
