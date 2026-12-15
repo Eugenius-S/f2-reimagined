@@ -1001,6 +1001,25 @@ def cut_cell(cell, clips, donor):
     return out
 
 
+def narrow_cap_span(wall, walls, sprites, pages, hpx):
+    """A rounded end can have a projecting foot and a transparent top.
+    Follow the solid body at cap height, ignoring thin decorative rows."""
+    ends = []
+    for i in wall[5]:
+        row = walls[i]
+        if row[10] < 0.1:
+            continue
+        page, x, y, w, h = sprites[row[0]][:5]
+        top = max(0, round((row[6] - row[9]) * hpx))
+        part = pages[page][y + top:y + min(h, top + BELT_ROWS), x:x + w, 3]
+        if not part.size:
+            continue
+        columns = np.flatnonzero((part == 255).mean(axis=0) >= SOLID_SHARE)
+        if len(columns):
+            ends.extend(row[1] + (row[3] - row[1]) * t / w for t in (int(columns[0]), int(columns[-1]) + 1))
+    return (min(ends), max(ends)) if ends else wall[3:5]
+
+
 def adobe_caps(roof_squares, comp, tile_names, wall_of):
     """Isolate ADB001-027 around ADB028-035 before fitting the rim.
     At a material change require a wall under every run."""
@@ -1150,6 +1169,26 @@ def _supported_rectangle(group, bounds, wall_of):
     return roof, sides
 
 
+def _steeple_strip(sample, ridge, front):
+    """Unfold the two louvred faces and the two triangles above them.
+    Coordinates are art pixels from the centre of the CHUR front wall."""
+    t = (np.arange(48) + 0.5) / 48
+    v = (np.arange(192)[:, None] + 0.5) / 112
+    p = np.minimum(v, 1)
+    right = np.clip(t - 0.5 + p / 2, 0, p)
+    left = p - right
+
+    def face(x0, y0, x1, y1):
+        x = (1 - p) + x0 * left + x1 * right
+        y = 251 * (1 - p) + y0 * left + y1 * right - np.maximum(v - 1, 0) * 112
+        return sample(ridge - x / 48, front, y - x / 4)
+
+    # Each bay occupies 48 columns. Put the two faces directly under
+    # the two centre bays. Extend the outer texels into the unused area.
+    tower = np.hstack((face(-43, 159, -11, 135), face(-11, 135, 50, 150)))
+    return np.pad(tower, ((0, 0), (96, 96), (0, 0)), mode="edge")
+
+
 def pitched_roofs(squares, comp, names, wall_of, art_of):
     """The CHUR rear finial and front arch locate the six-bay gable.
     EPAGH replaces the steeple with plain rafters on the longer version."""
@@ -1180,7 +1219,7 @@ def pitched_roofs(squares, comp, names, wall_of, art_of):
 
         # The entire patch goes on one square, with no atlas margin.
         t = (np.arange(CELL_SIZE + 2 * CELL_MARGIN) + 0.5) / (CELL_SIZE + 2 * CELL_MARGIN)
-        steeple = "chur073.frm" in {names[tile] for tile in group.values()}
+        steeple = {"chur071.frm", "chur073.frm", "chur080.frm"} <= {names[t] for t in group.values()}
         cells = {}
         for i in sorted(roof):
             u, v = i % 100 + t, i // 100 + t[:, None]
@@ -1195,7 +1234,8 @@ def pitched_roofs(squares, comp, names, wall_of, art_of):
         u = ridge + 3 - (np.arange(288) + 0.5) / 48
         gable = sample(u, front, height(u) * (1 - (np.arange(72)[:, None] + 0.5) / 72))
         eave = sample(u[:32], front, np.arange(8)[::-1, None] + 0.5)
-        strips = [gable if edge < 2 else np.tile(eave, (1, len(members), 1))
+        facade = np.vstack((gable, _steeple_strip(sample, ridge, front))) if steeple else gable
+        strips = [(gable, facade)[edge] if edge < 2 else np.tile(eave, (1, len(members), 1))
                   for edge, _, _, members in sides]
         yield group, cells, sides, strips
 
@@ -1329,7 +1369,7 @@ def upper_facades(roof_squares, comp, names, wall_of, art_of):
 
 
 def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, default_top=1.88, diagnostics=None,
-                     tile_names=None):
+                     tile_names=None, narrow_span=None):
     """Write the unrolled strips of the roof's wall tops, and the flat squares cut around them, into one image, out_png.
 
     roof_squares: {square index (y * 100 + x): tile id} of the roof layer.
@@ -1499,7 +1539,8 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
         if members[0] in narrow:
             root = comp[members[0]]
             wall = wall_of(1, root // 100 + 1, root % 100, sum(comp[i] == root for i in narrow))
-            face = wall[edge % 2] if edge < 2 else wall[edge + 1]
+            ends = narrow_span(wall) if narrow_span else wall[3:5]
+            face = wall[edge] if edge < 2 else ends[edge - 2]
         else:
             wall = wall_of(edge, plane, start, len(members))
             face = wall[edge % 2] if wall else plane

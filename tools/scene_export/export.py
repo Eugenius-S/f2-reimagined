@@ -31,7 +31,7 @@ from baked_sidecar import baked_objects, decode_baked_sidecar, encode_baked_side
 from floor_sidecar import VERSION as FLOOR_SIDECAR_VERSION  # noqa: E402
 from floor_sidecar import decode_floor_sidecar, encode_floor_sidecar  # noqa: E402
 from floor_receiver import FILENAME as FLOOR_RECEIVER_FILE, floor_receiver, write_floor_receiver  # noqa: E402
-from roof_fringe import belt_art, wall_body, write_fringe_art  # noqa: E402
+from roof_fringe import belt_art, narrow_cap_span, wall_body, write_fringe_art  # noqa: E402
 from projection_sidecar import VERSION as PROJECTION_SIDECAR_VERSION  # noqa: E402
 from projection_sidecar import decode_projection_sidecar, encode_projection_sidecar  # noqa: E402
 from wall_sidecar import VERSION as WALL_SIDECAR_VERSION  # noqa: E402
@@ -678,6 +678,8 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
         lambda run, wall, inset=0: belt_art(wall[5], scene.get("walls") or [], scene["sprites"], builder.atlas.pages,
                                             scene["proj"]["hpx"], run, inset),
         scene["proj"]["roofPx"] / scene["proj"]["hpx"],
+        narrow_span=lambda wall: narrow_cap_span(wall, scene["walls"], scene["sprites"], builder.atlas.pages,
+                                                   scene["proj"]["hpx"]),
         tile_names={t: builder.water_names[builder.tile_index_of[t] - 1] for t in set(roof_squares.values())})
     scene["_modCache"] = {
         "exporterVersion": EXPORTER_VERSION,

@@ -869,6 +869,15 @@ class RoofFringeTests(unittest.TestCase):
                 _, patches = write_fringe_art(path, roof, art.get, support, tile_names=labels)
                 self.assertFalse(any(len(p) == 4 for p in patches))
 
+    def test_wall_cap_follows_the_solid_end_not_a_projecting_foot_or_thin_trim(self):
+        from roof_fringe import narrow_cap_span
+        page = np.full((30, 48, 4), 255, np.uint8)
+        page[:20, 40:, 3] = 0
+        body = [0, 7, 2, 6, 2, 0, 2, 0, 0, 2, 0.4]
+        trim = [0, 4, 2, 5, 2, 0, 2, 0, 0, 2, 0.06]
+        span = narrow_cap_span((1.6, 2, 2, 4, 7, [0, 1]), [body, trim], [[0, 0, 0, 48, 30]], [page], 50)
+        np.testing.assert_allclose(span, [6 + 8 / 48, 7])
+
     def test_adobe_wall_cap_has_two_faces_and_both_ends_on_the_body(self):
         roof = {1010: 1, 1011: 2, 1012: 2}
         art = np.full((36, 80, 4), 255, np.uint8)
@@ -922,7 +931,15 @@ class RoofFringeTests(unittest.TestCase):
                     if i % 100 in (15, 16):
                         col = x if i % 100 == 16 else x + 99
                         self.assertTrue(sheet[y:y + 100, col, 3].all())
-            _, flat = write_fringe_art(path, group, art.get, lambda *args: None, tile_names=names)
+            self.assertEqual(runs[1][7], 72)
+            names.update({5: "chur071.frm", 6: "chur073.frm", 7: "chur080.frm"})
+            group.update({1810: 5, 1811: 6, 1812: 7})
+            tower, _ = write_fringe_art(path, group, lambda t: art[1], wall, tile_names=names)
+            self.assertEqual([r[7] for r in tower], [72, 264, 8, 8])
+            with Image.open(path) as image:
+                x, y = tower[1][4:6]
+                self.assertTrue(np.asarray(image)[y + 72:y + 264, x + 96:x + 192, 3].all())
+            _, flat = write_fringe_art(path, group, lambda t: art[1], lambda *args: None, tile_names=names)
             self.assertFalse(any(len(p) == 4 for p in flat))
 
     def test_recessed_entrance_keeps_the_unsupported_canopy_clear(self):

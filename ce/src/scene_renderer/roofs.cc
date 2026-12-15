@@ -208,8 +208,30 @@ void pushCap(std::vector<FloorVertex>& vertices, const RoofSquare& square,
         left.v = right.v = upright ? side.vTop : split;
         top[a].v = top[b].v = side.vTop;
         if (!upright) quad(left, right, top[b], top[a]);
-        quad(left, right, { right.x, side.bottom, right.z, right.u, side.vBottom },
-            { left.x, side.bottom, left.z, left.u, side.vBottom });
+        // The front of a complete CHUR steeple has two extra texture
+        // bays below the gable. The ridge square owns the whole tower.
+        const bool tower = square.profile >= 4 && square.profile <= 9 && side.edge == 1 && side.rows == 264;
+        const float row = (side.vBottom - side.vTop) / side.rows;
+        const float bottomV = tower ? side.vTop + 72 * row : side.vBottom;
+        quad(left, right, { right.x, side.bottom, right.z, right.u, bottomV },
+            { left.x, side.bottom, left.z, left.u, bottomV });
+        if (tower && square.profile == 7) {
+            const float x = left.x, z = left.z - 0.6f;
+            const float rise = roofY / static_cast<float>(kRoofPixels);
+            auto face = [&](float x0, float z0, float x1, float z1, float u0, float u1) {
+                const float foot = roofY + 55 * rise, eave = roofY + 135 * rise;
+                const FloorVertex l = { x + x0, eave, z + z0, u0, bottomV + 112 * row };
+                const FloorVertex r = { x + x1, eave, z + z1, u1, l.v };
+                quad(l, r, { r.x, foot, r.z, u1, side.vBottom }, { l.x, foot, l.z, u0, side.vBottom });
+                vertices.insert(vertices.end(), { l, r, { x, roofY + 247 * rise, z, (u0 + u1) / 2, bottomV } });
+            };
+            const float u = side.uLow, w = u - side.uHigh;
+            for (float sign : { -1.0f, 1.0f }) {
+                const float dx = sign * 0.625f, dz = sign * 0.5f;
+                face(dx, -dz, dx, dz, u - w, u);
+                face(dx, dz, -dx, dz, u, u + w);
+            }
+        }
     }
 }
 
