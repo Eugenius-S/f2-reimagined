@@ -1341,6 +1341,18 @@ class SceneBuilder:
             | {row[0] for row in self.casts} \
             | {index for row in self.shadows for index in row[1:3]} \
             | {row[0] for row in self.props} | {row[0] for row in self.rests}
+        # Facade panels can lose texels beneath the roof or another panel. Keep the original
+        # frame on the flight page for the fold, without repacking the game's wall pictures.
+        self.facade_art = {}
+        for obj, frm, _, _ in self.things:
+            if obj.obj_type != ids.OBJ_TYPE_SCENERY or frm.frame_count != 1:
+                continue
+            name = (self.gf.art.name(obj.fid) or "").lower()
+            if re.fullmatch(r"vc(?:wind(?:0[1-9]|1[0-2])|corn0[1-6])\.frm", name):
+                sprite = self.frame_sprite(frm, obj.rotation, 0, obj.x, obj.y)
+                self.facade_art[self.serial[id(obj)]] = (name, sprite)
+                if sprite not in rows_sprites:
+                    self.fly_sprites.add(sprite)
         others_images = {self.sprites[i][0] for i in rows_sprites - self.fly_sprites}
         fly_images = {self.sprites[i][0] for i in self.fly_sprites}
         self.atlas.pack(pinned=fly_images - others_images)

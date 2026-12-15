@@ -46,3 +46,11 @@ First pass: shared adobe roof caps. See [paired views and limits](../runs/338-bu
 Next: seat recurring corner trim and portholes on their supporting walls, starting with VCTYDWTN/e0 tile 15125 and the Tap House. Continue through other roof and upper facade families, doors, fences, furniture, fixtures and props. Check the side profile of tbl1000.frm, whose top has zero thickness at 196 placements. Keep unique art and signs separate.
 
 Check: paired Classic, game and fly captures in the evidence above. Run the exporter tests, CTest, roof_edge_check.py, the paired tour and the full game regression.
+
+### 2026-12-16 gpt, recurring Vault City attachments
+
+[Matched views and checks](../runs/338-facade-attachments/README.md) cover 90 VCWIND placements and 63 VCCORN placements across VCTYDWTN, VCTYCOCL and VCTYCTYD. The turned view follows actual wall runs after the corner cuts. Two joined faces carry the trim. The regular camera keeps the original panels.
+
+The first review found floating material even where orientations were correct. The new contact check detected seven failures on the earlier export. The revised export passed all 153 placements. CTest passed 39/39 and exporter tests passed 191/191. All 18 NCR1 control pairs were pixel-identical. The existing map boundary still clips the information center in a rear view. Inferred wall materials still need work.
+
+Next: upper facade continuity (335), damaged pitched roofs (337), mixed roofs, upper wall trim, wall material and opening checks, then repeating furniture and other props. Leave the owner's visual check open.
