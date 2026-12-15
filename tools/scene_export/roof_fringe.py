@@ -1180,9 +1180,16 @@ def pitched_roofs(squares, comp, names, wall_of, art_of):
 
         # The entire patch goes on one square, with no atlas margin.
         t = (np.arange(CELL_SIZE + 2 * CELL_MARGIN) + 0.5) / (CELL_SIZE + 2 * CELL_MARGIN)
+        steeple = "chur073.frm" in {names[tile] for tile in group.values()}
         cells = {}
         for i in sorted(roof):
             u, v = i % 100 + t, i // 100 + t[:, None]
+            # Keep the window lights on the walls, below the last rafter.
+            u = u - 0.29 * np.maximum(u - ridge - 2, 0)
+            if steeple:
+                # The tower hides the front of the far pitch. Continue
+                # the original two-square bay underneath its projection.
+                v = np.where((u < ridge + 0.58) & (v > back + 3.4), back + 1 + (v - back - 1) % 2, v)
             cells[i] = i % 100 - ridge + 7, sample(u, np.maximum(v, back + 0.10), height(u))
         # Both ends use the original arch, resampled from ridge to lintel.
         u = ridge + 3 - (np.arange(288) + 0.5) / 48
@@ -1220,7 +1227,7 @@ def parapet_roofs(squares, names, wall_of, art_of):
         # The high return supplies the unseen brick faces and cap. Leave
         # out both corners where the original perspective folds over.
         v = b + (np.arange(depth) + 0.5) / 32
-        brick = sample(a, v, np.arange(78, 6, -1)[:, None] - 0.5)[:, 12:-34]
+        brick = sample(a, v, np.arange(78, 6, -1)[:, None] - 0.5)[:, 12:-72]
         low = sample(c, v, np.arange(12, 2, -1)[:, None] - 0.5)
         if not (front[..., 3].all() and brick[..., 3].all() and low[..., 3].all()):
             continue
@@ -1233,6 +1240,8 @@ def parapet_roofs(squares, names, wall_of, art_of):
                 outside = front
             elif edge == 3:
                 outside = low[np.arange(64) * len(low) // 64]
+                # Wrap the plain end of the facade onto its rising return.
+                outside[:, -32:] = front[:, :32][:, ::-1]
             strips.append(np.vstack((outside, inside)))
         field = sorted(t for t in set(group.values()) if names[t] in ("grof039.frm", "grof040.frm", "grof041.frm"))
         if field:
