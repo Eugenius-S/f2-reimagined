@@ -202,29 +202,6 @@ void faceFlyCamera(SpriteCardVertex corners[4])
     }
 }
 
-// Under the fly camera a door lies on its wall's plane: each corner slides
-// along the game camera's ray to it, so that camera would still see it on the
-// same pixels.
-void onFlyPlane(SpriteCardVertex corners[4], const float plane[3], const float eye[3])
-{
-    double rightX, rightZ;
-    if (!flyCameraRight(&rightX, &rightZ)) return;
-    const double normalX = -std::sin(plane[1]);
-    const double normalZ = std::cos(plane[1]);
-    const double toPlane = normalX * (plane[0] - eye[0]) + normalZ * (plane[2] - eye[2]);
-    for (int index = 0; index < 4; index++) {
-        const double rayX = corners[index].x - eye[0];
-        const double rayY = corners[index].y - eye[1];
-        const double rayZ = corners[index].z - eye[2];
-        const double along = normalX * rayX + normalZ * rayZ;
-        if (std::abs(along) < 1e-9) return;
-        const double scale = toPlane / along;
-        corners[index].x = eye[0] + rayX * scale;
-        corners[index].y = eye[1] + rayY * scale;
-        corners[index].z = eye[2] + rayZ * scale;
-    }
-}
-
 void destroyStaticHero()
 {
     if (gContext != nullptr) {
@@ -441,9 +418,9 @@ bool addStaticObject(const StaticObjectFrame& frame, std::string* error)
     float plane[3];
     bool onWall = false;
     if (flat) {
-    } else if (staticObjectPlane(frame.tile, frame.fid, plane)) {
+    } else if (staticObjectPlane(frame.tile, frame.fid, plane, staticFlyCameraActive())) {
         onWall = true;
-        onFlyPlane(corners, plane, camera.eye);
+        if (staticFlyCameraActive()) projectSpriteOntoWall(cardProjection(), plane, corners, frame.closedShutter);
     } else if (!staticObjectFixedCard(frame.tile, frame.fid)) {
         faceFlyCamera(corners);
     }
