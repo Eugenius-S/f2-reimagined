@@ -93,6 +93,7 @@ void pushFringeBand(std::vector<FloorVertex>& vertices, const RoofSquare& square
 // any squares, so opening a roof never moves the remaining edges.
 struct CapCorner {
     float x, z, insetX, insetZ;
+    float shiftX, shiftZ, rise;
 };
 
 constexpr int kCapStride = 101;
@@ -111,9 +112,22 @@ std::vector<CapCorner> capCorners()
         if (corners.empty()) corners.resize(kCapStride * kCapStride);
         for (int i = 0; i < square.pieceCount; ++i) {
             const auto& side = square.pieces[i];
-            const float inset = (side.edge & 1) ? -0.25f : 0.25f;
+            const float width = square.profile == 10 ? 0.35f : square.profile == 11 ? 0.09f : 0.25f;
+            const float inset = (side.edge & 1) ? -width : width;
             for (int c : kCapEdges[side.edge]) {
                 CapCorner& corner = corners[capIndex(square.index, c)];
+                if (square.profile == 10) {
+                    // GROF's rear parapet drops between art columns 108 and 76.
+                    // Its low side only rises again in the last 24 pixels.
+                    const int left = side.remaining - (side.edge < 2 ? c % 2 : c / 2);
+                    if (side.edge == 0) {
+                        if (left == 1) corner.shiftX = 1 - 76.0f / 48;
+                        if (left == 2) corner.shiftX = 2 - 108.0f / 48;
+                    }
+                    if (side.edge == 3 && left == 1) corner.shiftZ = 1 - 24.0f / 32;
+                    const bool low = (side.edge == 0 && left < 2) || (side.edge == 3 && left > 0);
+                    corner.rise = low ? 14.0f : 68.0f;
+                }
                 if (side.edge < 2) {
                     corner.z = side.plane;
                     corner.insetZ = inset;
@@ -133,14 +147,25 @@ void pushCap(std::vector<FloorVertex>& vertices, const RoofSquare& square,
     auto quad = [&](FloorVertex a, FloorVertex b, FloorVertex c, FloorVertex d) {
         vertices.insert(vertices.end(), { a, b, c, a, c, d });
     };
-    const bool upright = square.profile > 1;
+    const bool upright = square.profile >= 2 && square.profile <= 9;
     FloorVertex top[4], rim[4];
     for (int c = 0; c < 4; ++c) {
         const CapCorner& corner = corners[capIndex(square.index, c)];
-        const float x = corner.insetX ? corner.x : square.tileX + c % 2;
-        const float z = corner.insetZ ? corner.z : square.tileZ + c / 2;
+        const float x = corner.insetX ? corner.x : square.tileX + c % 2 + corner.shiftX;
+        const float z = corner.insetZ ? corner.z : square.tileZ + c / 2 + corner.shiftZ;
+        if (square.profile == 10 || square.profile == 12) {
+            const bool parapet = square.profile == 10;
+            rim[c] = { x, roofY + (corner.rise - 4) * roofY / 96, z, 0, 0 };
+            top[c] = { x + (parapet ? corner.insetX : 0), roofY, z + (parapet ? corner.insetZ : 0),
+                c % 2 ? square.patchU1 : square.patchU0, c / 2 ? square.patchV1 : square.patchV0 };
+            continue;
+        }
         if (upright) {
-            top[c] = { x, roofY * square.profile, z,
+            // CHUR is six squares across. The crest is 71 art pixels
+            // above the wall and each pitch falls 21 pixels per square.
+            const float height = square.profile < 4 ? roofY * square.profile
+                : roofY * (1.0f + (71 - 21 * std::abs(square.profile - 7 + c % 2)) / static_cast<float>(kRoofPixels));
+            top[c] = { x, height, z,
                 c % 2 ? square.patchU1 : square.patchU0, c / 2 ? square.patchV1 : square.patchV0 };
             continue;
         }
@@ -152,6 +177,29 @@ void pushCap(std::vector<FloorVertex>& vertices, const RoofSquare& square,
     for (int i = 0; i < square.pieceCount; ++i) {
         const auto& side = square.pieces[i];
         const int a = kCapEdges[side.edge][0], b = kCapEdges[side.edge][1];
+        if (square.profile == 10) {
+            // The outside, coping and inside sample separate rows of one strip.
+            auto section = [&](int c, float u, float inset, float y, float row) {
+                return FloorVertex { rim[c].x + inset * (top[c].x - rim[c].x), y,
+                    rim[c].z + inset * (top[c].z - rim[c].z), u,
+                    side.vTop + row / side.rows * (side.vBottom - side.vTop) };
+            };
+            auto span = [&](float inset0, float inset1, float y0, float y1, float row0, float row1) {
+                quad(section(a, side.uLow, inset0, rim[a].y + y0, row0),
+                    section(b, side.uHigh, inset0, rim[b].y + y0, row0),
+                    section(b, side.uHigh, inset1, rim[b].y + y1, row1),
+                    section(a, side.uLow, inset1, rim[a].y + y1, row1));
+            };
+            quad(section(a, side.uLow, 0, side.bottom, 64), section(b, side.uHigh, 0, side.bottom, 64),
+                section(b, side.uHigh, 0, rim[b].y, 0), section(a, side.uLow, 0, rim[a].y, 0));
+            const float bevel = roofY / 24;
+            span(0, 0.2f, 0, bevel, 64, 66);
+            span(0.2f, 0.8f, bevel, bevel, 66, 70);
+            span(0.8f, 1, bevel, 0, 70, 72);
+            quad(section(a, side.uLow, 1, rim[a].y, 72), section(b, side.uHigh, 1, rim[b].y, 72),
+                section(b, side.uHigh, 1, roofY, 136), section(a, side.uLow, 1, roofY, 136));
+            continue;
+        }
         // The first 12 rows in roof_fringe.py are the original stone bevel.
         const float split = side.vTop + (side.vBottom - side.vTop) * std::min(1.0f, 12.0f / side.rows);
         FloorVertex left = upright ? top[a] : rim[a], right = upright ? top[b] : rim[b];
@@ -160,8 +208,30 @@ void pushCap(std::vector<FloorVertex>& vertices, const RoofSquare& square,
         left.v = right.v = upright ? side.vTop : split;
         top[a].v = top[b].v = side.vTop;
         if (!upright) quad(left, right, top[b], top[a]);
-        quad(left, right, { right.x, side.bottom, right.z, right.u, side.vBottom },
-            { left.x, side.bottom, left.z, left.u, side.vBottom });
+        // The front of a complete CHUR steeple has two extra texture
+        // bays below the gable. The ridge square owns the whole tower.
+        const bool tower = square.profile >= 4 && square.profile <= 9 && side.edge == 1 && side.rows == 264;
+        const float row = (side.vBottom - side.vTop) / side.rows;
+        const float bottomV = tower ? side.vTop + 72 * row : side.vBottom;
+        quad(left, right, { right.x, side.bottom, right.z, right.u, bottomV },
+            { left.x, side.bottom, left.z, left.u, bottomV });
+        if (tower && square.profile == 7) {
+            const float x = left.x, z = left.z - 0.6f;
+            const float rise = roofY / static_cast<float>(kRoofPixels);
+            auto face = [&](float x0, float z0, float x1, float z1, float u0, float u1) {
+                const float foot = roofY + 55 * rise, eave = roofY + 135 * rise;
+                const FloorVertex l = { x + x0, eave, z + z0, u0, bottomV + 112 * row };
+                const FloorVertex r = { x + x1, eave, z + z1, u1, l.v };
+                quad(l, r, { r.x, foot, r.z, u1, side.vBottom }, { l.x, foot, l.z, u0, side.vBottom });
+                vertices.insert(vertices.end(), { l, r, { x, roofY + 247 * rise, z, (u0 + u1) / 2, bottomV } });
+            };
+            const float u = side.uLow, w = u - side.uHigh;
+            for (float sign : { -1.0f, 1.0f }) {
+                const float dx = sign * 0.625f, dz = sign * 0.5f;
+                face(dx, -dz, dx, dz, u - w, u);
+                face(dx, dz, -dx, dz, u, u + w);
+            }
+        }
     }
 }
 
