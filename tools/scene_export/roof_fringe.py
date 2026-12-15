@@ -4,7 +4,7 @@ The game draws roofs 96 pixels above the floor. A roof's edge tile may carry
 the broken top of the wall below it: a thin slab of concrete along one edge of
 the tile with rebar and ragged concrete sticking up from it (task 129, find 6).
 The exporter's top-down tile cell flattens that picture onto the roof plane,
-where the rebar lies in streaks. These tiles are told by their art, no list:
+where the rebar lies in streaks. Transparent rims are told by their art:
 less than half of the tile's diamond is painted, the painted pixels break up
 along each row (ragged) and are dark (concrete, not a metal roof with a hole or
 a solid trim strip).
@@ -30,7 +30,8 @@ tiles are split per pixel (split_tile), told by the roof's footprint (the edges
 that have no roof beyond), not by a whole-tile test. A mixed tile, shingle and a
 ragged part in one diamond, keeps its shingle as a flat square in a cell of
 its own in roof_fringe.png (the dark part cut out); the ragged part joins the
-band of its edge.
+band of its edge. TP's fully painted wall tops need the shingle profile
+because their rebar continues across the whole diamond.
 
 One ragged edge per roof (task 129, round 6): a band built from genuine ragged
 fringe tiles (a run with no slab-cut tile whose strip lies whole along the wall
@@ -39,7 +40,8 @@ sides, stepped or fragmentary runs) takes the donor's ragged edge, repeated
 along its length (donate), and a side of the footprint that is not one genuine
 run becomes one run over all its squares (whole_sides): the same height, the
 ragged edge on top, no steps and no gaps. A roof with no donor takes the map's
-best one. Bands that meet at a corner end on each other's faces, whatever edge
+best one. A transparent overhang with a supporting wall supplies the original
+strip for its own axis. Bands that meet at a corner end on each other's faces, whatever edge
 their art names, and share the lowest top of them (resolve_runs).
 """
 
@@ -721,7 +723,7 @@ def roof_sides(roof_squares, open_of):
     return sides
 
 
-def whole_sides(runs, strips, good, sides):
+def whole_sides(runs, strips, good, sides, supported=()):
     """Runs and strips with every side of the footprint that is not one genuine run made one run.
 
     A side whose runs (those of its axis standing on its squares) are one
@@ -738,7 +740,11 @@ def whole_sides(runs, strips, good, sides):
         near = [k for k, (edge, plane, start, squares) in enumerate(sides)
                 if (edge < 2) == (run[0] < 2) and all(index in set(squares) for index, _ in run[3])]
         if near:
-            owner[n] = min(near, key=lambda k: (abs(run[1] - sides[k][1]), run[0] != sides[k][0]))
+            side = min(near, key=lambda k: (abs(run[1] - sides[k][1]), run[0] != sides[k][0]))
+            # A transparent overhang carries the wall on its inner edge.
+            # Moving it out to the footprint boundary would lose its support.
+            if run[1] == sides[side][1] or not any(i in supported for i, _ in run[3]):
+                owner[n] = side
     for k, (edge, plane, start, squares) in enumerate(sides):
         inside = [n for n in range(len(runs)) if n not in drop and owner.get(n) == k]
         if not inside:
@@ -791,14 +797,12 @@ def cut_to_walls(runs, strips, good, wall_of):
     return out_runs, out_strips, out_good
 
 
-def donate(runs, strips, good, pool, comp, diagnostics=None):
-    """Give every band on one roof the same genuine ragged edge.
+def donate(runs, strips, good, pool, comp, diagnostics=None, overhangs=()):
+    """Give every band a genuine ragged edge, preferring native supported rims.
 
     pool: [(run, strip, component)] of the map's genuine runs. A roof (a
-    connected footprint) takes the longest genuine run of its own as donor, else
-    the longest genuine run of the map. All of that roof's bands, including other
-    genuine runs, take the donor's ragged edge, repeated along their length. This
-    keeps one roof edge from having a different height or thickness than another.
+    connected footprint) takes the longest supported overhang on the same axis,
+    else its representative edge, else the map's. Repeat along each run.
     """
     def profile(item):
         return (item[1][-EDGE_ROWS:, :, 3] > 0).mean(axis=1)
@@ -815,12 +819,21 @@ def donate(runs, strips, good, pool, comp, diagnostics=None):
 
     map_donor = donor(pool)
     donors = {}
+    # A supported transparent rim is the original silhouette, including
+    # the air between rods. Keep its native columns on each axis.
+    rims = {}
+    for item in pool:
+        run, strip, component = item
+        if any(i in overhangs for i, _ in run[3]):
+            key = component, run[0] // 2
+            if key not in rims or len(run[3]) > len(rims[key][0][3]):
+                rims[key] = item
     out = []
     for run, strip, ok in zip(runs, strips, good):
         component = comp[run[3][0][0]] if run[3] else None
         if component not in donors:
             donors[component] = donor([item for item in pool if item[2] == component]) or map_donor
-        pick = donors[component]
+        pick = rims.get((component, run[0] // 2), donors[component])
         if pick is None:
             out.append(strip if strip is not None else own_strip(run))
             continue
@@ -1368,6 +1381,24 @@ def upper_facades(roof_squares, comp, names, wall_of, art_of):
         yield group, roof, levels, sides, strips, annex
 
 
+def _shingle_edges(squares, comp, names):
+    """TP paints concrete and rebar over entire shingle diamonds, even in
+    the next row in from the edge. Find clean field art on that roof."""
+    fields, mixed = {}, set()
+    for index, tile in squares.items():
+        name = names[tile]
+        if not (name.startswith("tp") and name[5:] == ".frm" and name[2:5].isdigit()):
+            continue
+        n = int(name[2:5])
+        if 86 <= n <= 91 or 94 <= n <= 99 or 102 <= n <= 107:
+            fields.setdefault(comp[index], set()).add(tile)
+        elif 77 <= n <= 83 or n in (85, 93, 101) or 109 <= n <= 115 or 180 <= n <= 190:
+            mixed.add(index)
+    palette = {key: sorted(tiles) for key, tiles in fields.items()}
+    return {i: tiles[(i % 100 + 3 * (i // 100)) % len(tiles)]
+            for i in sorted(mixed) if (tiles := palette.get(comp[i]))}
+
+
 def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, default_top=1.88, diagnostics=None,
                      tile_names=None, narrow_span=None):
     """Write the unrolled strips of the roof's wall tops, and the flat squares cut around them, into one image, out_png.
@@ -1409,6 +1440,15 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
         roof_squares = {i: t for i, t in roof_squares.items() if i not in replaced}
     open_of = boundary_edges(roof_squares)
     squares, patched, slab_cut = {}, {}, set()
+    shingles = _shingle_edges(roof_squares, comp, tile_names) if tile_names else {}
+    if shingles:
+        # An entirely transparent filler does not close a shingle edge.
+        clear = {tile for tile in set(roof_squares.values()) if not art_of(tile)[..., 3].any()}
+        if clear:
+            exposed = boundary_edges({i for i, t in roof_squares.items() if t not in clear})
+            for i in shingles.keys() & exposed.keys():
+                open_of[i] = exposed[i]
+    overhangs = set()
     unsupported_partial = set()
     for index, tile in sorted(roof_squares.items()):
         open_edges = tuple(open_of[index])
@@ -1417,12 +1457,16 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
         if all_grey_partial_tile(art):
             x, z = index % 100, index // 100
             wall_supported = False
-            for edge in open_edges:
+            edges = list(open_edges)
+            if tile_names and tile_names[tile].startswith("tp"):
+                edges.extend(edge for edge, _ in edge_pieces(art) if edge not in open_edges)
+            for edge in edges:
                 plane = z + (edge == 1) if edge < 2 else x + (edge == 3)
                 start = x if edge < 2 else z
                 if wall_of(edge, plane, start, 1) is not None:
                     wall_supported = True
-                    break
+                    if edge not in open_edges:
+                        overhangs.add(index)
             if not wall_supported:
                 unsupported_partial.add(index)
         pieces, roof = split(tile, open_edges, wall_supported)
@@ -1435,14 +1479,18 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
     raw = [unroll(*run) for run in runs]
     good = [genuine(run, strip, slab_cut) for run, strip in zip(runs, raw)]
     pool = [(run, strip, comp[run[3][0][0]]) for run, strip, ok in zip(runs, raw, good) if ok]
-    runs, raw, good = whole_sides(runs, raw, good, roof_sides(roof_squares, open_of))
+    runs, raw, good = whole_sides(runs, raw, good, roof_sides(roof_squares, open_of), overhangs)
     runs, raw, good = cut_to_walls(runs, raw, good, wall_of)
     # a square that is all wall top and has no band left (no wall under it) is not drawn at all
     banded = {index for run in runs for index, _ in run[3]}
+    for index, tile in shingles.items():
+        if index in banded or any(index + dx + 100 * dz in banded and edge not in open_of[index]
+                                  for edge, (dx, dz) in enumerate(EDGE_STEPS)):
+            patched[index] = ((tile, tuple(open_of[index])), art_of(tile))
     for index, ((tile, open_edges), roof) in list(patched.items()):
         if roof is None and index not in banded:
             patched[index] = (BLANK, np.zeros_like(art_of(tile)))
-    strips = donate(runs, raw, good, pool, comp, diagnostics)
+    strips = donate(runs, raw, good, pool, comp, diagnostics, overhangs)
     bodies = [wall_of(run[0], run[1], run[2], len(run[3])) for run in runs]
     outers = [None if body is None else outward(roof_squares, run[0], body[0], body[1], run[2], len(run[3]))
               for run, body in zip(runs, bodies)]
@@ -1460,6 +1508,16 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
     # its component up to it (a square with no donor keeps its cell, or none). Only a square with plain roof behind it: one
     # whose inner side opens on a courtyard or on more wall tops is a ring round an open ruin, not a roof (cut, not filled)
     clips = band_clips(runs, places, outers)
+    # Two overhanging runs can meet just inside the outer corner square,
+    # beyond both walls' original rows. Cut that last flat corner too.
+    for index in sorted(unsupported_partial):
+        if index + 1 in overhangs and index + 100 in overhangs and index % 100 < 99:
+            a = [c for c in clips.get(index + 1, ()) if c[0] == 0 and c[2] == -1]
+            b = [c for c in clips.get(index + 100, ()) if c[0] == 1 and c[2] == -1]
+            if a and b:
+                clips[index] = tuple(a + b)
+                banded.add(index)
+                patched[index] = ((roof_squares[index], tuple(open_of[index])), None)
     donors = donor_tiles(roof_squares, open_of, banded, comp, art_of)
     def behind(index):
         return [(index // 100 + EDGE_STEPS[edge][1]) * 100 + index % 100 + EDGE_STEPS[edge][0]
