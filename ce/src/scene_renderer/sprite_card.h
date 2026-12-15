@@ -57,6 +57,9 @@ bool spriteTowardCamera(const SpriteCardProjection& projection, double toward[3]
 bool standingSpriteCard(const SpriteCardProjection& projection, const SpriteCardArt& art,
     SpriteCardVertex corners[4], double* anchorX, double* anchorZ);
 
+// Seat a standing card on the exporter's wall plane (GL x, direction in radians, z).
+bool projectSpriteOntoWall(const SpriteCardProjection& projection, const float plane[3], SpriteCardVertex corners[4]);
+
 // A card lying on the floor at `height`: every pixel lands on the ground point
 // the game's camera sees under it (rugs, blood, corpses). Same corner order.
 bool flatSpriteCard(const SpriteCardProjection& projection, const SpriteCardArt& art, double height,
