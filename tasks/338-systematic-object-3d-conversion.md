@@ -60,3 +60,9 @@ Next: upper facade continuity (335), damaged pitched roofs (337), mixed roofs, u
 Done: [Upright upper facades](../runs/335-upper-facades/README.md) cover the three New Reno examples under 335. [Roof profiles](../runs/337-roof-profiles/README.md) cover the pitched roofs under 337, the General Store parapet on BROKEN1 and matching forms on NAVARRO and RAIDERS1, mixed adobe edges on NCR3 and VCTYCOCL and the narrow cap on NCR1.
 Check: The profile pass changed eight of the 21 checked elevations. Reviewed 50 targeted pairs and 36 tour pairs. The regular regression has 154 exact pairs against #640. This compares consecutive builds and leaves the repository references untouched.
 Next: Exposed steel, material on inferred wall backs, openings and fences. The mixed storeys at ABBEY and the rear boundary at the information center remain open. Keep the owner's visual check separate.
+
+### 2026-12-16 gpt, exposed roof steel and sheet walls
+
+Done: [Geometry checks and matched views](../runs/338-wall-runs/README.md) show supported roof-edge steel and exterior material on inferred sheet-metal backs. The exporter selected 1,183 of 1,611 JA/JB linings in 35 elevations. This counts eligible sections only.
+Check: All eight normal and Classic pairs matched across four maps. Checked 44 targeted pairs and 57 KLADWTWN fly pairs. RNDCAFE and DENBUS1 have no remaining flat rebar by the shape check. An unsupported TP076 square at 7259 in KLADWTWN keeps its original art.
+Next: Check repeated doors and gates against their jambs, connect fence rows, then continue through wall openings, remaining roofs, furniture and fixtures.
