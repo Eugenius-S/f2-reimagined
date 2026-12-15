@@ -35,6 +35,7 @@ from projection_sidecar import (HEADER as PROJECTION_HEADER, MAGIC as PROJECTION
 from shadow_sidecar import (MAGIC as SHADOW_MAGIC, VERSION as SHADOW_VERSION,
                             decode_shadow_sidecar, encode_shadow_sidecar)
 from solids import Projection, row_plane
+import wall_sidecar as walls3d
 from wall_sidecar import (BATCH, HEADER as WALL_HEADER, MAGIC as WALL_MAGIC, VERTEX,
                           VERSION as WALL_VERSION, decode_wall_sidecar, encode_wall_sidecar)
 from vendor.fp import proj as donor_proj
@@ -1393,6 +1394,129 @@ class WallSidecarTests(unittest.TestCase):
             "trims": [],
             "doors": [[0, 5.0, 6.0, 7.0, 6.0, 0.0, 1.0, 46, 400]],
         }
+
+    def test_facade_window_replaces_a_card_only_on_its_own_wall_in_flight(self):
+        scene = self.sample_scene()
+        scene["doors"] = []
+        tile = 18867
+        u, v = donor_proj.px_to_ground(*donor_proj.hex_px(tile))
+        scene["walls"] = [[0, u + 1, v, u - 1, v, 0, 1.88, 0, 0, 1.88, .4, -1]]
+        scene["boards"] = [[1, u, v, 0, 0, 1]]
+        scene["sprites"][1][5:] = [-5, -60]
+        objects = [SimpleNamespace(tile=tile, fid=i) for i in range(2)]
+        names = ["adb1008.frm", "vcwind03.frm"]
+        art = {1: (names[1], 1)}
+
+        def render():
+            data = encode_wall_sidecar(scene, map_objects=objects, facade_art=art, art_name=names.__getitem__)
+            return [vtx for batch in decode_wall_sidecar(data)["batches"] if batch["fly_only"]
+                    for vtx in batch["vertices"] if vtx[8] == 1]
+
+        objects[0].tile += 1
+        self.assertEqual(render(), [])
+        self.assertEqual(len(baked_objects(scene, objects)), 1)
+        objects[0].tile = tile
+        names[0] = "sign.frm"
+        self.assertEqual(render(), [])
+        self.assertNotIn("flyBoards", scene)
+        names[0] = "adb1008.frm"
+        vertices = render()
+        self.assertEqual(len(vertices), 6)
+        self.assertTrue(all(0 < q[2] + 50 - v < .01 and 0 < q[1] < 1.88 for q in vertices))
+        self.assertEqual(baked_objects(scene, objects)[1][2], BAKED_FLY_SKIP)
+
+    def test_facade_window_moves_past_the_cut_edge_to_a_supported_plane(self):
+        # A raised strip overlaps the start of a longer, recessed wall.
+        rows = [[0, 2., 3., 0., 3., 0., 2., 0, 0, 2., .4],
+                [0, 2., 2.7, .2, 2.7, 0., 2., 0, 1, 2., .4]]
+        corners = walls3d._Corners()
+        corners.keep[0] = (.8, 1.)
+        slabs = walls3d._slabs(rows, set(), (1, 1))
+        fronts = walls3d._facade_fronts(slabs, rows, corners)
+        window = (0, [(x, 3.004, z, 0, 0) for x, z in ((.25, 0), (1., 0), (1., 1), (.25, 1))], False)
+        self.assertIsNone(walls3d._fit_porthole(window, 0, {(0, 3.): fronts[0, 3.]}))
+        _, vertices, _ = walls3d._fit_porthole(window, 0, fronts)
+        self.assertAlmostEqual(min(v[0] for v in vertices), .4)
+        self.assertAlmostEqual(max(v[0] for v in vertices), 1.15)
+        self.assertTrue(all(abs(v[1] - 2.704) < 1e-6 for v in vertices))
+
+    def test_facade_corner_requires_a_positive_run_on_each_side_of_its_fold(self):
+        rows = [[0, 2., 3., 0., 3., 0., 2., 0, 0, 2., .4],
+                [0, 2., 1., 2., 3., 0., 2., 0, 1, 2., .4]]
+        slabs = walls3d._slabs(rows, set(), (1, 1))
+        corners = walls3d._Corners()
+        corners.keep[1] = (.8, 1.)
+        fronts = walls3d._facade_fronts(slabs, rows, corners)
+
+        def fold():
+            return walls3d._facade_corner((0, 0, 0, 68, 90), (2., 3.), 5, slabs, rows, fronts, {0, 1})
+
+        faces, _, _ = fold()
+        self.assertAlmostEqual(min(v[1] for v in faces[1][1]), 2.6)
+        self.assertAlmostEqual(max(v[1] for v in faces[1][1]), 3.004)
+        for spans in ([], [[3., 4.]], [[3.005, 4.]], [[1., 2.8]]):
+            fronts[1, 2.] = spans
+            self.assertIsNone(fold())
+
+    def test_facade_corner_fill_avoids_the_door_opening_only_under_trim(self):
+        image = np.ones((30, 40, 4), dtype=np.uint8) * 255
+        image[3:, 9:32, 3] = 0
+        sprites = [[0, 0, 0, 40, 30, 0, 0]]
+        rows = [[0, 1., 3., 0., 3., 0., 2., 0, 0, 2., .4, -1]]
+        slab = walls3d._slabs(rows, set(), (1, 1))[0]
+
+        def strip(backing):
+            with mock.patch.object(walls3d, "_polygon") as draw:
+                walls3d._corner_fill({}, None, sprites, [(40, 30)], 15, (40, 40),
+                                     rows, [0], slab, 1., 2., False, [image], backing=backing)
+            a, b = draw.call_args.args[4][:2]
+            return image[:, a[3]:b[3], 3]
+
+        self.assertFalse(strip(False).all())
+        self.assertTrue(strip(True).all())
+
+    def test_facade_grille_folds_on_both_wall_ends_and_keeps_game_panel(self):
+        scene = self.sample_scene()
+        scene["doors"] = []
+        tile = 15723
+        u, v = donor_proj.px_to_ground(*donor_proj.hex_px(tile))
+        scene["pages"][0]["size"] = [256, 256]
+        scene["sprites"] = [[0, 0, 0, 60, 124, 0, 0], [0, 64, 0, 34, 121, -19, -105]]
+        scene["walls"] = [
+            [0, u + 1.2, v + .68, u, v + .68, .4, 2.83, 0, 0, 2.83, .06, -1],
+            [0, u - .4, v - 4, u - .4, v - .93, 0, 1.72, 0, 1, 1.31, .4, -1],
+            [1, u + .86, v + .70, u + .16, v + .70, .19, 2.5, 0, 2, 2.5, 0, -1],
+        ]
+        objects = [SimpleNamespace(tile=tile, fid=i) for i in range(3)]
+        names = ["adb1018.frm", "adb1030.frm", "vccorn06.frm"]
+
+        def render(art):
+            data = encode_wall_sidecar(scene, map_objects=objects, facade_art=art, art_name=names.__getitem__)
+            return decode_wall_sidecar(data)["batches"]
+
+        def game(batches):
+            return sorted(q for batch in batches if not batch["fly_only"] for q in batch["vertices"])
+
+        before = render(None)
+        # No second wall or an incompatible replacement frame must keep even the
+        # high support exactly as it was.
+        names[1] = "sign.frm"
+        self.assertEqual(before, render({2: (names[2], 1)}))
+        names[1] = "adb1030.frm"
+        scene["sprites"][1][3] = 10
+        self.assertEqual(render(None), render({2: (names[2], 1)}))
+        scene["sprites"][1][3] = 34
+        after = render({2: (names[2], 1)})
+        self.assertEqual(game(before), game(after))
+        self.assertEqual(scene["walls"][0][5], .4)
+        vertices = [q for batch in after if batch["fly_only"] for q in batch["vertices"] if q[8] == 2]
+        self.assertEqual(len(vertices), 12)
+        self.assertTrue(all(0 < q[1] < 1.31 for q in vertices))
+        xz = {(round(q[0] + 50, 2), round(q[2] + 50, 2)) for q in vertices}
+        self.assertEqual(len(xz), 3)
+        self.assertAlmostEqual(min(x for x, _ in xz), u - .8, delta=.01)
+        self.assertAlmostEqual(max(z for _, z in xz), v + .04, delta=.01)
+
 
     def test_open_stock_chain_link_is_upright_only_in_the_free_camera(self):
         scene = self.sample_scene()
