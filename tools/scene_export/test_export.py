@@ -26,7 +26,7 @@ from baked_sidecar import (ENTRY as BAKED_ENTRY, GL_MAP_OFFSET, HEADER as BAKED_
 import export
 from export import MAP_GROUPS, RP_MAPS, MapFile, ReadOnlyGameFiles, choose_source, main, parse_args, patch_paths, scene_directory, stale_reason, validate_output_contents
 from floor_sidecar import HEADER, MAGIC, VERSION, cell_content_rect, decode_floor_sidecar, encode_floor_sidecar
-from roof_fringe import (boundary_edges, components_of, donor_tiles, inner_edge, cut_to_walls, own_strip, donate, foot_cover, lay_donor, roof_sides, whole_sides, BELT_LAP, BELT_ROWS, EDGE_ROWS, STRIP_ROWS, belt_art, compose_band, is_fringe, outward, resolve_runs, runs_of,
+from roof_fringe import (_upper_footprint, boundary_edges, components_of, donor_tiles, inner_edge, cut_to_walls, own_strip, donate, foot_cover, lay_donor, roof_sides, whole_sides, BELT_LAP, BELT_ROWS, EDGE_ROWS, STRIP_ROWS, belt_art, compose_band, is_fringe, outward, resolve_runs, runs_of,
                          split_tile, tidy_cell, unproject_cell, unroll, wall_under, write_fringe_art)
 import roof_edge_check
 from projection_sidecar import (HEADER as PROJECTION_HEADER, MAGIC as PROJECTION_MAGIC,
@@ -840,6 +840,19 @@ class RoofFringeTests(unittest.TestCase):
                 broken = roof_edge_check.bevel_stats(runs[1:], cells, np.asarray(image))
                 self.assertGreater(broken["bevel_bad_edges"], 0)
                 self.assertEqual(broken["bevel_bad_corners"], 2)
+
+    def test_recessed_entrance_keeps_the_unsupported_canopy_clear(self):
+        # The art leaves a 2x2 notch. The walls stop a bay earlier on both sides.
+        field = {z * 100 + x: 1 for z in range(10, 19) for x in range(10, 19) if z < 17 or x < 17}
+        group = dict.fromkeys({i + 302 for i in field} | set(field))
+
+        def wall(edge, plane, start, count):
+            if (edge, plane) in ((1, 22), (3, 21)):
+                return plane - 0.1, plane + 0.1, 1.87, start, start + count - 1.2, []
+
+        roof, levels = _upper_footprint(field, group, wall)
+        self.assertEqual(levels, 1)
+        self.assertEqual(set(roof), {i + 302 for i in field if i % 100 < 16 or i // 100 < 16})
 
     def test_support_selects_upper_storeys_and_closes_the_original_facade(self):
         # The same painted field, one or two storeys above different ground walls.

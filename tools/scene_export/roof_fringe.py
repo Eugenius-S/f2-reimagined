@@ -1051,6 +1051,20 @@ def _upper_footprint(field, group, wall_of):
     if not roof:
         return None
 
+    # A recessed entrance has no ground wall under the painted canopy.
+    # Stop both returns at the last supported bay, not over the sign.
+    front = max(roof) // 100 + 1
+    side = max(i % 100 for i in roof) + 1
+    if (front - 1) * 100 + side - 1 not in roof:
+        ends = {}
+        for edge, plane, start, members in roof_sides(roof, boundary_edges(roof)):
+            if (edge, plane) in ((1, front), (3, side)):
+                wall = wall_of(edge, plane, start, len(members))
+                if wall:
+                    ends[edge] = round(wall[4])
+        if len(ends) == 2:
+            roof = {i: t for i, t in roof.items() if i % 100 < ends[1] or i // 100 < ends[3]}
+
     # The back of the painted field ends at the silhouette. Recover the
     # actual back walls a square at a time, including stepped wings.
     for edge, step, reach in ((2, 1, 2 * levels), (0, 100, 3 * levels)):
@@ -1077,7 +1091,7 @@ def _upper_footprint(field, group, wall_of):
     return roof, levels
 
 
-def _upper_strips(group, sides, levels, art_of):
+def _upper_strips(group, sides, levels, art_of, wall_of):
     """Unshear the original picture along each front. The art hidden by a
     marquee and the unseen backs use the same facade's repeating bays."""
     from fp import proj
@@ -1097,7 +1111,9 @@ def _upper_strips(group, sides, levels, art_of):
         count = len(members)
         step = int(-proj.SQ_U[0] if edge < 2 else proj.SQ_V[0])
         strip = np.zeros((height, count * step, 4), np.uint8)
-        if edge % 2:
+        # A return closing an opening has no matching painted elevation.
+        # Sampling there would fold the roof and the perpendicular face onto it.
+        if edge % 2 and wall_of(edge, plane, start, count):
             u, v = (start + count, plane) if edge < 2 else (plane, start)
             sx, sy = proj.ground_to_px(u, v)
             col = np.arange(count * step)
@@ -1152,7 +1168,7 @@ def upper_facades(roof_squares, comp, names, wall_of, art_of):
             continue
         roof, levels = fit
         sides = roof_sides(roof, boundary_edges(roof))
-        strips = _upper_strips(group, sides, levels, art_of)
+        strips = _upper_strips(group, sides, levels, art_of, wall_of)
         if strips is None:
             continue
         for i in seam:
@@ -1348,9 +1364,16 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
         for run, strip in zip(sides, facades):
             edge, plane, start, members = run
             wall = wall_of(edge, plane, start, len(members))
-            face = wall[edge % 2] if wall else plane
+            face = plane
+            if wall:
+                face = wall[edge % 2] + (0.005 if edge % 2 else -0.005)
+            elif edge % 2:
+                # The return meets the perpendicular pier at its exact end.
+                pier = wall_of(edge ^ 2, start + len(members), plane - 1, 1)
+                if pier and abs(pier[4] - plane) <= 0.5:
+                    face = pier[4]
             bottom = min(wall[2], default_top) if wall else default_top
-            places.append((face + (0.005 if edge % 2 else -0.005), max(0.01, bottom - 0.10), start, start + len(members)))
+            places.append((face, max(0.01, bottom - 0.10), start, start + len(members)))
             runs.append(run)
             strips.append(strip)
     cell = CELL_SIZE + 2 * CELL_MARGIN
