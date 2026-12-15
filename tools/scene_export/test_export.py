@@ -22,6 +22,7 @@ from baked_sidecar import (ENTRY as BAKED_ENTRY, GL_MAP_OFFSET, HEADER as BAKED_
                            MAGIC as BAKED_MAGIC,
                            NOCAST as BAKED_NOCAST, SKIP as BAKED_SKIP, FLAT as BAKED_FLAT, FLY_FLAT as BAKED_FLY_FLAT,
                            FIXED_CARD as BAKED_FIXED_CARD, FLY_SKIP as BAKED_FLY_SKIP, PLANE as BAKED_PLANE,
+                           FLY_PLANE as BAKED_FLY_PLANE,
                            baked_objects, decode_baked_sidecar, encode_baked_sidecar)
 import export
 from export import MAP_GROUPS, RP_MAPS, MapFile, ReadOnlyGameFiles, choose_source, main, parse_args, patch_paths, scene_directory, stale_reason, validate_output_contents
@@ -2549,6 +2550,19 @@ class BakedSidecarTests(unittest.TestCase):
         self.assertIn((300, 0x02000099, BAKED_FLY_SKIP, 0.0, 0.0, 0.0), entries)
         self.assertIn((400, 0x00000036, BAKED_SKIP, 0.0, 0.0, 0.0), entries)
         self.assertEqual(decode_baked_sidecar(encode_baked_sidecar(entries)), entries)
+
+    def test_railings_join_along_u_only_in_flight_and_leave_decals_alone(self):
+        objects = [self.MapObject(tile, 0x02000020) for tile in (17280, 17282, 17284, 17286)]
+        scene = {"walls": [], "sprites": [[0, 0, 0, 48, 56, -16, -49]],
+                 "boards": [[0, 40 + i, 43, 0, 0, i] for i in range(3)],
+                 "decals": [[0, 43, 43, 0, 3]]}
+        entries = baked_objects(scene, objects, live_boards={2}, art_name=lambda fid: "SFROAD11.FRM")
+        self.assertEqual([row[2:] for row in entries], [
+            (BAKED_FLY_PLANE, -10, -6.875, 0), (BAKED_FLY_PLANE, -9, -6.875, 0),
+            (BAKED_FLAT, 0, 0, 0)])
+        self.assertEqual(decode_baked_sidecar(encode_baked_sidecar(entries)), entries)
+        for name in ("fence01.frm", "sfroad12.frm"):
+            self.assertEqual(len(baked_objects(scene, objects, art_name=lambda fid: name)), 1)
 
     def test_a_card_on_the_hand_list_keeps_its_plane(self):
         scene, objects = self.sample()

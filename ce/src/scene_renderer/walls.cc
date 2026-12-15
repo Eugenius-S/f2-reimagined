@@ -38,7 +38,8 @@ struct BakedObject {
     // FlyFlat: a low card, laid flat under the fly camera; FlySkip: a card a
     // solid made by name stands for in flight only.
     // FixedCard: a flat item's card that keeps its game-view plane in flight (task 129).
-    enum Mode { Skip, Lift, Flat, Plane, FlyFlat, FlySkip, FixedCard } mode;
+    // FlyPlane: a standing card with a wall plane and wall lighting only in flight.
+    enum Mode { Skip, Lift, Flat, Plane, FlyFlat, FlySkip, FixedCard, FlyPlane } mode;
     float offset[3]; // GL x, y, z when lifted; a plane's point x, its direction, z
     bool noCast = false; // a plant's crown: its cards throw no shadow (task 045's follow-up)
 };
@@ -192,10 +193,11 @@ bool staticSoloKeeps(int tile)
     return gSoloTile < 0 || (tile >= 0 && soloHexDistance(tile, gSoloTile) <= gSoloRadius);
 }
 
-bool staticObjectPlane(int tile, int fid, float plane[3])
+bool staticObjectPlane(int tile, int fid, float plane[3], bool includeFlyOnly)
 {
     const auto found = gBakedObjects.find(bakedObjectKey(tile, fid));
-    if (found == gBakedObjects.end() || found->second.mode != BakedObject::Plane) return false;
+    if (found == gBakedObjects.end()) return false;
+    if (found->second.mode != BakedObject::Plane && !(includeFlyOnly && found->second.mode == BakedObject::FlyPlane)) return false;
     for (int index = 0; index < 3; index++) plane[index] = found->second.offset[index];
     return true;
 }
@@ -548,13 +550,13 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
         return fail("baked.bin is missing or unreadable; re-run the scene exporter");
     }
     if (baked.size() < kBakedHeaderSize || baked[0] != 'F' || baked[1] != '2' || baked[2] != 'B' || baked[3] != 'K'
-        || readU16(baked.data() + 4) < 2 || readU16(baked.data() + 4) > 7
+        || readU16(baked.data() + 4) < 2 || readU16(baked.data() + 4) > 8
         || readU16(baked.data() + 6) != kBakedHeaderSize) {
         return fail("baked.bin has an invalid header");
     }
     const unsigned int bakedVersion = readU16(baked.data() + 4); // 3 adds Flat, 4 Plane and FlyFlat, 5 FlySkip,
                                                                  // 6 the no-cast flag in the mode's high bit,
-                                                                 // 7 FixedCard
+                                                                 // 7 FixedCard, 8 FlyPlane
     const unsigned int bakedCount = readU32(baked.data() + 8);
     if (bakedCount > kMaxBakedEntries || baked.size() != kBakedHeaderSize + bakedCount * kBakedEntrySize) {
         return fail("baked.bin has a bad length");
@@ -569,8 +571,9 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
         const float dv = readF32(entry + 16);
         const float dz = readF32(entry + 20);
         if (tile < 0 || tile >= HEX_GRID_SIZE) return fail("baked.bin names a tile outside the hex grid");
-        const float reach = mode == 3 ? 1000.0f : 10.0f; // a plane's point is on the map, a lift is small
-        if (mode > (bakedVersion >= 4 ? bakedVersion : bakedVersion - 1) || !std::isfinite(du) || !std::isfinite(dv) || !std::isfinite(dz)
+        const float reach = mode == BakedObject::Plane || mode == BakedObject::FlyPlane ? 1000.0f : 10.0f;
+        const unsigned int maxMode = bakedVersion == 4 || bakedVersion == 5 ? bakedVersion : bakedVersion - 1;
+        if (mode > maxMode || !std::isfinite(du) || !std::isfinite(dv) || !std::isfinite(dz)
             || std::abs(du) > reach || std::abs(dv) > reach || std::abs(dz) > 10.0f) {
             return fail("baked.bin has an unknown mode or a bad lift");
         }
