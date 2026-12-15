@@ -685,6 +685,14 @@ class FloorSidecarTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "truncated"):
             decode_floor_sidecar(payload[:-1])
 
+    def test_bevel_uses_the_patch_profile_without_growing_the_record(self):
+        flat = encode_floor_sidecar(self.sample_scene(), patches=[(2, 1, 40)])
+        bevel = encode_floor_sidecar(self.sample_scene(), patches=[(2, 1, 40, 1)])
+        self.assertEqual(flat[:-2], bevel[:-2])
+        self.assertEqual(decode_floor_sidecar(bevel)["patches"], [(2, 1, 40, 1)])
+        with self.assertRaisesRegex(ValueError, "profile"):
+            decode_floor_sidecar(bevel[:-2] + b"\x02\x00")
+
     def test_water_flags_round_trip_and_stay_version_6_without_them(self):
         scene = self.sample_scene()
         plain = encode_floor_sidecar(scene)
@@ -799,6 +807,36 @@ class RoofFringeTests(unittest.TestCase):
         # blades: a few thin strokes of a dark colour on a mostly empty tile
         blades = [(y, x) for x in range(30, 60, 5) for y in range(8, 20 + x % 7)]
         self.assertTrue(is_fringe(self.art(blades)))
+
+    def test_adobe_roof_closes_outer_and_reentrant_corners_and_keeps_mixed_roofs(self):
+        # A 4x4 field with a 2x2 corner missing, then a separate mixed roof.
+        roof = {100 * z + x: 1 for z in range(1, 5) for x in range(1, 5) if x < 3 or z < 3}
+        roof[202] = 2
+        mixed = {108: 1, 109: 1, 208: 2, 209: 3}
+        art = np.full((36, 80, 4), 180, np.uint8)
+        art[..., 3] = 255
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "roof_fringe.png"
+            runs, patches = write_fringe_art(
+                path, {**roof, **mixed}, lambda t: art, lambda *run: None,
+                tile_names={1: "adb006.frm", 2: "adb028.frm", 3: "other.frm"})
+            self.assertEqual({p[0] for p in patches if len(p) == 4 and p[3] == 1}, set(roof))
+            expected = {(i, e) for i, edges in boundary_edges(roof).items() for e in edges}
+            covered = []
+            for edge, plane, start, count, x, y, w, h, face, bottom, lo, hi in runs:
+                self.assertEqual((lo, hi), (start, start + count))
+                fixed = plane - edge % 2
+                covered.extend((fixed * 100 + a if edge < 2 else a * 100 + fixed, edge)
+                               for a in range(start, start + count))
+            self.assertCountEqual(covered, expected)
+            with Image.open(path) as image:
+                cells = {i: (x, y) for i, x, y, *_ in patches if i in roof}
+                stats = roof_edge_check.bevel_stats(runs, cells, np.asarray(image))
+                self.assertEqual(stats, {"bevel_squares": len(roof), "bevel_bad_edges": 0,
+                                         "bevel_bad_corners": 0, "bevel_clear_texels": 0})
+                broken = roof_edge_check.bevel_stats(runs[1:], cells, np.asarray(image))
+                self.assertGreater(broken["bevel_bad_edges"], 0)
+                self.assertEqual(broken["bevel_bad_corners"], 2)
 
     def test_whole_roofs_solid_strips_metal_and_light_growth_are_not(self):
         ys, xs = np.mgrid[0:36, 0:80]

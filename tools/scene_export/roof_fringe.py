@@ -447,7 +447,7 @@ SOLID_SHARE = 0.95  # of the wall picture's rows the belt takes: opaque, or it i
 BELT_LAP = 4    # the belt reaches this far up into the edge's rows, under its concrete
 
 
-def belt_art(rows, walls, sprites, pages, hpx, run):
+def belt_art(rows, walls, sprites, pages, hpx, run, inset=0):
     """The band's belt of one run: the wall's own art continued upward, as rgba.
 
     A wall's front picture is the same for every storey that stands on it: the
@@ -471,7 +471,9 @@ def belt_art(rows, walls, sprites, pages, hpx, run):
         if sa == sb or not 0 <= int(row[0]) < len(sprites):
             continue
         page, x, y, w, h = (int(value) for value in sprites[int(row[0])][:5])
-        top = int(round(min(max((row[6] - row[9]) * hpx, 0.0), h - 1.0)))
+        top = int(round(min(max((row[6] - row[9]) * hpx, 0.0), h - 1.0))) + inset
+        if inset and (row[10] < 0.1 or top + BELT_ROWS + BELT_LAP > h):
+            continue
         # a picture with clear texels there (a fence, a window) is no wall to go on up
         block = pages[page][y + top:y + top + BELT_ROWS + BELT_LAP, x:x + w, 3]
         if block.size == 0 or (block == 255).mean() < SOLID_SHARE:
@@ -999,15 +1001,46 @@ def cut_cell(cell, clips, donor):
     return out
 
 
-def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, default_top=1.88, diagnostics=None):
+def adobe_caps(roof_squares, comp, tile_names):
+    """An intact adobe roof uses ADB001-027 around ADB028-035 field tiles.
+
+    Only replace complete roofs. On a mixed roof the join to a different
+    material (or a prop painted as roof) has no known profile.
+    """
+    if not tile_names:
+        return {}
+    family = {f"adb{n:03d}.frm" for n in range(1, 36)}
+    field = {f"adb{n:03d}.frm" for n in range(28, 36)}
+    groups = {}
+    for index, tile in roof_squares.items():
+        groups.setdefault(comp[index], {})[index] = tile
+    caps = {}
+    for group in groups.values():
+        tiles = set(group.values())
+        if not all(tile_names[t] in family for t in tiles):
+            continue
+        plain = sorted(t for t in tiles if tile_names[t] in field)
+        if not plain or len(plain) == len(tiles):
+            continue
+        # The existing band format carries up to two edges per square.
+        if any(len(edges) > 2 for edges in boundary_edges(group).values()):
+            continue
+        for i, tile in group.items():
+            caps[i] = tile if tile in plain else plain[(i % 100 + 3 * (i // 100)) % len(plain)]
+    return caps
+
+
+def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, default_top=1.88, diagnostics=None,
+                     tile_names=None):
     """Write the unrolled strips of the roof's wall tops, and the flat squares cut around them, into one image, out_png.
 
     roof_squares: {square index (y * 100 + x): tile id} of the roof layer.
     art_of: tile id -> iso rgba. wall_of(edge, plane, start, count): the run's
-    wall (wall_body) or None. belt_of(run, wall): the belt_art of the run, or None.
+    wall (wall_body) or None. belt_of(run, wall[, inset]): belt_art of the run, or None.
+    tile_names maps tile ids to lowercase FRM names for the adobe profile.
     Returns (runs, patches): floor_sidecar's run entries (edge, plane, start,
     count, the strip's rect in out_png, the wall's face plane, top and the band's
-    span; see resolve_runs) and its patch entries (square index, x, y: the cell
+    span; see resolve_runs) and its patch entries (square index, x, y[, profile]: the cell
     in out_png a mixed square's roof is drawn from under the free camera, its
     wall-top part cut out). The image is not the tile atlas: the flat floor and
     roof squares sample that one, and its size must not change. With no wall top
@@ -1022,6 +1055,10 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
             cache[key] = split_tile(art_of(tile), open_edges, wall_supported)
         return cache[key]
 
+    comp = components_of(roof_squares)
+    caps = adobe_caps(roof_squares, comp, tile_names)
+    if caps:
+        roof_squares = {i: t for i, t in roof_squares.items() if i not in caps}
     open_of = boundary_edges(roof_squares)
     squares, patched, slab_cut = {}, {}, set()
     unsupported_partial = set()
@@ -1049,7 +1086,6 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
     runs = runs_of(squares)
     raw = [unroll(*run) for run in runs]
     good = [genuine(run, strip, slab_cut) for run, strip in zip(runs, raw)]
-    comp = components_of(roof_squares)
     pool = [(run, strip, comp[run[3][0][0]]) for run, strip, ok in zip(runs, raw, good) if ok]
     runs, raw, good = whole_sides(runs, raw, good, roof_sides(roof_squares, open_of))
     runs, raw, good = cut_to_walls(runs, raw, good, wall_of)
@@ -1133,6 +1169,33 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
                 if len(tile) == 4:
                     cells[tile] = cut_cell(cells[tile], tile[2],
                                            None if tile[3] == RING else tidy_cell(unproject_cell(art_of(tile[3])), ()))
+    # Full, opaque field cells meet at the corners of the new mesh. The
+    # original diamond's transparent sampling margin must not cut seams.
+    for tile in sorted(set(caps.values())):
+        field = unproject_cell(art_of(tile))[9:-9, 9:-9]
+        cells[tile] = np.pad(field, ((9, 9), (9, 9), (0, 0)), mode="reflect")
+    for edge, plane, start, members in roof_sides(caps, boundary_edges(caps)):
+        run = edge, plane, start, members
+        wall = wall_of(edge, plane, start, len(members))
+        face = wall[edge % 2] if wall else plane
+        bottom = min(wall[2], default_top) if wall else default_top
+        # Overlap the highest row of the wall without coplanar flicker.
+        face += 0.045 if edge % 2 else -0.045
+        places.append((face, max(0.01, bottom - 0.10), start, start + len(members)))
+        runs.append(run)
+        # Use original pixels for the bevel and skip the wall art's painted
+        # roll and corner trim when continuing the stone up to it.
+        width = 48 if edge < 2 else 32
+        order = reversed(members) if edge < 2 else members
+        bevel = np.hstack([art_of(caps[i])[11:23, 16:16 + width] for i in order])
+        belt = belt_of(run, wall, 14) if wall and belt_of else None
+        if belt is None or not np.all(belt[..., 3] == 255):
+            belt = np.vstack((bevel, bevel[::-1]))[:BELT_ROWS + BELT_LAP].copy()
+            belt[..., :3] = belt[..., :3] * 0.78
+        if bottom < default_top - 0.25:
+            belt = np.vstack((belt[::-1], belt))
+        bevel[..., :3] = bevel[..., :3] * np.linspace(0.96, 0.80 if edge < 2 else 0.72, len(bevel))[:, None, None]
+        strips.append(np.vstack((bevel, belt)))
     cell = CELL_SIZE + 2 * CELL_MARGIN
     if not strips and not cells:
         out_png.unlink(missing_ok=True)
@@ -1153,5 +1216,6 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
         where[tile] = (1 + (n % per_row) * (cell + 1), y + (n // per_row) * (cell + 1))
         sheet.paste(Image.fromarray(texture, "RGBA"), where[tile])
     patches = [(index, *where[tile]) for index, (tile, roof) in sorted(patched.items()) if roof is not None]
+    patches.extend((i, *where[t], 1) for i, t in sorted(caps.items()))
     sheet.save(out_png, optimize=True)
     return entries, patches

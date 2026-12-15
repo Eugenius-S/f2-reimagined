@@ -2,7 +2,7 @@
 id: 338
 title: Systematic 3D conversion for 90 percent of objects
 milestone: M1
-status: todo
+status: doing
 owner: gpt
 suggested: gpt
 priority: high
@@ -36,3 +36,13 @@ One-off placement patches as a substitute for shared conversion rules.
 ## Log
 
 2026-12-05: Owner assigned priority two. Evidence intake is open. No implementation started.
+
+### 2026-12-15 gpt, recurring buildings first
+
+Done: Scanned 270 cached elevations of 176 installed maps, matching each scene checksum and map resource to its provenance. A candidate is a placed art variant (object type and FRM) used at least twice. Count source objects by map, elevation and serial once, roof tiles separately, and rendered parts separately from placements. Exclude signs, landmarks and other assets reserved for redrawing. A placement count alone does not show that a model looks correct. No overall quality percentage claimed.
+
+First pass: shared adobe roof caps. See [paired views and limits](../runs/338-building-caps/README.md). The RPU scan selects 2,615 of 2,847 ADB roof tiles in 49 connected roofs across 12 elevations. Mixed roofs and a narrow fragment stay on the existing path.
+
+Next: seat recurring corner trim and portholes on their supporting walls, starting with VCTYDWTN/e0 tile 15125 and the Tap House. Continue through other roof and upper facade families, doors, fences, furniture, fixtures and props. Check the side profile of tbl1000.frm, whose top has zero thickness at 196 placements. Keep unique art and signs separate.
+
+Check: paired Classic, game and fly captures in the evidence above. Run the exporter tests, CTest, roof_edge_check.py, the paired tour and the full game regression.
