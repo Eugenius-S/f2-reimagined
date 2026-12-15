@@ -51,6 +51,11 @@ def _object(map_objects, serial, label):
     return map_objects[serial]
 
 
+def glass_sheet(row, obj):
+    # CE's OBJECT_TRANS_GLASS under OBJECT_FLAG_0xFC000. Only the pane, never its solid frame.
+    return len(row) >= 11 and row[10] == 0 and getattr(obj, "flags", 0) & 0xFC000 == 0x20000
+
+
 def baked_objects(scene, map_objects, live_boards=frozenset(), fixed_frms=frozenset(), art_name=None):
     """Entries (tile, fid, mode, du, dv, dz). map_objects is the elevation's
     object list in map file order (the rows' serial numbers); live_boards are
@@ -64,7 +69,13 @@ def baked_objects(scene, map_objects, live_boards=frozenset(), fixed_frms=frozen
         if not isinstance(row, list) or len(row) < 9:
             raise ValueError(f"invalid wall {index} record")
         obj = _object(map_objects, row[8], f"wall {index}")
-        entries[(obj.tile, obj.fid)] = (SKIP, 0.0, 0.0, 0.0)
+        if glass_sheet(row, obj):
+            # Keep CE's live translucent draw and anchor it on the exported plane in flight.
+            ua, va, ub, vb = row[1:5]
+            entries[(obj.tile, obj.fid)] = (FLY_PLANE | NOCAST, ua - GL_MAP_OFFSET, va - GL_MAP_OFFSET,
+                                            math.atan2(vb - va, ub - ua))
+        else:
+            entries[(obj.tile, obj.fid)] = (SKIP, 0.0, 0.0, 0.0)
 
     boards = scene.get("boards") or []
     # Cards a solid stands for. Forms (tents, set pieces) are not drawn, so

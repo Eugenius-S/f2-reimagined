@@ -8,6 +8,7 @@ import struct
 
 import numpy as np
 
+from baked_sidecar import glass_sheet
 from scene_check import one_map_elevation
 from solids import HULL_MIN_WIDTH, OVER_CARD, Projection, hex_px, hull_plane, rest_card, rest_cross, row_plane, screen_area, solid_faces, supported_rest_cap
 
@@ -1972,6 +1973,8 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
     chain_link = {i for i, row in enumerate(walls)
                   if row[10] > 0 and row[6] > row[9] and _open_chain_link(row, map_objects, sprites, atlas)}
     for index, row in enumerate(walls):
+        if map_objects is not None and 0 <= row[8] < len(map_objects) and glass_sheet(row, map_objects[row[8]]):
+            continue
         batches.object = game.object = fly.object = owner(row[8])
         planar = index in chain_link
         if row[10] > 0 and (index in corners.keep or index in game_corners.keep or row is not game_walls[index]):

@@ -1554,6 +1554,24 @@ class WallSidecarTests(unittest.TestCase):
             "doors": [[0, 5.0, 6.0, 7.0, 6.0, 0.0, 1.0, 46, 400]],
         }
 
+    def test_glass_sheet_stays_live_on_its_plane_without_an_opaque_duplicate(self):
+        scene = self.sample_scene()
+        scene["doors"] = []
+        scene["walls"].append([1, 3, 2.03, 1, 2.03, .7, 1.6, 0, 0, 1.6, 0, -1])
+        objects = [SimpleNamespace(tile=1200, fid=fid, flags=0x20020010) for fid in (0x2000001, 0x3000001)]
+
+        def static_objects():
+            return decode_wall_sidecar(encode_wall_sidecar(scene, map_objects=objects))["objects"]
+
+        self.assertEqual(static_objects(), [(1200, objects[1].fid)])
+        pane, frame = baked_objects(scene, objects)
+        self.assertEqual(pane[2:5], (BAKED_FLY_PLANE | BAKED_NOCAST, -47, -47.97))
+        self.assertAlmostEqual(pane[5], np.pi)
+        self.assertEqual(frame[2], BAKED_SKIP)
+        objects[0].flags = 0x20000010
+        self.assertEqual(len(static_objects()), 2)
+        self.assertEqual(baked_objects(scene, objects)[0][2], BAKED_SKIP)
+
     def test_facade_window_replaces_a_card_only_on_its_own_wall_in_flight(self):
         scene = self.sample_scene()
         scene["doors"] = []
