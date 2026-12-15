@@ -1,0 +1,537 @@
+{
+  "binaries": {
+    "before": "3bba3144d238b850bbb3d2cafdb0b979f1303575c6139b862ca42b61bb66e82a",
+    "after": "995883aad5773cf92143d62e57fd1227b37c8487dec3c4789ac71e05e2acf18b"
+  },
+  "rpu": "27db830e0fb67d02b60e166e2acb772a92292f5f4dd88f733b740b406a0864ee",
+  "scenes": {
+    "abbey/0": {
+      "before": {
+        "provenance.json": "d4db00bf5976a3ec781f2a959f861de34424d55cc29c583500776518ea275bcd",
+        "floor.bin": "1c9572a735a789df033a8b6eabf71b30671c518b4ae8b00cffb75ced5e95d7be"
+      },
+      "after": {
+        "provenance.json": "fb7b3f92e8245bf8d805d730718e6f05a40352ca6ada60564f5c09f1e6a87c01",
+        "floor.bin": "1c9572a735a789df033a8b6eabf71b30671c518b4ae8b00cffb75ced5e95d7be"
+      },
+      "changed_patches": 0,
+      "changed_runs": 0
+    },
+    "abbey/1": {
+      "before": {
+        "provenance.json": "f949deca226f659609ae09df778d2397647ca06e55d5b58c9cf463f6599553c7",
+        "floor.bin": "156452fa8367017eb026c638083a86b8ed96c5dbe64ffe5ff33a5545b54d6352"
+      },
+      "after": {
+        "provenance.json": "ee2993ed411b6542e15fe55b7d842bf67145af486faf8895e520cb83a02b2eae",
+        "floor.bin": "156452fa8367017eb026c638083a86b8ed96c5dbe64ffe5ff33a5545b54d6352"
+      },
+      "changed_patches": 0,
+      "changed_runs": 0
+    },
+    "abbey/2": {
+      "before": {
+        "provenance.json": "d592c21e295ed0cef6e5b10449657dc8d2a4a96d2027556b8ae34bf13de4371e",
+        "floor.bin": "a66c682dc63fe7dd690f890e612bdb168c653d305e2513eb58fa625b5ab2d849"
+      },
+      "after": {
+        "provenance.json": "e11d81b5fd4ef3648e06c5ecd1dcac279f7c4a58311d78d88b06deaad46adaf9",
+        "floor.bin": "a66c682dc63fe7dd690f890e612bdb168c653d305e2513eb58fa625b5ab2d849"
+      },
+      "changed_patches": 0,
+      "changed_runs": 0
+    },
+    "broken1/0": {
+      "before": {
+        "provenance.json": "40e867ca852abb5a6a4494f43b3d07ede01edfcacd3642590807432344adefe0",
+        "floor.bin": "5e7aadc931dab7b4ee023e240f75198a7b5b15d83512290fe13ac1e9f0daa538"
+      },
+      "after": {
+        "provenance.json": "8ea0de3d164f34bae74f594de951428cdbdb9425ca6ac3410b67add36573df57",
+        "floor.bin": "c4a5a76b979882c7d159e9026fabfbfbe03e934f2a0ca48d101893e569d11ee8"
+      },
+      "changed_patches": 125,
+      "changed_runs": 5,
+      "profile": {
+        "field": 72,
+        "contacts": 0,
+        "runs": [
+          {
+            "edge": 0,
+            "face": 26.92,
+            "length": 6,
+            "height": 136
+          },
+          {
+            "edge": 1,
+            "face": 39.235,
+            "length": 6,
+            "height": 136
+          },
+          {
+            "edge": 2,
+            "face": 54.749,
+            "length": 12,
+            "height": 136
+          },
+          {
+            "edge": 3,
+            "face": 61.247,
+            "length": 12,
+            "height": 136
+          }
+        ]
+      }
+    },
+    "broken1/1": {
+      "before": {
+        "provenance.json": "b4405cd040957678950d6ed1fe32c5189504225beb7a1274e4b3676d709b4a58",
+        "floor.bin": "a38a4581fa60ef2d1093bc58af6e9003a7418efed30687eb89897840410c6658"
+      },
+      "after": {
+        "provenance.json": "c36243807996b7186b4e9aa6b2af7e640763fe2dcf698b65e572a7f5e1c3d599",
+        "floor.bin": "a38a4581fa60ef2d1093bc58af6e9003a7418efed30687eb89897840410c6658"
+      },
+      "changed_patches": 0,
+      "changed_runs": 0
+    },
+    "denbus2/0": {
+      "before": {
+        "provenance.json": "b26649a01e6b17ae80e566a895dcab7f548cfb38f46604e1c0206cfdd5528c66",
+        "floor.bin": "ad3616f72fb661a6e84be2af7eac560d33cd25b96cea5a34ce3b8bd7aaed6bcb"
+      },
+      "after": {
+        "provenance.json": "9e2a242e6db2fbb01c8d3a18c9115e238a73f58acbfd2a3195cd1e6800077868",
+        "floor.bin": "5b97908f08706e30b5362a6540276079e9b8f60ec947414cb4404b7732c2a59f"
+      },
+      "changed_patches": 74,
+      "changed_runs": 8,
+      "profile": {
+        "field": 48,
+        "contacts": 0,
+        "runs": [
+          {
+            "edge": 0,
+            "face": 52.8393,
+            "length": 6,
+            "height": 72
+          },
+          {
+            "edge": 1,
+            "face": 61.297,
+            "length": 6,
+            "height": 264
+          },
+          {
+            "edge": 2,
+            "face": 64.7408,
+            "length": 8,
+            "height": 8
+          },
+          {
+            "edge": 3,
+            "face": 71.049,
+            "length": 8,
+            "height": 8
+          }
+        ]
+      }
+    },
+    "denbus2/1": {
+      "before": {
+        "provenance.json": "52a8bba26de303128dac80ff9e1fd96449d549ad9ab94e707266d7c11f7be803",
+        "floor.bin": "62f9a247da5a0aa354c51047bad5bf31d4929656db72ace56b069c46b6836994"
+      },
+      "after": {
+        "provenance.json": "a49e8b122ce0e5afdc66413381ab6599077e83665ddeafed9582e8ed6d1b72cd",
+        "floor.bin": "62f9a247da5a0aa354c51047bad5bf31d4929656db72ace56b069c46b6836994"
+      },
+      "changed_patches": 0,
+      "changed_runs": 0
+    },
+    "kladwtwn/0": {
+      "before": {
+        "provenance.json": "e432a879ed2dd3554ca1817ae45a628c6d6b91a2ab03d58e5306bc9eaa49812b",
+        "floor.bin": "47d741be63e676d11ba17e2a7b9e9563b6a90e90cc910e98059aa8d613938add"
+      },
+      "after": {
+        "provenance.json": "8de3573b805d1eb10da687c5a77954d8476a7f378657f04e8ff71388d38da0af",
+        "floor.bin": "47d741be63e676d11ba17e2a7b9e9563b6a90e90cc910e98059aa8d613938add"
+      },
+      "changed_patches": 0,
+      "changed_runs": 0
+    },
+    "navarro/0": {
+      "before": {
+        "provenance.json": "eb12b4e25511d06750b1e665365df954bd4b80b5e36f757ecbb94d2d4be51615",
+        "floor.bin": "c90b4b7a1e3e4dec9c8bd52cb66dc25e3f0d133eb5154dd06f2a901f4b9fba4e"
+      },
+      "after": {
+        "provenance.json": "1ab358147b36e09e95750ca30752ce0ab1e5a7c096fa00f973947c350240f95f",
+        "floor.bin": "3cf90c7b66deffaf4ab88d3e389608bb964cef191ea6fe616e587ae7a3f69a68"
+      },
+      "changed_patches": 91,
+      "changed_runs": 4,
+      "profile": {
+        "field": 48,
+        "contacts": 0,
+        "runs": [
+          {
+            "edge": 0,
+            "face": 58.92,
+            "length": 8,
+            "height": 136
+          },
+          {
+            "edge": 1,
+            "face": 65.235,
+            "length": 8,
+            "height": 136
+          },
+          {
+            "edge": 2,
+            "face": 40.095,
+            "length": 6,
+            "height": 136
+          },
+          {
+            "edge": 3,
+            "face": 48.247,
+            "length": 6,
+            "height": 136
+          }
+        ]
+      }
+    },
+    "navarro/1": {
+      "before": {
+        "provenance.json": "42aa2b0bca40b24ebb96f600d826c2df55c976e8d0e70ee28bab17f19b36fa76",
+        "floor.bin": "55debb6265a01c88cbe36fc4fd33c7d1ce4c45f3336639cbefb6b2e439e8cd49"
+      },
+      "after": {
+        "provenance.json": "37fa58b3f7179c8ddc0e948ccf132b62be9bec333314403ff8a2e73283a5b442",
+        "floor.bin": "55debb6265a01c88cbe36fc4fd33c7d1ce4c45f3336639cbefb6b2e439e8cd49"
+      },
+      "changed_patches": 0,
+      "changed_runs": 0
+    },
+    "navarro/2": {
+      "before": {
+        "provenance.json": "154bd0ab57db71dbb42e7bd885be0c57cca1eeba53cfa7c226474e8866853866",
+        "floor.bin": "7afe9d96028bba2cd153a3cf73b532e36b4088bb0f8e748617a4f05a2be34d5f"
+      },
+      "after": {
+        "provenance.json": "7c86c300cab9dce93fc7ecdc1594155a55bafccbc644e2da34bcc3c636985457",
+        "floor.bin": "7afe9d96028bba2cd153a3cf73b532e36b4088bb0f8e748617a4f05a2be34d5f"
+      },
+      "changed_patches": 0,
+      "changed_runs": 0
+    },
+    "ncr1/0": {
+      "before": {
+        "provenance.json": "fc58d40e31cb5295a60acea0edcdb40bfcfe76a56e9879620d80e7bcaf43a1e6",
+        "floor.bin": "2cac88ccaa729989be52291ab57537cae912a50bab104fa05bc5f085e89d61e3"
+      },
+      "after": {
+        "provenance.json": "ef067309f67e8c5fb704dd81e4d18f5cb4871433bd7641147345e66696e0c82a",
+        "floor.bin": "ac58edb70322b16179eecb102abd0cb6d8caa9102c03ac04e5c974232c90a9de"
+      },
+      "changed_patches": 7,
+      "changed_runs": 4,
+      "profile": {
+        "field": 7,
+        "contacts": 0,
+        "runs": [
+          {
+            "edge": 0,
+            "face": 11.778,
+            "length": 7,
+            "height": 32
+          },
+          {
+            "edge": 1,
+            "face": 12.268,
+            "length": 7,
+            "height": 32
+          },
+          {
+            "edge": 2,
+            "face": 61.3326,
+            "length": 1,
+            "height": 32
+          },
+          {
+            "edge": 3,
+            "face": 68.6101,
+            "length": 1,
+            "height": 32
+          }
+        ]
+      }
+    },
+    "ncr1/1": {
+      "before": {
+        "provenance.json": "5b712c5d801d6c348d801ba0aec6a9d15a1ce64d55a5fd1acc0744e2696c7bf0",
+        "floor.bin": "7bc702f4c80ee8e5b43506262ecf7740cbd2615635dbd505704c764079c7acd1"
+      },
+      "after": {
+        "provenance.json": "b5a687da36045f4df3b805e70510780a16a5e2e213e165f5e81069f23587c45f",
+        "floor.bin": "7bc702f4c80ee8e5b43506262ecf7740cbd2615635dbd505704c764079c7acd1"
+      },
+      "changed_patches": 0,
+      "changed_runs": 0
+    },
+    "ncr3/0": {
+      "before": {
+        "provenance.json": "08863b4d7c3476f1da26d8583284df0dac0e163179ea84833f1dcf757aa289d7",
+        "floor.bin": "5c36c9dc157f2c2252810300dafb2b5dc6a130be0c547e82abc450cae37b6f1e"
+      },
+      "after": {
+        "provenance.json": "686caa0fe373f0c9c689e62ae1006247250ec351f2050ee79aca04b3937e446a",
+        "floor.bin": "e260aabf625f9fccf9e4c18666d890f79cf6ee98fd31effe1073989f605692e6"
+      },
+      "changed_patches": 196,
+      "changed_runs": 4,
+      "profile": {
+        "field": 144,
+        "contacts": 52,
+        "runs": [
+          {
+            "edge": 0,
+            "face": 39.582,
+            "length": 12,
+            "height": 52
+          },
+          {
+            "edge": 1,
+            "face": 52.252,
+            "length": 12,
+            "height": 32
+          },
+          {
+            "edge": 2,
+            "face": 41.605,
+            "length": 12,
+            "height": 52
+          },
+          {
+            "edge": 3,
+            "face": 54.23,
+            "length": 12,
+            "height": 32
+          }
+        ]
+      }
+    },
+    "newr1/0": {
+      "before": {
+        "provenance.json": "9c3527899347293043abd7b46e1b17813540d8d783cb081b264e2027960bddd3",
+        "floor.bin": "8fe7483e0b594d2f7016ac65839d06d4f1efda3f7f4985ddcfb221dd9d619f00"
+      },
+      "after": {
+        "provenance.json": "bc47f37f12af1b9d0e94a5df70af1f8c28b7f3135b9b15a8a831531849198fff",
+        "floor.bin": "083807281ccc67b7e895e5d7290350ffa16a36c1a6428afdb9eb0e21da5cdb8f"
+      },
+      "changed_patches": 128,
+      "changed_runs": 7,
+      "profile": {
+        "field": 84,
+        "contacts": 0,
+        "runs": [
+          {
+            "edge": 0,
+            "face": 36.8237,
+            "length": 6,
+            "height": 72
+          },
+          {
+            "edge": 1,
+            "face": 51.297,
+            "length": 6,
+            "height": 72
+          },
+          {
+            "edge": 2,
+            "face": 58.7564,
+            "length": 14,
+            "height": 8
+          },
+          {
+            "edge": 3,
+            "face": 65.054,
+            "length": 14,
+            "height": 8
+          }
+        ]
+      }
+    },
+    "newr1/1": {
+      "before": {
+        "provenance.json": "1bf34d776ce0fee833eb0bc6b1e60afdd52cd85e670bdcc9b571db50015ec234",
+        "floor.bin": "843235722e2cddfd1869491b6f5b487508f347990777a2acc3dc862b33b3287b"
+      },
+      "after": {
+        "provenance.json": "d2a03402b911851543103d465a6ba3534630ca77acc17d76d68379eb8ae846e0",
+        "floor.bin": "843235722e2cddfd1869491b6f5b487508f347990777a2acc3dc862b33b3287b"
+      },
+      "changed_patches": 0,
+      "changed_runs": 0
+    },
+    "newr1/2": {
+      "before": {
+        "provenance.json": "bc7b06e582e9666ad8a7a098fad3a2d258feebaa636fa9f3fb555df295debb75",
+        "floor.bin": "8862be3992361f1581854e19386402aedcfc2ba7921bab78f6c7eb0e318e8480"
+      },
+      "after": {
+        "provenance.json": "d0c4624bed978f970b8c0d4bc2f896f8f6813b838a5b3fd18147ce3506db2110",
+        "floor.bin": "8862be3992361f1581854e19386402aedcfc2ba7921bab78f6c7eb0e318e8480"
+      },
+      "changed_patches": 0,
+      "changed_runs": 0
+    },
+    "raiders1/0": {
+      "before": {
+        "provenance.json": "21235e3525b8f48e4281b2719d64d643ba056383338a085a8c02d11b804c06f2",
+        "floor.bin": "6ba97af1a9ee89fc4373af1181de3a15cb9d01fac98d148c808d9aa1ad9377f9"
+      },
+      "after": {
+        "provenance.json": "8cc303ec5a73ca4a0aad237f712f3b56e79fc7429659c218d545f255d36b26d4",
+        "floor.bin": "6ba97af1a9ee89fc4373af1181de3a15cb9d01fac98d148c808d9aa1ad9377f9"
+      },
+      "changed_patches": 0,
+      "changed_runs": 0
+    },
+    "raiders1/1": {
+      "before": {
+        "provenance.json": "8ec09e09b44cf77b84996cb1288e8d25d689311c6113fd533837e559ff269424",
+        "floor.bin": "5e2d139f23b0bac389696293a822d3b4a12ee08850f82f987acc14da34e600ec"
+      },
+      "after": {
+        "provenance.json": "3aaaaf2c1c02b67260ab9f46a407acf98e3296ab92fdc02f490857b5a1a6f5f0",
+        "floor.bin": "91aad094f3e8af305906f3c2c1193bb866e1ffb7e7107de01341909f77858f39"
+      },
+      "changed_patches": 112,
+      "changed_runs": 4,
+      "profile": {
+        "field": 63,
+        "contacts": 0,
+        "runs": [
+          {
+            "edge": 0,
+            "face": 32.92,
+            "length": 9,
+            "height": 136
+          },
+          {
+            "edge": 1,
+            "face": 40.313,
+            "length": 9,
+            "height": 136
+          },
+          {
+            "edge": 2,
+            "face": 47.744,
+            "length": 7,
+            "height": 136
+          },
+          {
+            "edge": 3,
+            "face": 57.283,
+            "length": 7,
+            "height": 136
+          }
+        ]
+      }
+    },
+    "sfchina/0": {
+      "before": {
+        "provenance.json": "e2bf9e6480d8be6dc1257f238f10411d74845e63556b560df7aabb55d8780fec",
+        "floor.bin": "21f0019766efd5ba0f485934c3fa3ce859d201c03b37bcb2d5dcfebcf7f11547"
+      },
+      "after": {
+        "provenance.json": "58c6d53ed816bd3138e905206e3b99f7cb88e7c3a4ec6675766f012188ab8451",
+        "floor.bin": "21f0019766efd5ba0f485934c3fa3ce859d201c03b37bcb2d5dcfebcf7f11547"
+      },
+      "changed_patches": 0,
+      "changed_runs": 0
+    },
+    "vctycocl/0": {
+      "before": {
+        "provenance.json": "4c3566666f1b0ff18e695cc42dc82ade124b79b1d5626e819c8ff3a7b87e9704",
+        "floor.bin": "03c501f7f4bc93edfd9c9b81f75e5f518e94c9c28aed6f95aef95ae80f2b82dc"
+      },
+      "after": {
+        "provenance.json": "7bd200d94d0bae1b1fb12f64b47e1a2eda0ce01d604e4ec766f632f12195584b",
+        "floor.bin": "1c8a242a219b6e85aba00a09c63bbc6c7a79684bdeada10492cec8cb3525908d"
+      },
+      "changed_patches": 111,
+      "changed_runs": 10,
+      "profile": {
+        "field": 81,
+        "contacts": 30,
+        "runs": [
+          {
+            "edge": 0,
+            "face": 52.582,
+            "length": 9,
+            "height": 52
+          },
+          {
+            "edge": 0,
+            "face": 59.915,
+            "length": 2,
+            "height": 32
+          },
+          {
+            "edge": 1,
+            "face": 57.252,
+            "length": 2,
+            "height": 32
+          },
+          {
+            "edge": 1,
+            "face": 60.268,
+            "length": 3,
+            "height": 32
+          },
+          {
+            "edge": 1,
+            "face": 64.252,
+            "length": 6,
+            "height": 32
+          },
+          {
+            "edge": 2,
+            "face": 34.605,
+            "length": 7,
+            "height": 52
+          },
+          {
+            "edge": 2,
+            "face": 37.605,
+            "length": 4,
+            "height": 52
+          },
+          {
+            "edge": 3,
+            "face": 42.298,
+            "length": 3,
+            "height": 32
+          },
+          {
+            "edge": 3,
+            "face": 44.23,
+            "length": 4,
+            "height": 32
+          },
+          {
+            "edge": 3,
+            "face": 44.23,
+            "length": 4,
+            "height": 32
+          }
+        ]
+      }
+    }
+  }
+}
