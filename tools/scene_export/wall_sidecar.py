@@ -1456,7 +1456,71 @@ def _moved_strip(trim, moved):
     return False
 
 
-def _mirror_back_atlases(scene, atlas):
+def _sheet_backs(scene, atlas, objects, art_name):
+    """Unroll the exterior sheet-metal panels of each house along its unseen sides."""
+    if objects is None or art_name is None:
+        return {}
+    from roof_fringe import components_of
+
+    walls, sprites = scene["walls"], scene["sprites"]
+    hidden = set(scene.get("hiddenWalls", ()))
+    groups, targets = {}, {}
+    labels = None
+    for i, row in enumerate(walls):
+        if i in hidden or row[10] <= 0 or not 0 <= row[8] < len(objects):
+            continue
+        name = (art_name(objects[row[8]].fid) or "").lower()
+        # S panels only. A/B are room linings (including pasted posters),
+        # C/D are the corresponding street faces. D and W openings stay put.
+        if name[:3] not in ("jas", "jbs", "jcs", "jds") or not name[3:7].isdigit() or name[7:] != ".frm":
+            continue
+        if labels is None:
+            roofs = _roof_grid(scene)
+            if not roofs:
+                return {}
+            labels = components_of({v * 100 + u for u, v in roofs.cells})
+        axis = 0 if row[2] == row[4] else 1
+        exterior = name[1] in "cd"
+        mid = [(row[1] + row[3]) / 2, (row[2] + row[4]) / 2]
+
+        def house(depth):
+            u, v = mid
+            if axis:
+                u += depth
+            else:
+                v += depth
+            if 0 <= u < 100 and 0 <= v < 100:
+                return labels.get(int(v) * 100 + int(u))
+        # Look past a one-tile eave and reject internal partitions.
+        inside = -1 if exterior else 1
+        building = house(inside * 0.5)
+        if building is None or house(inside * 1.25) != building or house(-inside * 1.25) is not None:
+            continue
+        key = building, axis
+        along = round(row[1 + axis] * scene["proj"]["sqv" if axis else "squ"][0])
+        if not exterior:
+            targets[i] = key, along
+            continue
+        page, x, y, w, h = sprites[row[0]][:5]
+        cap = round((row[6] - row[9]) * scene["proj"]["hpx"])
+        panel = atlas[page][y + cap:y + h, x:x + w]
+        # Keep intact columns only, ignoring the bottom pixel stairs.
+        panel = panel[:-3]
+        panel = panel[:, (panel[..., 3] >= 128).all(axis=0)]
+        if panel.shape[0] and panel.shape[1] >= w / 2:
+            groups.setdefault(key, []).append((mid[1 - axis], along, i, panel))
+
+    strips = {}
+    for key, group in groups.items():
+        # Panel heights differ where the art meets the ground. Fit each
+        # to the storey before joining the panels, without a smeared foot.
+        height = max(len(p) for *_, p in group)
+        t = (np.arange(height) + 0.5) / height
+        strips[key] = np.hstack([p[(t * len(p)).astype(int)] for *_, p in sorted(group)])
+    return {i: (strips[key], along) for i, (key, along) in targets.items() if key in strips}
+
+
+def _mirror_back_atlases(scene, atlas, objects=None, art_name=None):
     """Pack fly-only wall backs whose cutout alpha mirrors the front below its cap."""
     pages = scene.get("pages") or []
     sprites = scene.get("sprites") or []
@@ -1466,6 +1530,7 @@ def _mirror_back_atlases(scene, atlas):
     if any(image.ndim != 3 or image.shape[2] != 4 for image in page_arrays):
         raise ValueError("wall alpha atlas pages must be RGBA")
     hpx = _finite(scene["proj"].get("hpx"), "scene projection hpx")
+    sheets = _sheet_backs(scene, page_arrays, objects, art_name)
     unique = {}
     row_keys = {}
     for index, row in enumerate(scene.get("walls") or []):
@@ -1507,6 +1572,10 @@ def _mirror_back_atlases(scene, atlas):
             dest_page = fpage
         if source.shape[:2] != mask.shape:
             raise ValueError(f"wall {index} back texture does not match its mirrored front alpha")
+        if index in sheets and len(mask):
+            strip, start = sheets[index]
+            rows = ((np.arange(len(mask)) + 0.5) * len(strip) / len(mask)).astype(int)
+            source = strip[rows[:, None], (start + np.arange(fw)) % strip.shape[1]]
         fill = mask & (source[..., 3] == 0)
         source[fill, :3] = (24, 24, 24)
         source[..., 3] = mask.astype(np.uint8) * 255
@@ -1861,7 +1930,7 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
     sprites = scene.get("sprites")
     wall_atlas = atlas
     if wall_back_pages is not None and atlas is not None:
-        generated, row_back_sprite, sprites = _mirror_back_atlases(scene, atlas)
+        generated, row_back_sprite, sprites = _mirror_back_atlases(scene, atlas, map_objects, art_name)
         wall_back_pages.extend(generated)
         wall_atlas = list(atlas) + generated
         for page in generated:

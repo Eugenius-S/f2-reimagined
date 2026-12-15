@@ -1125,6 +1125,12 @@ class RoofFringeTests(unittest.TestCase):
         self.assertTrue(np.array_equal(first_profile, second_profile))
         self.assertGreaterEqual(foot_cover(out[0]), 0.99)
         self.assertGreaterEqual(foot_cover(out[1]), 0.99)
+        # A supported, transparent return has its own sparse strokes. Keep
+        # them in the original columns instead of stretching the other side.
+        native = donate([long_run, short_run], [donor, other], [True, True],
+                        [(long_run, donor, 1), (short_run, other, 1)], {103: 1, 305: 1},
+                        overhangs={103, 305})
+        self.assertTrue(np.array_equal(native[1], other))
 
     def test_shared_edge_profile_uses_the_component_median(self):
         u_tile = int(-donor_proj.SQ_U[0])
@@ -1293,6 +1299,44 @@ class RoofEdgeTests(unittest.TestCase):
         for u0, u1, v0, v1, rgb in parts:
             rgba[(u >= u0) & (u < u1) & (v >= v0) & (v < v1)] = (*rgb, 255)
         return rgba
+
+    def test_shingles_leave_the_rebar_on_the_four_supports_including_overhangs(self):
+        grey = (20, 20, 20)
+        field = (100, 75, 50)
+        brown = (0, 1, 0, 1, field)
+        u, v = (0, 1, 0.68, 1, grey), (0.68, 1, 0, 1, grey)
+        names = {1: "tp069.frm", 2: "tp084.frm", 3: "tp086.frm", 4: "tp110.frm",
+                 5: "tp085.frm", 6: "tp182.frm", 7: "fom1000.frm"}
+        art = {k: self.tile(parts) for k, parts in enumerate(
+            ([u], [v], [brown], [brown, u], [brown, v], [brown, u, v], []), 1)}
+        squares = {100 * z + x: 3 for x in range(20, 25) for z in range(20, 25)}
+        for s in range(20, 25):
+            squares[2000 + s] = 1
+            squares[100 * s + 20] = 2
+            if s > 20:
+                squares[2400 + s] = 4
+                squares[100 * s + 24] = 5
+        squares[2424] = 6
+        squares[2225] = 7
+
+        def support(edge, plane, start, count):
+            if plane in (21, 25) and start + count > 21 and start < 25:
+                return plane - 0.12, plane + 0.1, 1.88, 21.0, 25.0, []
+
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "rim.png"
+            runs, patches = write_fringe_art(path, squares, art.get, support, tile_names=names)
+            self.assertEqual(sorted((e, p) for e, p, *_ in runs), [(1, 21), (1, 25), (3, 21), (3, 25)])
+            for _, plane, *_, face, bottom, lo, hi in runs:
+                self.assertEqual(face, 20.88 if plane == 21 else 25.1)
+                self.assertEqual((lo, hi), (20.88, 25.1))
+            cells = {i: (x, y) for i, x, y in patches}
+            sheet = np.asarray(Image.open(path))
+            for index in (2020, 2224, 2424):
+                x, y = cells[index]
+                cell = sheet[y + 6:y + 94, x + 6:x + 94]
+                self.assertTrue((cell[..., 3] > 0).any())
+                self.assertFalse((cell[..., 0] == grey[0]).any())
 
     def test_a_whole_shingle_tile_is_a_roof_and_a_grey_top_is_a_wall_top(self):
         pieces, roof = split_tile(self.tile([(0, 1, 0, 1, (120, 80, 50))]))
@@ -1792,6 +1836,32 @@ class WallSidecarTests(unittest.TestCase):
         # backs and ends, and the engine draws doors live so they open.
         for vertex in vertices:
             self.assertTrue(0.1 - 1e-6 <= vertex[3] <= 0.2 + 1e-6)
+
+    def test_sheet_backs_follow_their_own_exterior_and_keep_the_front_mask(self):
+        scene = self.sample_scene()
+        roof = np.zeros((100, 100), "<u2")
+        roof[20:24, 20:25] = roof[30:34, 20:25] = 1
+        scene["roof"] = base64.b64encode(roof).decode()
+        names = ["jas2000.frm", "jas1000.frm", "jcs1000.frm", "jcs3000.frm",
+                 "jcw1000.frm", "jcs2001.frm", "jcs1001.frm", "jas1001.frm"]
+        objects = [SimpleNamespace(fid=i) for i in range(len(names))]
+        atlas = np.zeros((100, 100, 4), np.uint8)
+        scene["walls"], scene["sprites"] = [], []
+        for i, (x, v) in enumerate([(23, 20), (23 - 1 / 6, 20), (23, 24), (23 - 1 / 6, 24),
+                                    (21, 24), (20.5, 34), (24, 24), (23, 22)]):
+            scene["sprites"].append([0, i * 8, 0, 8, 12, 0, 0])
+            scene["walls"].append([i, x, v, x - 1 / 6, v, 0, 1, 0, i, 1, 0.05, -1])
+            atlas[:12, i * 8:i * 8 + 8] = (i, 0, 0, 255)
+        scene["hiddenWalls"] = [6]
+        atlas[5, 3] = 0
+        original = atlas.copy()
+        pages, lookup, sprites = walls3d._mirror_back_atlases(scene, [atlas], objects, names.__getitem__)
+        self.assertTrue(np.array_equal(original, atlas))
+        for i, expected in enumerate([2, 3, 2, 3, 4, 5, 6, 7]):
+            page, x, y, w, h, *_ = sprites[lookup[i]]
+            back = pages[page - 1][y:y + h, x:x + w]
+            self.assertTrue(np.array_equal(back[..., 3], original[:12, i * 8:i * 8 + 8, 3]))
+            self.assertTrue(np.all(back[back[..., 3] > 0, 0] == expected))
 
     def test_back_alpha_mirrors_front_below_cap_and_darkens_only_newly_opaque_texels(self):
         import numpy as np
