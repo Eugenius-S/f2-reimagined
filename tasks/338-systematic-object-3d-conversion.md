@@ -66,3 +66,9 @@ Next: Exposed steel, material on inferred wall backs, openings and fences. The m
 Done: [Geometry checks and matched views](../runs/338-wall-runs/README.md) show supported roof-edge steel and exterior material on inferred sheet-metal backs. The exporter selected 1,183 of 1,611 JA/JB linings in 35 elevations. This counts eligible sections only.
 Check: All eight normal and Classic pairs matched across four maps. Checked 44 targeted pairs and 57 KLADWTWN fly pairs. RNDCAFE and DENBUS1 have no remaining flat rebar by the shape check. An unsupported TP076 square at 7259 in KLADWTWN keeps its original art.
 Next: Check repeated doors and gates against their jambs, connect fence rows, then continue through wall openings, remaining roofs, furniture and fixtures.
+
+### 2026-12-16 gpt, doors and runway railings
+
+Done: [Matched doors, shutters and railings](../runs/338-doors/README.md) cover the flight projection, the shared closed WAREH13 threshold fit and 161 standing SFROAD11 sections on four rows. Keep the 11 existing flat sections on the ground.
+Check: Release, CTest 39/39, exporter 201/201. The ordinary and Classic controls matched. Fully open doors matched in all ten flight views. Checked 78 Klamath flight pairs and the new reader with an earlier baked sidecar.
+Next: Confirm which full-height wall art the source maps flagged as flat, and compare the vault glass against Classic. Continue with remaining building and furniture families.
