@@ -1301,6 +1301,24 @@ class RoofEdgeTests(unittest.TestCase):
             rgba[(u >= u0) & (u < u1) & (v >= v0) & (v < v1)] = (*rgb, 255)
         return rgba
 
+    def test_flat_eaves_and_grates_keep_their_original_cutouts(self):
+        grey = self.tile([(0, 1, 0.65, 1, (15, 15, 15))])
+        names = dict(enumerate(("ruf3001.frm", "plk5000.frm", "jrt2002.frm", "wroof11.frm",
+                                "rofbk035.frm", "vrof001.frm", "epagh100.frm", "extra002.frm")))
+        tiles = {101 + k: k for k in names}
+
+        def wall(edge, plane, start, count):
+            return plane - .1, plane + .1, 1.88, start, start + count, []
+
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "rim.png"
+            # No patch means the renderer uses the unmodified tile atlas.
+            self.assertEqual(write_fringe_art(path, tiles, lambda t: grey, wall, tile_names=names), ([], []))
+            names[1] = "plk5999.frm"
+            entries, patches = write_fringe_art(path, tiles, lambda t: grey, wall, tile_names=names)
+            self.assertEqual([(start, count) for _, _, start, count, *_ in entries], [(2, 1)])
+            self.assertTrue(all(index == 102 for index, *_ in patches))
+
     def test_shingles_leave_the_rebar_on_the_four_supports_including_overhangs(self):
         grey = (20, 20, 20)
         field = (100, 75, 50)

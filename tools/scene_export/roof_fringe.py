@@ -46,6 +46,7 @@ their art names, and share the lowest top of them (resolve_runs).
 """
 
 import math
+import re
 
 import numpy as np
 from PIL import Image
@@ -1399,6 +1400,14 @@ def _shingle_edges(squares, comp, names):
             for i in sorted(mixed) if (tiles := palette.get(comp[i]))}
 
 
+# These unbroken sheets, grates and eaves include thin dark cut-outs and
+# dithered shadows. Neither their ragged ends nor their grey are rebar.
+FLAT_ART = re.compile(
+    r"(?:ruf(?:100[01]|200[0-8]|300[01]|4000)|plk(?:[1-7]000|3001)|jrt[12]00[0-2]"
+    r"|wroof(?:0[1-9]|1[0-5])|rofbk(?:0[01][0-9]|028|034|035|040)"
+    r"|vrof00[1-8]|epagh10[0-7]|extra002)\.frm")
+
+
 def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, default_top=1.88, diagnostics=None,
                      tile_names=None, narrow_span=None):
     """Write the unrolled strips of the roof's wall tops, and the flat squares cut around them, into one image, out_png.
@@ -1448,9 +1457,13 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
             exposed = boundary_edges({i for i, t in roof_squares.items() if t not in clear})
             for i in shingles.keys() & exposed.keys():
                 open_of[i] = exposed[i]
+    flat_tiles = {tile for tile in set(roof_squares.values())
+                  if tile_names and FLAT_ART.fullmatch(tile_names[tile])}
     overhangs = set()
     unsupported_partial = set()
     for index, tile in sorted(roof_squares.items()):
+        if tile in flat_tiles:
+            continue
         open_edges = tuple(open_of[index])
         wall_supported = True
         art = art_of(tile)
@@ -1479,7 +1492,9 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
     raw = [unroll(*run) for run in runs]
     good = [genuine(run, strip, slab_cut) for run, strip in zip(runs, raw)]
     pool = [(run, strip, comp[run[3][0][0]]) for run, strip, ok in zip(runs, raw, good) if ok]
-    runs, raw, good = whole_sides(runs, raw, good, roof_sides(roof_squares, open_of), overhangs)
+    # A neighbouring ruin must not extend its wall band over intact eaves.
+    sides = roof_sides((i for i, t in roof_squares.items() if t not in flat_tiles), open_of)
+    runs, raw, good = whole_sides(runs, raw, good, sides, overhangs)
     runs, raw, good = cut_to_walls(runs, raw, good, wall_of)
     # a square that is all wall top and has no band left (no wall under it) is not drawn at all
     banded = {index for run in runs for index, _ in run[3]}
@@ -1556,7 +1571,7 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
     # along its open edge): it too is drawn from a tidied cell, when tidying changes it
     tidied = {}
     for index, tile in sorted(roof_squares.items()):
-        if index in patched or not open_of[index] or index in unsupported_partial:
+        if tile in flat_tiles or index in patched or not open_of[index] or index in unsupported_partial:
             continue
         key = (tile, tuple(open_of[index]))
         if key not in tidied:
