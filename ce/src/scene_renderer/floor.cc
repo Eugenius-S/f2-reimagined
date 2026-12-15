@@ -202,7 +202,7 @@ bool loadStaticFloor(const std::filesystem::path& cacheDirectory, bool withRoof,
     // Version 6 adds, after the runs, the roof squares that have a cell of
     // their own in roof_fringe.png (a mixed tile: its roof, the wall-top part
     // cut out; the band stands up from that part): a count, then per entry the
-    // square index, cell x and y, profile (0 flat, 1 bevel) in 8 bytes.
+    // square index, cell x and y, profile (0 flat, 1 bevel, 2-3 storeys) in 8 bytes.
     // Version 7 adds, after the patches, a byte per square: 1 where the
     // square's floor tile is water art. A water edge continues past the map
     // as a sea plane (168); the renderer fills the void squares that reach
@@ -449,7 +449,7 @@ bool loadStaticFloor(const std::filesystem::path& cacheDirectory, bool withRoof,
         const unsigned char* data = sidecar.data() + patchesAt + 2 + entry * kPatchEntryBytes;
         const int index = readU16(data), x = readU16(data + 2), y = readU16(data + 4);
         const int profile = readU16(data + 6);
-        if (index >= 100 * 100 || profile > 1 || fringeRgba.empty()
+        if (index >= 100 * 100 || profile > 3 || fringeRgba.empty()
             || x + cellSize + 2 * cellMargin > static_cast<int>(fringeWidth)
             || y + cellSize + 2 * cellMargin > static_cast<int>(fringeHeight)) {
             return fail("floor.bin contains a bad roof patch entry");
@@ -487,7 +487,7 @@ bool loadStaticFloor(const std::filesystem::path& cacheDirectory, bool withRoof,
         if (inRun[index] != 0) square.fringe = true;
         if (patchCell[index] != 0) {
             square.patch = true;
-            square.bevel = patchCell[index] == 2;
+            square.profile = patchCell[index] - 1;
             square.patchU0 = static_cast<float>(patchX[index]) / fringeWidth;
             square.patchV0 = static_cast<float>(patchY[index]) / fringeHeight;
             square.patchU1 = static_cast<float>(patchX[index] + cellSize + 2 * cellMargin) / fringeWidth;

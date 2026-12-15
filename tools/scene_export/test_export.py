@@ -685,13 +685,15 @@ class FloorSidecarTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "truncated"):
             decode_floor_sidecar(payload[:-1])
 
-    def test_bevel_uses_the_patch_profile_without_growing_the_record(self):
+    def test_raised_roofs_use_the_patch_profile_without_growing_the_record(self):
         flat = encode_floor_sidecar(self.sample_scene(), patches=[(2, 1, 40)])
-        bevel = encode_floor_sidecar(self.sample_scene(), patches=[(2, 1, 40, 1)])
-        self.assertEqual(flat[:-2], bevel[:-2])
-        self.assertEqual(decode_floor_sidecar(bevel)["patches"], [(2, 1, 40, 1)])
+        for profile in (1, 2, 3):
+            patches = [(2, 1, 40, profile)]
+            raised = encode_floor_sidecar(self.sample_scene(), patches=patches)
+            self.assertEqual(flat[:-2], raised[:-2])
+            self.assertEqual(decode_floor_sidecar(raised)["patches"], patches)
         with self.assertRaisesRegex(ValueError, "profile"):
-            decode_floor_sidecar(bevel[:-2] + b"\x02\x00")
+            decode_floor_sidecar(flat[:-2] + b"\x04\x00")
 
     def test_water_flags_round_trip_and_stay_version_6_without_them(self):
         scene = self.sample_scene()
@@ -837,6 +839,41 @@ class RoofFringeTests(unittest.TestCase):
                 broken = roof_edge_check.bevel_stats(runs[1:], cells, np.asarray(image))
                 self.assertGreater(broken["bevel_bad_edges"], 0)
                 self.assertEqual(broken["bevel_bad_corners"], 2)
+
+    def test_support_selects_upper_storeys_and_closes_the_original_facade(self):
+        # The same painted field, one or two storeys above different ground walls.
+        field = {100 * z + x: 1 for z in range(10, 16) for x in range(10, 16)}
+        roof = {100 * z + x: 2 for z in range(10, 22) for x in range(10, 20)}
+        roof.update(field)
+        names = {1: "tp153.frm", 2: "levl031.frm"}
+        art = {t: np.full((36, 80, 4), (10, 20, t * 50, 255), np.uint8) for t in names}
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "roof_fringe.png"
+            for levels in (1, 2):
+                front = (10 + 3 * levels, 16 + 3 * levels, 10 + 2 * levels, 16 + 2 * levels)
+
+                def wall(edge, plane, start, count):
+                    if plane == front[edge]:
+                        return plane - 0.1, plane + 0.1, 1.87, start, start + count, []
+
+                runs, patches = write_fringe_art(path, roof, art.get, wall, tile_names=names)
+                cells = {p[0]: p[1:3] for p in patches if len(p) == 4 and p[3] == levels + 1}
+                self.assertEqual(set(cells), {i + 302 * levels for i in field})
+                self.assertEqual(len(runs), 4)
+                with Image.open(path) as image:
+                    sheet = np.asarray(image)
+                    stats = roof_edge_check.bevel_stats(runs, cells, sheet, "upper")
+                    self.assertEqual(stats, {"upper_squares": 36, "upper_bad_edges": 0,
+                                             "upper_bad_corners": 0, "upper_clear_texels": 0})
+                    for edge, plane, _, _, x, y, w, h, face, *_ in runs:
+                        self.assertEqual(plane, front[edge])
+                        self.assertAlmostEqual(face, plane + (0.105 if edge % 2 else -0.105))
+                        self.assertEqual(h, 96 * levels)
+                        self.assertEqual(sheet[y + h // 2, x + w // 2, 2], 100)
+            for labels, support in ((names, lambda *args: None), ({**names, 2: "levl056.frm"}, wall),
+                                    ({**names, 1: "chur001.frm"}, wall)):
+                _, patches = write_fringe_art(path, roof, art.get, support, tile_names=labels)
+                self.assertFalse(any(len(p) == 4 for p in patches))
 
     def test_whole_roofs_solid_strips_metal_and_light_growth_are_not(self):
         ys, xs = np.mgrid[0:36, 0:80]

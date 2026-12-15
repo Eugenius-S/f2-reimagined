@@ -107,7 +107,7 @@ std::vector<CapCorner> capCorners()
 {
     std::vector<CapCorner> corners;
     for (const RoofSquare& square : gRoofSquares) {
-        if (!square.bevel) continue;
+        if (!square.profile) continue;
         if (corners.empty()) corners.resize(kCapStride * kCapStride);
         for (int i = 0; i < square.pieceCount; ++i) {
             const auto& side = square.pieces[i];
@@ -133,11 +133,17 @@ void pushCap(std::vector<FloorVertex>& vertices, const RoofSquare& square,
     auto quad = [&](FloorVertex a, FloorVertex b, FloorVertex c, FloorVertex d) {
         vertices.insert(vertices.end(), { a, b, c, a, c, d });
     };
+    const bool upright = square.profile > 1;
     FloorVertex top[4], rim[4];
     for (int c = 0; c < 4; ++c) {
         const CapCorner& corner = corners[capIndex(square.index, c)];
         const float x = corner.insetX ? corner.x : square.tileX + c % 2;
         const float z = corner.insetZ ? corner.z : square.tileZ + c / 2;
+        if (upright) {
+            top[c] = { x, roofY * square.profile, z,
+                c % 2 ? square.patchU1 : square.patchU0, c / 2 ? square.patchV1 : square.patchV0 };
+            continue;
+        }
         rim[c] = { x, roofY + 0.22f, z, 0, 0 };
         top[c] = { x + corner.insetX, roofY + 0.38f, z + corner.insetZ,
             c % 2 ? square.patchU1 : square.patchU0, c / 2 ? square.patchV1 : square.patchV0 };
@@ -148,12 +154,12 @@ void pushCap(std::vector<FloorVertex>& vertices, const RoofSquare& square,
         const int a = kCapEdges[side.edge][0], b = kCapEdges[side.edge][1];
         // The first 12 rows in roof_fringe.py are the original stone bevel.
         const float split = side.vTop + (side.vBottom - side.vTop) * std::min(1.0f, 12.0f / side.rows);
-        FloorVertex left = rim[a], right = rim[b];
+        FloorVertex left = upright ? top[a] : rim[a], right = upright ? top[b] : rim[b];
         left.u = top[a].u = side.uLow;
         right.u = top[b].u = side.uHigh;
-        left.v = right.v = split;
+        left.v = right.v = upright ? side.vTop : split;
         top[a].v = top[b].v = side.vTop;
-        quad(left, right, top[b], top[a]);
+        if (!upright) quad(left, right, top[b], top[a]);
         quad(left, right, { right.x, side.bottom, right.z, right.u, side.vBottom },
             { left.x, side.bottom, left.z, left.u, side.vBottom });
     }
@@ -174,7 +180,7 @@ void rebuildRoofBuffer()
         // Only the fly camera sees the bands: the game's view is slightly
         // in perspective and keeps the game's own pixels on the flat square.
         if ((square.fringe || square.patch) && flying && gRoofFringeTexture != 0) {
-            if (square.bevel) {
+            if (square.profile) {
                 pushCap(caps, square, corners, y);
                 continue;
             }
