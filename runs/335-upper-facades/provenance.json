@@ -1,0 +1,154 @@
+{
+  "rpu_sha256": "27db830e0fb67d02b60e166e2acb772a92292f5f4dd88f733b740b406a0864ee",
+  "exe_sha256": {
+    "before": "38ac1d597012da5aa24fc53006546abfae43271516773d5041c4570f71f53221",
+    "after": "3bba3144d238b850bbb3d2cafdb0b979f1303575c6139b862ca42b61bb66e82a"
+  },
+  "scenes": {
+    "abbey/0": {
+      "file_count": 13,
+      "before": "2e3b5a93d851679e48eb9bf154704e78bf8ac149f048149a8bb1c1b13abe91d6",
+      "after": "d4db00bf5976a3ec781f2a959f861de34424d55cc29c583500776518ea275bcd",
+      "floor.bin": "1c9572a735a789df033a8b6eabf71b30671c518b4ae8b00cffb75ced5e95d7be",
+      "roof_fringe.png": "89990e2693483991c8c9f5d9d83fc92b36e8b3e12ddad6e225cd44ffe35cb613"
+    },
+    "abbey/1": {
+      "file_count": 11,
+      "before": "e86fc57ba88fac8330cc7c40fa23591948b7cf2cd435ae60dcee9262785b2f2d",
+      "after": "f949deca226f659609ae09df778d2397647ca06e55d5b58c9cf463f6599553c7",
+      "floor.bin": "156452fa8367017eb026c638083a86b8ed96c5dbe64ffe5ff33a5545b54d6352"
+    },
+    "abbey/2": {
+      "file_count": 11,
+      "before": "ee08a9dc18220102c389dc7b0a3b8806af629c52d61d4df49aabc5dd55288ed9",
+      "after": "d592c21e295ed0cef6e5b10449657dc8d2a4a96d2027556b8ae34bf13de4371e",
+      "floor.bin": "a66c682dc63fe7dd690f890e612bdb168c653d305e2513eb58fa625b5ab2d849"
+    },
+    "broken1/0": {
+      "file_count": 14,
+      "before": "11ae3615c75eec82fa348b164bd5d221c71a355085b34c75bfd908871aa0c6c4",
+      "after": "40e867ca852abb5a6a4494f43b3d07ede01edfcacd3642590807432344adefe0",
+      "floor.bin": "5e7aadc931dab7b4ee023e240f75198a7b5b15d83512290fe13ac1e9f0daa538",
+      "roof_fringe.png": "5da8de16746d981f600340468044bf4086b38331470fa55aca375a6a6c3e0d57"
+    },
+    "broken1/1": {
+      "file_count": 11,
+      "before": "120f0253200ba5a53988d43f098c928833024b5823df4850523c5b588a6da612",
+      "after": "b4405cd040957678950d6ed1fe32c5189504225beb7a1274e4b3676d709b4a58",
+      "floor.bin": "a38a4581fa60ef2d1093bc58af6e9003a7418efed30687eb89897840410c6658"
+    },
+    "newr1/0": {
+      "file_count": 14,
+      "before": "baee953ffceba56562b30551347589b29fb7d8788dc3040fe13b682013285f2f",
+      "after": "9c3527899347293043abd7b46e1b17813540d8d783cb081b264e2027960bddd3",
+      "floor.bin": "8fe7483e0b594d2f7016ac65839d06d4f1efda3f7f4985ddcfb221dd9d619f00",
+      "roof_fringe.png": "34f251d67e817a0845980520853129f86060f4f341dbaa5503cb963f6bea154f",
+      "tour_before": true,
+      "tour_after": true
+    },
+    "newr1/1": {
+      "file_count": 11,
+      "before": "89d10e8d9ab0bf7fd54f0954431c0a1957a5f2186b08489c118bc9f241e27952",
+      "after": "1bf34d776ce0fee833eb0bc6b1e60afdd52cd85e670bdcc9b571db50015ec234",
+      "floor.bin": "843235722e2cddfd1869491b6f5b487508f347990777a2acc3dc862b33b3287b",
+      "tour_before": true,
+      "tour_after": true
+    },
+    "newr1/2": {
+      "file_count": 11,
+      "before": "c2ca03d397035db408f3ffa474fa6fed9e4b4b7cfc8ffb9659e4b47ae4ac4586",
+      "after": "bc7b06e582e9666ad8a7a098fad3a2d258feebaa636fa9f3fb555df295debb75",
+      "floor.bin": "8862be3992361f1581854e19386402aedcfc2ba7921bab78f6c7eb0e318e8480",
+      "tour_before": true,
+      "tour_after": true
+    },
+    "newr2/0": {
+      "file_count": 14,
+      "before": "699d0d9e8176dd83a4b1eaa57c604cf58bc729bb57554d8f8afefb0c32675d00",
+      "after": "474b703055d08e3193f0f20bdd69d048f629ba16d37540041f581f4ee6806297",
+      "floor.bin": "1732539df0138b0ecc66f0034d2d73c06b0a581bf3ce470a713047306f64ba6f",
+      "roof_fringe.png": "df72d2e56b16e702602174a3765e830e96331a94273efb9d0231eb06175e9ff1",
+      "tour_before": true,
+      "tour_after": true
+    },
+    "newr2/1": {
+      "file_count": 12,
+      "before": "53059311bf1cbf0ecb9363f09d6bfe2481eb7083c4e734fad437b772bf722950",
+      "after": "b72a57f15fd7dc5d9a75e89ce03ad0b256e2bfc0c4064e1f2175686b72376435",
+      "floor.bin": "ff093d53c743294bf13a9330ab866231dd9c7ea8b45f0919dd8f451f4c2f2a42",
+      "tour_before": true,
+      "tour_after": true
+    },
+    "newr2/2": {
+      "file_count": 11,
+      "before": "db858e7b74902cd706bfbcfb0ddc0a6f4799be820d036a4ed1924c7028b13f78",
+      "after": "b4f55e92467b317b8ead78fc4786dcf133545bdd274900537e2e6131f4170ede",
+      "floor.bin": "eba7388f1aa9dcc3713703b2b50e287dbfb47ee06f3cede0fdaf9ed77315782f",
+      "tour_before": true,
+      "tour_after": true
+    }
+  },
+  "perf_before": {
+    "exe": "38ac1d597012da5aa24fc53006546abfae43271516773d5041c4570f71f53221",
+    "image": "6b7a9cb1be47453ae1836d1b132f14a02bf7b3489352162ccf76ef1c44e67afe",
+    "renderer": "scene-gl",
+    "map": "NEWR2.MAP",
+    "view_tile": 17689,
+    "provenance": "699d0d9e8176dd83a4b1eaa57c604cf58bc729bb57554d8f8afefb0c32675d00",
+    "frame_log_sha256": "f88679140e066efc61ae12d73e4e93a3c4f65a28a47720910c0a0b22508c13e4",
+    "frames": 240,
+    "mean": 16.427,
+    "median": 16.417,
+    "p95": 17.645,
+    "worst": 18.007
+  },
+  "perf_after": {
+    "exe": "3bba3144d238b850bbb3d2cafdb0b979f1303575c6139b862ca42b61bb66e82a",
+    "image": "f98973c328face66c6460a2ac8b6cf4e553622e324757666dc2a55c12a3b6543",
+    "renderer": "scene-gl",
+    "map": "NEWR2.MAP",
+    "view_tile": 17689,
+    "provenance": "474b703055d08e3193f0f20bdd69d048f629ba16d37540041f581f4ee6806297",
+    "frame_log_sha256": "a9bf2b9d45851828d0b20e2dc0e7510313873514440a0236abffed11feb3dbd6",
+    "frames": 240,
+    "mean": 16.49,
+    "median": 16.447,
+    "p95": 17.767,
+    "worst": 18.6
+  },
+  "direct_changed_rgb_pixels": {
+    "desperado": {
+      "left": 144913,
+      "right": 268639,
+      "back": 765736,
+      "game": 0,
+      "classic": 0
+    },
+    "shark": {
+      "left": 321689,
+      "right": 358608,
+      "back": 891610,
+      "game": 0,
+      "classic": 0
+    },
+    "bar": {
+      "left": 246659,
+      "right": 240634,
+      "back": 352128,
+      "game": 0,
+      "classic": 0
+    },
+    "abbey": {
+      "left": 0,
+      "right": 0,
+      "game": 0,
+      "classic": 0
+    },
+    "store": {
+      "left": 0,
+      "right": 0,
+      "game": 0,
+      "classic": 0
+    }
+  }
+}

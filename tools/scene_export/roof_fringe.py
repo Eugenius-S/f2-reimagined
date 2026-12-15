@@ -1030,6 +1030,154 @@ def adobe_caps(roof_squares, comp, tile_names):
     return caps
 
 
+def _upper_footprint(field, group, wall_of):
+    """One storey up (96 pixels) projects two squares back in u and three in v.
+    Pick the height with the best ground-wall coverage on both visible axes."""
+    def coverage(edge, plane, start, count):
+        body = wall_of(edge, plane, start, count)
+        return min(start + count, body[4]) - max(start, body[3]) if body else 0
+
+    best, roof, levels = 0, {}, 0
+    for n in (1, 2):
+        moved = {i + 302 * n: t for i, t in field.items()}
+        if not moved.keys() <= group.keys() or any(i % 100 + 2 * n >= 100 for i in field):
+            continue
+        scores = [0, 0]
+        for edge, plane, start, members in roof_sides(moved, boundary_edges(moved)):
+            if edge % 2:
+                scores[edge // 2] += coverage(edge, plane, start, len(members))
+        if min(scores) >= 2 and sum(scores) > best:
+            best, roof, levels = sum(scores), moved, n
+    if not roof:
+        return None
+
+    # A recessed entrance has no ground wall under the painted canopy.
+    # Stop both returns at the last supported bay, not over the sign.
+    front = max(roof) // 100 + 1
+    side = max(i % 100 for i in roof) + 1
+    if (front - 1) * 100 + side - 1 not in roof:
+        ends = {}
+        for edge, plane, start, members in roof_sides(roof, boundary_edges(roof)):
+            if (edge, plane) in ((1, front), (3, side)):
+                wall = wall_of(edge, plane, start, len(members))
+                if wall:
+                    ends[edge] = round(wall[4])
+        if len(ends) == 2:
+            roof = {i: t for i, t in roof.items() if i % 100 < ends[1] or i // 100 < ends[3]}
+
+    # The back of the painted field ends at the silhouette. Recover the
+    # actual back walls a square at a time, including stepped wings.
+    for edge, step, reach in ((2, 1, 2 * levels), (0, 100, 3 * levels)):
+        for i in sorted(roof):
+            if i - step in roof:
+                continue
+            x, z = i % 100, i // 100
+            plane, along = (x, z) if edge == 2 else (z, x)
+            for delta in range(min(reach, plane), -2, -1):
+                if coverage(edge, plane - delta, along, 1) < 0.25:
+                    continue
+                if delta < 0:
+                    del roof[i]
+                else:
+                    for d in range(1, delta + 1):
+                        roof[i - step * d] = roof[i]
+                break
+    # A projecting corner of the painted border can have no support at all.
+    for i, edges in boundary_edges(roof).items():
+        if len(edges) > 2:
+            del roof[i]
+    if not roof or not roof.keys() <= group.keys() or any(len(e) > 2 for e in boundary_edges(roof).values()):
+        return None
+    return roof, levels
+
+
+def _upper_strips(group, sides, levels, art_of, wall_of):
+    """Unshear the original picture along each front. The art hidden by a
+    marquee and the unseen backs use the same facade's repeating bays."""
+    from fp import proj
+    height = int(proj.ROOF_PX) * levels
+    points = {i: _tile_screen(i) for i in group}
+    xs, ys = zip(*points.values())
+    left, top = int(min(xs)) - 48, int(min(ys))
+    picture = np.zeros((int(max(ys)) - top + 36, int(max(xs)) - left + 32, 4), np.uint8)
+    for i, (x, y) in points.items():
+        art = art_of(group[i])
+        x, y = int(x) - left - 48, int(y) - top
+        part = picture[y:y + 36, x:x + 80]
+        np.copyto(part, art, where=art[..., 3:] > 0)
+
+    strips, donors = [], {}
+    for edge, plane, start, members in sides:
+        count = len(members)
+        step = int(-proj.SQ_U[0] if edge < 2 else proj.SQ_V[0])
+        strip = np.zeros((height, count * step, 4), np.uint8)
+        # A return closing an opening has no matching painted elevation.
+        # Sampling there would fold the roof and the perpendicular face onto it.
+        if edge % 2 and wall_of(edge, plane, start, count):
+            u, v = (start + count, plane) if edge < 2 else (plane, start)
+            sx, sy = proj.ground_to_px(u, v)
+            col = np.arange(count * step)
+            slope = proj.U_SLOPE if edge < 2 else proj.V_SLOPE
+            x = int(sx - proj.ORIGIN[0]) + col - left
+            y = int(sy - proj.ORIGIN[1]) + np.floor((col + 0.5) * slope).astype(int) - top
+            y = y[None, :] + np.arange(-height, 0)[:, None]
+            valid = (x >= 0) & (x < picture.shape[1]) & (y >= 0) & (y < picture.shape[0])
+            strip[valid] = picture[y[valid], np.broadcast_to(x, y.shape)[valid]]
+            # The last row can fall just outside the diamond.
+            np.copyto(strip[-1], strip[-2], where=strip[-1, :, 3:] == 0)
+            # The window pitch is three squares on both axes.
+            if count >= 3:
+                centre = (count - 3) // 2 * step
+                bay = strip[:, centre:centre + 3 * step]
+                if np.all(bay[..., 3]) and (edge not in donors or count > donors[edge][0]):
+                    donors[edge] = count, bay.copy(), centre
+        strips.append(strip)
+    if len(donors) != 2:
+        return None
+    for (edge, *_), strip in zip(sides, strips):
+        _, bay, centre = donors[edge | 1]
+        columns = (np.arange(strip.shape[1]) - centre) % bay.shape[1]
+        np.copyto(strip, bay[:, columns], where=strip[..., 3:] == 0)
+    return strips
+
+
+def upper_facades(roof_squares, comp, names, wall_of, art_of):
+    """Yield complete flat-topped roofs with painted storeys, never isolated
+    trims, mixed pitched roofs or a building chosen by map or position."""
+    if not names:
+        return
+    raised = {comp[i] for i, t in roof_squares.items() if names[t].startswith(('levl', 'salbr'))
+              and names[t] != 'levl056.frm'}
+    flat = {f"tp{n}.frm" for n in range(153, 168)} | {"extra005.frm", "extra006.frm", "extra007.frm", "levl056.frm"}
+    for key in sorted(raised):
+        group = {i: t for i, t in roof_squares.items() if comp[i] == key}
+        if any(names[t] not in flat and not names[t].startswith(('levl', 'salbr', 'casa', 'casb', 'fom'))
+               for t in group.values()):
+            continue
+        # A second rear rim crossing a field separates a low annex with
+        # its own skylights. Leave the annex in place up to the wall.
+        field = {i: t for i, t in group.items() if names[t] in flat}
+        seam = {i for i, t in field.items() if names[t] == 'tp157.frm' and i - 100 in field}
+        annex = set()
+        if seam:
+            back = min(seam) // 100
+            annex = {i for i in field if i // 100 < back}
+            field = {i: t for i, t in field.items() if i not in annex}
+        fit = _upper_footprint(field, group, wall_of)
+        if fit is None:
+            continue
+        roof, levels = fit
+        sides = roof_sides(roof, boundary_edges(roof))
+        strips = _upper_strips(group, sides, levels, art_of, wall_of)
+        if strips is None:
+            continue
+        for i in seam:
+            for d in range(3 * levels):
+                if i + 100 * d in field:
+                    annex.add(i + 100 * d)
+        yield group, roof, levels, sides, strips, annex
+
+
 def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, default_top=1.88, diagnostics=None,
                      tile_names=None):
     """Write the unrolled strips of the roof's wall tops, and the flat squares cut around them, into one image, out_png.
@@ -1037,7 +1185,7 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
     roof_squares: {square index (y * 100 + x): tile id} of the roof layer.
     art_of: tile id -> iso rgba. wall_of(edge, plane, start, count): the run's
     wall (wall_body) or None. belt_of(run, wall[, inset]): belt_art of the run, or None.
-    tile_names maps tile ids to lowercase FRM names for the adobe profile.
+    tile_names maps tile ids to lowercase FRM names for the adobe and upper-storey profiles.
     Returns (runs, patches): floor_sidecar's run entries (edge, plane, start,
     count, the strip's rect in out_png, the wall's face plane, top and the band's
     span; see resolve_runs) and its patch entries (square index, x, y[, profile]: the cell
@@ -1057,8 +1205,12 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
 
     comp = components_of(roof_squares)
     caps = adobe_caps(roof_squares, comp, tile_names)
-    if caps:
-        roof_squares = {i: t for i, t in roof_squares.items() if i not in caps}
+    upper = list(upper_facades(roof_squares, comp, tile_names, wall_of, art_of))
+    replaced = set(caps)
+    for group, *_ in upper:
+        replaced.update(group)
+    if replaced:
+        roof_squares = {i: t for i, t in roof_squares.items() if i not in replaced}
     open_of = boundary_edges(roof_squares)
     squares, patched, slab_cut = {}, {}, set()
     unsupported_partial = set()
@@ -1171,7 +1323,10 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
                                            None if tile[3] == RING else tidy_cell(unproject_cell(art_of(tile[3])), ()))
     # Full, opaque field cells meet at the corners of the new mesh. The
     # original diamond's transparent sampling margin must not cut seams.
-    for tile in sorted(set(caps.values())):
+    field_tiles = set(caps.values())
+    for _, roof, *_ in upper:
+        field_tiles.update(roof.values())
+    for tile in sorted(field_tiles):
         field = unproject_cell(art_of(tile))[9:-9, 9:-9]
         cells[tile] = np.pad(field, ((9, 9), (9, 9), (0, 0)), mode="reflect")
     for edge, plane, start, members in roof_sides(caps, boundary_edges(caps)):
@@ -1196,6 +1351,31 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
             belt = np.vstack((belt[::-1], belt))
         bevel[..., :3] = bevel[..., :3] * np.linspace(0.96, 0.80 if edge < 2 else 0.72, len(bevel))[:, None, None]
         strips.append(np.vstack((bevel, belt)))
+    raised = {}
+    for group, roof, levels, sides, facades, annex in upper:
+        for i in group:
+            if i in roof:
+                raised[i] = roof[i], levels + 1
+            elif i not in annex:
+                # Tiles consumed by the upright faces leave no flat copy.
+                if BLANK not in cells:
+                    cells[BLANK] = np.zeros_like(cells[next(iter(roof.values()))])
+                patched[i] = BLANK, cells[BLANK]
+        for run, strip in zip(sides, facades):
+            edge, plane, start, members = run
+            wall = wall_of(edge, plane, start, len(members))
+            face = plane
+            if wall:
+                face = wall[edge % 2] + (0.005 if edge % 2 else -0.005)
+            elif edge % 2:
+                # The return meets the perpendicular pier at its exact end.
+                pier = wall_of(edge ^ 2, start + len(members), plane - 1, 1)
+                if pier and abs(pier[4] - plane) <= 0.5:
+                    face = pier[4]
+            bottom = min(wall[2], default_top) if wall else default_top
+            places.append((face, max(0.01, bottom - 0.10), start, start + len(members)))
+            runs.append(run)
+            strips.append(strip)
     cell = CELL_SIZE + 2 * CELL_MARGIN
     if not strips and not cells:
         out_png.unlink(missing_ok=True)
@@ -1217,5 +1397,6 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
         sheet.paste(Image.fromarray(texture, "RGBA"), where[tile])
     patches = [(index, *where[tile]) for index, (tile, roof) in sorted(patched.items()) if roof is not None]
     patches.extend((i, *where[t], 1) for i, t in sorted(caps.items()))
+    patches.extend((i, *where[t], profile) for i, (t, profile) in sorted(raised.items()))
     sheet.save(out_png, optimize=True)
     return entries, patches

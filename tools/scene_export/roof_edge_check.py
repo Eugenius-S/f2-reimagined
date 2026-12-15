@@ -22,7 +22,7 @@ For each map elevation of a scene cache this reports
 - geometry: for every band, how far its plane is from the outer face of its wall
   (tiles, 0 is flush), and at every band end next to a perpendicular band the
   gap (the end short of that band's face) and the overshoot (the end past it).
-- bevels: the renderer joins runs at shared grid corners and fits the entire
+- bevels and upper storeys: the renderer joins runs at shared grid corners and fits the entire
   cell between them. Check the perimeter, corner incidence and opaque art
   directly. Fixed-span and flat-cell spill tests apply only to other bands.
 
@@ -293,7 +293,7 @@ def lane_stats(entries, slabs, footprint, patches, fringe, plain_roofs=frozenset
     return len(lanes), spills, lanes, no_donor, outside
 
 
-def bevel_stats(entries, cells, sheet):
+def bevel_stats(entries, cells, sheet, prefix="bevel"):
     expected = Counter((i, edge) for i, edges in boundary_edges(cells).items() for edge in edges)
     actual = Counter()
     ends = {}
@@ -306,10 +306,10 @@ def bevel_stats(entries, cells, sheet):
             point = (along, plane) if edge < 2 else (plane, along)
             ends.setdefault(point, []).append(edge // 2)
     return {
-        "bevel_squares": len(cells),
-        "bevel_bad_edges": sum((actual - expected).values()) + sum((expected - actual).values()),
-        "bevel_bad_corners": sum(sorted(axes) != [0, 1] for axes in ends.values()),
-        "bevel_clear_texels": sum(int((sheet[y:y + h, x:x + w, 3] != 255).sum()) for x, y, w, h in rects),
+        f"{prefix}_squares": len(cells),
+        f"{prefix}_bad_edges": sum((actual - expected).values()) + sum((expected - actual).values()),
+        f"{prefix}_bad_corners": sum(sorted(axes) != [0, 1] for axes in ends.values()),
+        f"{prefix}_clear_texels": sum(int((sheet[y:y + h, x:x + w, 3] != 255).sum()) for x, y, w, h in rects),
     }
 
 
@@ -322,10 +322,12 @@ def measure(directory):
     roof = sidecar["roof"]
     cells = sidecar["cells"]
     patches = {index: (x, y) for index, x, y, *_ in sidecar.get("patches", [])}
-    bevels = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4}
-    bands, profiles = [], []
+    bevels = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] == 1}
+    upper = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] > 1}
+    bands, profiles, facades = [], [], []
     for entry in sidecar["fringe"]:
-        (profiles if run_squares(entry)[0] in bevels else bands).append(entry)
+        first = run_squares(entry)[0]
+        (facades if first in upper else profiles if first in bevels else bands).append(entry)
     banded = {square for entry in bands for square in run_squares(entry)}
     footprint = {index for index, cell in enumerate(roof) if cell}
     texels = squares = slabs = grey_texels = lost = 0
@@ -386,6 +388,8 @@ def measure(directory):
             squares += 1
     stats = band_stats(bands, wall, footprint)
     stats.update(bevel_stats(profiles, bevels, fringe))
+    if upper:
+        stats.update(bevel_stats(facades, upper, fringe, "upper"))
     stats["bevel_no_wall_stretches"] = band_stats(profiles, wall, footprint)["no_wall_stretches"]
     stats.update({"lane_squares": lane, "spill_squares": spill, "lane_no_donor": len(no_donor)})
     if VERBOSE:
