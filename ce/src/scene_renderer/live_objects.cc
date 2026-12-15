@@ -420,7 +420,7 @@ bool addStaticObject(const StaticObjectFrame& frame, std::string* error)
     if (flat) {
     } else if (staticObjectPlane(frame.tile, frame.fid, plane, staticFlyCameraActive())) {
         onWall = true;
-        if (staticFlyCameraActive()) projectSpriteOntoWall(cardProjection(), plane, corners);
+        if (staticFlyCameraActive()) projectSpriteOntoWall(cardProjection(), plane, corners, frame.closedShutter);
     } else if (!staticObjectFixedCard(frame.tile, frame.fid)) {
         faceFlyCamera(corners);
     }

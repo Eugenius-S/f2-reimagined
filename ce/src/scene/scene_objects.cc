@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <string>
+#include <string_view>
 #include <algorithm>
 #include <map>
 #include <mutex>
@@ -13,6 +14,7 @@
 #include "../game_mouse.h"
 #include "../map.h"
 #include "../object.h"
+#include "../platform_compat.h"
 #include "../proto.h"
 #include "clean_edges_boundary_mask.h"
 #include "effect_emission.h"
@@ -471,7 +473,15 @@ void addObjectCard(Object* object, void* context)
     frame.pickOnly = pickOnly;
     frame.seeThrough = seeThrough;
     frame.noBlock = (object->flags & OBJECT_NO_BLOCK) != OBJECT_NONE;
-    if (objectFid.objectType() == OBJ_TYPE_SCENERY) frame.artSet = sceneryArtSet(object->fid, objectFid.filePath());
+    if (objectFid.objectType() == OBJ_TYPE_SCENERY) {
+        const char* path = objectFid.filePath();
+        frame.artSet = sceneryArtSet(object->fid, path);
+        if (flyCamera && object->frame == 0 && width == 70 && height == 109 && path != nullptr) {
+            const auto slash = std::string_view(path).find_last_of("\\/");
+            const char* name = slash == std::string_view::npos ? path : path + slash + 1;
+            frame.closedShutter = compat_stricmp(name, "wareh13.frm") == 0;
+        }
+    }
     // The engine's translucent kinds and their tints (_obj_render_object).
     Color tint = COLOR_WHITE;
     bool translucent = true;

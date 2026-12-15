@@ -86,6 +86,13 @@ int main()
         }
         CHECK(NEAR(door[0].x, door[1].x) && NEAR(door[0].z, door[1].z));
         CHECK(NEAR(door[0].y - door[1].y, 109.0 / hpx));
+        if (axis == 0) {
+            const double lintel = door[3].y;
+            CHECK(door[1].y > 0.1);
+            CHECK(standingSpriteCard(projection, leaf, door, nullptr, nullptr));
+            CHECK(projectSpriteOntoWall(projection, plane, door, true));
+            CHECK(NEAR(door[1].y, 0.0) && NEAR(door[3].y, lintel));
+        }
     }
 
     // A flat sprite covers the ground under the pixels the engine draws:
