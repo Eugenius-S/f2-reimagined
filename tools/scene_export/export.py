@@ -22,7 +22,9 @@ sys.path.insert(0, str(HERE / "vendor"))
 
 from f2lib import Dat2, GameFiles, MapFile, ids  # noqa: E402
 from f2lib.gamefiles import norm  # noqa: E402
-from fp.scene import SceneBuilder  # noqa: E402
+from f2lib import map as mapfile  # noqa: E402
+from fp import boxes, proj, things, walls  # noqa: E402
+from fp.scene import SceneBuilder as DonorSceneBuilder  # noqa: E402
 from baked_sidecar import VERSION as BAKED_SIDECAR_VERSION  # noqa: E402
 FIXED_CARD_FRMS = frozenset(
     name.lower() for name in json.loads(
@@ -395,6 +397,109 @@ class ReadOnlyGameFiles(GameFiles):
         return sorted(names)
 
 
+class SceneBuilder(DonorSceneBuilder):
+    def build_objects(self):
+        super().build_objects()
+        self.fly_walls = []
+        self.restore_panels()
+
+    def restore_panels(self):
+        """FLAT also controls Classic's paint order. Stand full-height sections
+        only where their own art continues a solid wall, in flight alone."""
+        pending = []
+        for obj, frm, order, decal in self.decal_info:
+            if obj.obj_type != ids.OBJ_TYPE_WALL or obj.flags & mapfile.OBJECT_NO_BLOCK or frm.frame_count != 1:
+                continue
+            art, sprite = self.art_of(obj, frm)
+            axis, source, faces = walls.classify(*sprite, self.gf.protos.get(obj.pid).flags_ext)
+            if axis not in ("u", "v") or source != "fit":
+                continue
+            face, = self.faces_of(obj, art, sprite, faces, True, "wall", order)
+            picture = self.panel_cut(face, frm)
+            if picture.clean and proj.ROOF_PX <= picture.rows <= proj.ROOF_PX + boxes.MAX_BAND \
+                    and (picture.image[..., 3] > 0).mean() >= boxes.PLAIN:
+                pending.append((face, face.plane(), frm, decal))
+        if not pending:
+            return
+
+        # Extend from existing ends, one panel at a time. An empty interval alone
+        # (a doorway) and an isolated flat picture never create a wall.
+        anchors = {(c.face.along_u, c.face.obj.tile): c for c in self.cuts
+                   if c.face.kind == "wall" and c.thick >= boxes.MIN_SOLID and c.zc * proj.HPX >= proj.ROOF_PX - 4}
+        occupied = [c.face for c in self.cuts if c.face.kind in ("door", "wall")]
+        restored = {}
+        while pending:
+            deferred = []
+            for face, plane, frm, decal in pending:
+                adjacent = (anchors.get((face.along_u, t)) for t in walls.beside(face.obj.tile, face.along_u))
+                near = [c for c in adjacent if c and abs(c.face.plane() - plane) <= walls.SAME_LINE]
+                for other in sorted(near, key=lambda c: abs(c.face.plane() - plane)):
+                    face.move_to(other.face.plane())
+                    lo, hi = face.span()
+                    a, b = other.face.span()
+                    if min(abs(hi - a), abs(lo - b)) > boxes.JOIN:
+                        continue
+                    if any(d.along_u == face.along_u and abs(d.plane() - face.plane()) < walls.SAME_LINE
+                           and min(hi, d.span()[1]) - max(lo, d.span()[0]) > boxes.JOIN for d in occupied):
+                        continue
+                    cut = self.panel_cut(face, frm)
+                    if abs(cut.z0) > boxes.CRACK or cut.z1 < other.zc:
+                        continue
+                    cut.thick = other.thick
+                    cut.cap = cut.top - other.zc * proj.HPX
+                    anchors[face.along_u, face.obj.tile] = restored[face.obj.tile] = cut
+                    occupied.append(face)
+                    self.add_fly_panel(cut)
+                    self.fly_decals.add(decal)
+                    break
+                else:
+                    deferred.append((face, plane, frm, decal))
+            if len(deferred) == len(pending):
+                break
+            pending = deferred
+
+        # Grilles and the smaller fixtures on them share a repaired panel's
+        # anchor and slope. Keep Classic's paint order in separate layers.
+        for obj, frm, order, decal in self.decal_info:
+            if obj.tile in restored and decal not in self.fly_decals \
+                    and self.attach_panel(restored[obj.tile], obj, frm, order, walls.SKIN):
+                self.fly_decals.add(decal)
+        for board, (obj, frm, order) in enumerate(self.card_info):
+            if obj.tile in restored and board not in self.hidden \
+                    and self.attach_panel(restored[obj.tile], obj, frm, order, 2 * walls.SKIN):
+                self.forced_boards.add(board)
+
+    def attach_panel(self, wall, obj, frm, order, lift):
+        if obj.obj_type != ids.OBJ_TYPE_SCENERY or frm.frame_count != 1 or not obj.flags & mapfile.OBJECT_NO_BLOCK \
+                or self.gf.protos.get(obj.pid).subtype_name == "door":
+            return False
+        axis = "u" if wall.face.along_u else "v"
+        art, sprite = self.art_of(obj, frm)
+        if things.image_axis(*sprite) != axis:
+            return False
+        face, = self.faces_of(obj, art, sprite, [walls.floor_line(*sprite, axis)], True, "panel", order)
+        face.move_to(wall.face.plane() + lift)
+        cut = self.panel_cut(face, frm)
+        if cut.z0 < -.3 or cut.z1 > wall.z1 + .15 or cut.width > abs((proj.SQ_U if face.along_u else proj.SQ_V)[0]):
+            return False
+        self.add_fly_panel(cut)
+        return True
+
+    def panel_cut(self, face, frm):
+        rgba = frm.rgba(self.gf.palette.glow_tile, face.obj.rotation, 0)
+        image, x0, x1, y = walls.unshear(rgba, face.left, face.top, face.slope, face.x_from, face.x_to)
+        return boxes.Cut(face, -1, image, x0, x1, y)
+
+    def add_fly_panel(self, cut):
+        before = len(self.sprites)
+        sprite = self.sprite(cut.image)
+        if sprite == before:
+            self.fly_sprites.add(sprite)
+        obj = cut.face.obj
+        self.fly_walls.append([sprite, *map(float, cut.a + cut.b), float(cut.z0), float(cut.z1),
+                               -1, self.serial[id(obj)], float(cut.zc), float(cut.thick), -1])
+
+
 def live_solids(builder, scene):
     """Solids whose object animates (a locker, a fridge opening) stay live
     cards in the engine: (their boards, their props rows, rests near them).
@@ -650,7 +755,7 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
     wall_payload = encode_wall_sidecar(scene, skip_props, skip_rests, builder.map.objects[elevation],
                                        builder.atlas.pages, builder.tile_sheet[..., 3],
                                        wall_back_pages=wall_back_pages, water=builder.water,
-                                       facade_art=builder.facade_art, art_name=gf.art.name)
+                                       facade_art=builder.facade_art, art_name=gf.art.name, fly_walls=builder.fly_walls)
     for index, page in enumerate(wall_back_pages, start=len(builder.atlas.pages)):
         Image.fromarray(page, "RGBA").save(out_dir / f"sprites{index}.png", optimize=True)
     (out_dir / "walls.bin").write_bytes(wall_payload)

@@ -1883,7 +1883,7 @@ def _open_chain_link(row, map_objects, sprites, atlas):
 
 
 def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), map_objects=None, atlas=None, tiles=None,
-                        wall_back_pages=None, water=None, facade_art=None, art_name=None):
+                        wall_back_pages=None, water=None, facade_art=None, art_name=None, fly_walls=()):
     """Build the donor game view's wall triangles for one scene: what the game's
     camera sees of walls (fronts and tops) and the sheets that have no
     thickness. Backs and slab ends (wallRest, trims) are first-person only in
@@ -1969,6 +1969,11 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
     attachments, fills = {}, []
     if facade_art:
         walls, attachments, fills, corners = _facades(scene, map_objects, art_name, facade_art, proj, corners)
+    fly_continuations = continuations
+    if fly_walls:
+        walls = walls + fly_walls
+        fly_continuations = _continuations(walls)
+        corners = _corner_fits(walls, hidden_walls, toward_camera, lambda i: sprites[walls[i][0]][3], px)
     post_homes = _corner_post_homes(game_walls, sprites, atlas, proj.toward)
     chain_link = {i for i, row in enumerate(walls)
                   if row[10] > 0 and row[6] > row[9] and _open_chain_link(row, map_objects, sprites, atlas)}
@@ -1977,7 +1982,12 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
             continue
         batches.object = game.object = fly.object = owner(row[8])
         planar = index in chain_link
-        if row[10] > 0 and (index in corners.keep or index in game_corners.keep or row is not game_walls[index]):
+        extra = index >= len(game_walls)
+        if row[10] > 0 and extra:
+            _wall_front(fly, proj, sprites, pages, row, toward_camera, fly_continuations[index],
+                        corners.keep.get(index, (0.0, 1.0)), corners.top_keep.get(index), fly, atlas)
+        elif row[10] > 0 and (index in corners.keep or index in game_corners.keep or row is not game_walls[index]
+                              or fly_continuations[index] != continuations[index]):
             # A corner sets this wall's end: the game's camera keeps the row
             # whole, the free camera draws what stays. A corner piece (096) is
             # cut at the corner line: the stretch past it takes the face it
@@ -1993,7 +2003,7 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
             if not planar:
                 cut = corners.thin_cuts.get(index)
                 fly_corner = (cut[0], cut[1], proj.toward) if cut is not None and index not in corners.pieces else None
-                _wall_front(fly, proj, sprites, pages, row, toward_camera, continuations[index],
+                _wall_front(fly, proj, sprites, pages, row, toward_camera, fly_continuations[index],
                             corners.keep.get(index, (0.0, 1.0)), corners.top_keep.get(index),
                             None if index in hidden_walls else fly, atlas,
                             corner=fly_corner, post_homes=post_homes.get(index))
@@ -2011,7 +2021,7 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
             sprite = _int(row[0], "thin wall sprite index")
             if not 0 <= sprite < len(sprites):
                 raise ValueError(f"thin wall sprite index {index} is outside scene.sprites")
-            _upright(game if row[8] in attachments else batches, sprites, pages, sprite, *row[1:7],
+            _upright(fly if extra else game if row[8] in attachments else batches, sprites, pages, sprite, *row[1:7],
                      *sprites[sprite][1:5])
         if planar:
             # The painted top is wire, not a broad flat slab. Keep the whole
