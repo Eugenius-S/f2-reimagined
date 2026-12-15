@@ -41,7 +41,7 @@ from wall_sidecar import VERTEX as WALL_VERTEX  # noqa: E402
 from shadow_sidecar import VERSION as SHADOW_SIDECAR_VERSION  # noqa: E402
 from shadow_sidecar import decode_shadow_sidecar, encode_shadow_sidecar  # noqa: E402
 
-EXPORTER_VERSION = "1.15.0"
+EXPORTER_VERSION = "1.16.0"
 DONOR_REVISION = "0da1cd449f1dc7f2f6986ff7e8728a4b6ae20584"
 DEFAULT_MAP = "kladwtwn"
 # Map groups for --maps: every elevation each map has.
@@ -649,7 +649,8 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
     wall_back_pages = []
     wall_payload = encode_wall_sidecar(scene, skip_props, skip_rests, builder.map.objects[elevation],
                                        builder.atlas.pages, builder.tile_sheet[..., 3],
-                                       wall_back_pages=wall_back_pages, water=builder.water)
+                                       wall_back_pages=wall_back_pages, water=builder.water,
+                                       facade_art=builder.facade_art, art_name=gf.art.name)
     for index, page in enumerate(wall_back_pages, start=len(builder.atlas.pages)):
         Image.fromarray(page, "RGBA").save(out_dir / f"sprites{index}.png", optimize=True)
     (out_dir / "walls.bin").write_bytes(wall_payload)

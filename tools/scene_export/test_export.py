@@ -1357,6 +1357,67 @@ class WallSidecarTests(unittest.TestCase):
             "doors": [[0, 5.0, 6.0, 7.0, 6.0, 0.0, 1.0, 46, 400]],
         }
 
+    def test_facade_window_replaces_a_card_only_on_its_own_wall_in_flight(self):
+        scene = self.sample_scene()
+        scene["doors"] = []
+        tile = 18867
+        u, v = donor_proj.px_to_ground(*donor_proj.hex_px(tile))
+        scene["walls"] = [[0, u + 1, v, u - 1, v, 0, 1.88, 0, 0, 1.88, .4, -1]]
+        scene["boards"] = [[1, u, v, 0, 0, 1]]
+        scene["sprites"][1][5:] = [-5, -60]
+        objects = [SimpleNamespace(tile=tile, fid=i) for i in range(2)]
+        names = ["adb1008.frm", "vcwind03.frm"]
+        art = {1: (names[1], 1)}
+
+        def render():
+            data = encode_wall_sidecar(scene, map_objects=objects, facade_art=art, art_name=names.__getitem__)
+            return [vtx for batch in decode_wall_sidecar(data)["batches"] if batch["fly_only"]
+                    for vtx in batch["vertices"] if vtx[8] == 1]
+
+        objects[0].tile += 1
+        self.assertEqual(render(), [])
+        self.assertEqual(len(baked_objects(scene, objects)), 1)
+        objects[0].tile = tile
+        vertices = render()
+        self.assertEqual(len(vertices), 6)
+        self.assertTrue(all(0 < q[2] + 50 - v < .01 and 0 < q[1] < 1.88 for q in vertices))
+        self.assertEqual(baked_objects(scene, objects)[1][2], BAKED_FLY_SKIP)
+
+    def test_facade_grille_folds_on_both_wall_ends_and_keeps_game_panel(self):
+        scene = self.sample_scene()
+        scene["doors"] = []
+        tile = 15723
+        u, v = donor_proj.px_to_ground(*donor_proj.hex_px(tile))
+        scene["pages"][0]["size"] = [256, 256]
+        scene["sprites"] = [[0, 0, 0, 60, 124, 0, 0], [0, 64, 0, 34, 121, -19, -105]]
+        scene["walls"] = [
+            [0, u + 1.2, v + .68, u, v + .68, .4, 2.83, 0, 0, 2.83, .06, -1],
+            [0, u - .4, v - 4, u - .4, v - .93, 0, 1.72, 0, 1, 1.31, .4, -1],
+            [1, u + .86, v + .70, u + .16, v + .70, .19, 2.5, 0, 2, 2.5, 0, -1],
+        ]
+        objects = [SimpleNamespace(tile=tile, fid=i) for i in range(3)]
+        names = ["adb1018.frm", "adb1030.frm", "vccorn06.frm"]
+
+        def render(art):
+            data = encode_wall_sidecar(scene, map_objects=objects, facade_art=art, art_name=names.__getitem__)
+            return decode_wall_sidecar(data)["batches"]
+
+        def game(batches):
+            return sorted(q for batch in batches if not batch["fly_only"] for q in batch["vertices"])
+
+        before = render(None)
+        after = render({2: (names[2], 1)})
+        self.assertEqual(game(before), game(after))
+        self.assertEqual(scene["walls"][0][5], .4)
+        vertices = [q for batch in after if batch["fly_only"] for q in batch["vertices"] if q[8] == 2]
+        self.assertEqual(len(vertices), 12)
+        self.assertTrue(all(0 < q[1] < 1.88 for q in vertices))
+        xz = {(round(q[0] + 50, 2), round(q[2] + 50, 2)) for q in vertices}
+        self.assertEqual(len(xz), 3)
+        self.assertAlmostEqual(min(x for x, _ in xz), u - .8, delta=.01)
+        self.assertAlmostEqual(max(z for _, z in xz), v + .04, delta=.01)
+
+
     def test_open_stock_chain_link_is_upright_only_in_the_free_camera(self):
         scene = self.sample_scene()
         atlas = np.zeros((100, 100, 4), np.uint8)

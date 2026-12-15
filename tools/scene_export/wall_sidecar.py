@@ -9,7 +9,7 @@ import struct
 import numpy as np
 
 from scene_check import one_map_elevation
-from solids import HULL_MIN_WIDTH, OVER_CARD, Projection, hull_plane, rest_card, rest_cross, row_plane, screen_area, solid_faces, supported_rest_cap
+from solids import HULL_MIN_WIDTH, OVER_CARD, Projection, hex_px, hull_plane, rest_card, rest_cross, row_plane, screen_area, solid_faces, supported_rest_cap
 
 
 MAGIC = b"F2WL"
@@ -1544,6 +1544,155 @@ def _mirror_back_atlases(scene, atlas):
     return packed, row_sprite, generated_sprites
 
 
+# Source columns and vertical bounds of the trim on each face, with the fold in
+# the middle. The last two views of the grille include painted roof and plinth
+# outside the band. The edge-on returns reuse the visible face of the grille.
+# (outward u, outward v), (u wall, fold, v wall), widths along u and v.
+_VC_CORNERS = {
+    1: ((1, -1), ((4, 1, 72), (12, 1, 76), (27, 2, 76)), (.28, .46)),
+    2: ((1, 1), ((23, 0, 93), (12, 0, 93), (0, 0, 93)), (.24, .36)),
+    3: ((-1, 1), ((0, 1, 76), (12, 1, 74), (21, 4, 71)), (.30, .28)),
+    4: ((1, -1), ((16, 10, 72), (9, 10, 71), (16, 10, 72)), (.32, .32)),
+    5: ((1, 1), ((68, 14, 77), (32, 21, 88), (0, 10, 72)), (.75, .92)),
+    6: ((-1, 1), ((0, 19, 78), (28, 10, 72), (0, 19, 78)), (.60, .60)),
+}
+
+
+def _porthole(proj, sprite, centre, wall, axis):
+    """Project the original picture onto the front of its own wall, including
+    cards the donor did not recognise as panels. Leave the clear tail off."""
+    page, x, y, w, h, left, top = sprite
+    plane = wall[2 - axis] + DECOR_LIFT
+    origin = proj.ground_to_px(*centre)
+    step, other = (proj.squ, proj.sqv) if axis == 0 else (proj.sqv, proj.squ)
+    face = []
+    for col, row in ((0, 0), (w, 0), (w, h), (0, h)):
+        along = (origin[0] + left + col - proj.origin[0] - plane * other[0]) / step[0]
+        u, v = (along, plane) if axis == 0 else (plane, along)
+        z = (proj.ground_to_px(u, v)[1] - origin[1] - top - row) / proj.hpx
+        face.append((u, v, z, x + col, y + row))
+    # The short inside walls meet their roof belt just below the window rim.
+    if wall[9] < 1.4:
+        face = [(u, v, z - .16, tx, ty) for u, v, z, tx, ty in face]
+    return page, _clip(_clip(face, lambda p: p[2]), lambda p: wall[9] - p[2]), False
+
+
+def _facade_corner(sprite, centre, variant, slabs):
+    """Choose two perpendicular wall ends beside this corner. The far-side
+    corner artwork is anchored one square inward from the rear wall."""
+    direction, profile, widths = _VC_CORNERS[variant]
+    chosen = []
+    for axis in (0, 1):
+        out = direction[axis]
+        aim = centre[1 - axis] - (1 if direction[1 - axis] < 0 and axis == 0 else 0)
+        choices = []
+        for slab in slabs:
+            if slab.axis != axis or (slab.thick < CORE_THICK and not (axis == 0 and direction[1] < 0)):
+                continue
+            gap = abs((slab.hi if out > 0 else slab.lo) - centre[axis])
+            if gap <= 1 and abs(slab.plane - aim) <= .5:
+                choices.append((gap + abs(slab.plane - aim), slab))
+        if not choices:
+            return None
+        chosen.append(min(choices, key=lambda pair: pair[0])[1])
+
+    page, x, y, w, h = sprite[:5]
+    if any(not (0 <= col <= w and 0 <= top < bottom <= h) for col, top, bottom in profile):
+        return None
+    point = [s.band()[out > 0] + out * DECOR_LIFT for s, out in zip(reversed(chosen), direction)]
+    faces = []
+    for axis, edge in enumerate((profile[0], profile[2])):
+        end = point.copy()
+        end[axis] -= direction[axis] * widths[axis]
+        (cx, ct, cb), (ex, et, eb) = profile[1], edge
+        z0 = .13 if variant == 2 else .48
+        z1 = 1.73
+        face = [(*point, z0, x + cx, y + cb), (*end, z0, x + ex, y + eb),
+                (*end, z1, x + ex, y + et), (*point, z1, x + cx, y + ct)]
+        faces.append((page, face, direction[1 - axis] < 0))
+    return faces, chosen
+
+
+def _facades(scene, objects, art_name, facade_art, proj):
+    """Flight-only faces and supporting wall corrections, keyed by source object."""
+    walls = scene["walls"]
+    boards = {row[5]: i for i, row in enumerate(scene.get("boards") or [])}
+    sheets = {row[8] for row in walls if row[10] == 0}
+    names = [(art_name(objects[row[8]].fid) or "").lower() for row in walls]
+    adobe = {i for i, name in enumerate(names) if name.startswith("adb")}
+    supports = {}
+    for i in sorted(adobe):
+        row = walls[i]
+        if row[10] >= CORE_THICK:
+            axis = int(row[1] == row[3])
+            supports[objects[row[8]].tile, axis] = row
+
+    def adobe_slabs():
+        return [s for s in _slabs(walls, set(scene.get("hiddenWalls") or []), proj.toward)
+                if adobe.intersection(s.rows)]
+
+    slabs = adobe_slabs()
+    # A railing across a short return can pull the entire wall onto the rail
+    # line. Recover its ground plane along the view ray using the raised foot.
+    return_tiles = {objects[j].tile for j, (name, _) in facade_art.items() if name == "vccorn06.frm"}
+    for slab in slabs:
+        if slab.axis or slab.thick >= CORE_THICK or not all(i in adobe for i in slab.rows):
+            continue
+        anchor = next((walls[i] for i in slab.rows if names[i] == "adb1018.frm"
+                       and objects[walls[i][8]].tile in return_tiles
+                       and walls[i][5] > .2), None)
+        if anchor is None:
+            continue
+        if walls is scene["walls"]:
+            walls = walls.copy()
+        du, dv = proj.delta_to_ground(0, -anchor[5] * proj.hpx)
+        for i in slab.rows:
+            if names[i] not in ("adb1018.frm", "adb1006.frm", "adb1033.frm"):
+                continue
+            row = walls[i] = walls[i].copy()
+            row[1:5] = [row[1] + du, row[2] + dv, row[3] + du, row[4] + dv]
+            row[5] -= anchor[5]
+            row[6] -= anchor[5]
+            row[9:11] = [min(row[6], scene["proj"]["roofPx"] / proj.hpx), .4]
+    if walls is not scene["walls"]:
+        slabs = adobe_slabs()
+
+    faces, fills = {}, []
+    for serial, (name, index) in facade_art.items():
+        if serial not in sheets and serial not in boards:
+            continue
+        tile = objects[serial].tile
+        centre = proj.px_to_ground(*hex_px(tile))
+        variant = int(name[6:8])
+        sprite = scene["sprites"][index]
+        if name.startswith("vcwind"):
+            axis = int(5 <= variant <= 8 or variant >= 11)
+            wall = supports.get((tile, axis))
+            if wall is None:
+                continue
+            face = _porthole(proj, sprite, centre, wall, axis)
+            if len(face[1]) < 3:
+                continue
+            faces[serial] = [face]
+        else:
+            corner = _facade_corner(sprite, centre, variant, slabs)
+            if corner is None:
+                continue
+            faces[serial], (u, v) = corner
+            # The rear corner drawing covers a gap longer than CORNER_REACH.
+            # Continue both wall materials under the fold up to the outer edge.
+            if variant in (1, 4) and v.lo - u.plane > CORNER_REACH:
+                for slab, start, stop in ((u, u.hi, v.plane), (v, v.lo, u.band()[0])):
+                    pool = [i for i in slab.rows if i in adobe and abs(walls[i][1 + slab.axis] - start) < 1.5]
+                    if pool:
+                        fills.append((slab, pool, start, stop, slab is u))
+    hidden = {boards[j] for j in faces if j in boards}
+    if hidden:
+        scene["flyBoards"] = sorted(set(scene.get("flyBoards", ())) | hidden)
+    return walls, faces, fills
+
+
+
 def _open_chain_link(row, map_objects, sprites, atlas):
     """Stock fence01 through fence23 with an actual open mesh, not a solid replacement."""
     serial = row[8]
@@ -1558,7 +1707,7 @@ def _open_chain_link(row, map_objects, sprites, atlas):
 
 
 def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), map_objects=None, atlas=None, tiles=None,
-                        wall_back_pages=None, water=None):
+                        wall_back_pages=None, water=None, facade_art=None, art_name=None):
     """Build the donor game view's wall triangles for one scene: what the game's
     camera sees of walls (fronts and tops) and the sheets that have no
     thickness. Backs and slab ends (wallRest, trims) are first-person only in
@@ -1640,32 +1789,38 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
     px = (abs(squ[0]), abs(sqv[0]))  # picture columns per unit of wall along u, along v
     corners = _corner_fits(walls, hidden_walls, toward_camera,
                            lambda index: _int(sprites[_int(walls[index][0], "wall sprite")][3], "wall sprite width"), px)
-    post_homes = _corner_post_homes(walls, sprites, atlas, proj.toward)
+    game_walls, game_corners = walls, corners
+    attachments, fills = {}, []
+    if facade_art:
+        walls, attachments, fills = _facades(scene, map_objects, art_name, facade_art, proj)
+        if walls is not game_walls:
+            corners = _corner_fits(walls, hidden_walls, toward_camera,
+                                   lambda i: sprites[walls[i][0]][3], px)
+    post_homes = _corner_post_homes(game_walls, sprites, atlas, proj.toward)
     chain_link = {i for i, row in enumerate(walls)
                   if row[10] > 0 and row[6] > row[9] and _open_chain_link(row, map_objects, sprites, atlas)}
     for index, row in enumerate(walls):
         batches.object = game.object = fly.object = owner(row[8])
         planar = index in chain_link
-        if row[10] > 0 and index in corners.keep:
+        if row[10] > 0 and (index in corners.keep or index in game_corners.keep or row is not game_walls[index]):
             # A corner sets this wall's end: the game's camera keeps the row
             # whole, the free camera draws what stays. A corner piece (096) is
             # cut at the corner line: the stretch past it takes the face it
             # continues, for the depth and the sun side alike; the game's
             # camera only, the free camera's fills already draw that corner.
-            piece = corners.pieces.get(index)
-            cut = corners.thin_cuts.get(index)
-            if piece is not None:
-                corner = (piece[5], piece[1], proj.toward)
-                fly_corner = None
-            elif cut is not None:
-                corner = fly_corner = (cut[0], cut[1], proj.toward)
-            else:
-                corner = fly_corner = None
-            _wall_front(game, proj, sprites, pages, row, toward_camera, continuations[index], corner=corner,
+            piece = game_corners.pieces.get(index)
+            cut = game_corners.thin_cuts.get(index)
+            corner = (piece[5], piece[1], proj.toward) if piece is not None else None
+            if piece is None and cut is not None:
+                corner = (cut[0], cut[1], proj.toward)
+            _wall_front(game, proj, sprites, pages, game_walls[index], toward_camera, continuations[index], corner=corner,
                         post_homes=post_homes.get(index))
             if not planar:
-                _wall_front(fly, proj, sprites, pages, row, toward_camera, continuations[index], corners.keep[index],
-                            corners.top_keep[index], None if index in hidden_walls else fly, atlas,
+                cut = corners.thin_cuts.get(index)
+                fly_corner = (cut[0], cut[1], proj.toward) if cut is not None and index not in corners.pieces else None
+                _wall_front(fly, proj, sprites, pages, row, toward_camera, continuations[index],
+                            corners.keep.get(index, (0.0, 1.0)), corners.top_keep.get(index),
+                            None if index in hidden_walls else fly, atlas,
                             corner=fly_corner, post_homes=post_homes.get(index))
         elif row[10] > 0:
             # A thin wall (a fence) whose span crosses the line it corners
@@ -1681,7 +1836,8 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
             sprite = _int(row[0], "thin wall sprite index")
             if not 0 <= sprite < len(sprites):
                 raise ValueError(f"thin wall sprite index {index} is outside scene.sprites")
-            _upright(batches, sprites, pages, sprite, *row[1:7], *sprites[sprite][1:5])
+            _upright(game if row[8] in attachments else batches, sprites, pages, sprite, *row[1:7],
+                     *sprites[sprite][1:5])
         if planar:
             # The painted top is wire, not a broad flat slab. Keep the whole
             # mesh on its own plane only in the free/turned camera.
@@ -1699,7 +1855,7 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
     # Both fronts of a corner with decor run on as they stand up to it.
     decor_ends = {key for index in decor for slab, out, twin, twin_out, _, _ in [corners.pieces[index]]
                   for key in ((id(slab), out), (id(twin), twin_out))}
-    for slab, pool, s0, s1, back in corners.fills:
+    for slab, pool, s0, s1, back in corners.fills + fills:
         if pool[0] in chain_link:
             continue
         fly.object = owner(walls[pool[0]][8])
@@ -1729,6 +1885,10 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
         fly.object = owner(walls[lender][8])
         _corner_core(fly, proj, sprites, pages, hpx, toward_camera, walls[lender], slab, other, corners.extent,
                      solid, lambda wall: min(walls[index][9] for index in wall.rows), atlas)
+    for serial, faces in attachments.items():
+        fly.object = owner(serial)
+        for page, face, away in faces:
+            _polygon(fly, proj, page, pages[page], face, away)
     batches.object = game.object = fly.object = -1.0
     for index, row in enumerate(scene.get("trims") or []):
         _record(row, 11, f"trim {index}")
