@@ -301,6 +301,7 @@ struct RoofSquare {
     // cell of roof_fringe.png (the wall-top part cut out), drawn with that
     // texture, in these coordinates.
     bool patch = false;
+    bool bevel = false;
     float patchU0 = 0, patchV0 = 0, patchU1 = 0, patchV1 = 0;
 };
 

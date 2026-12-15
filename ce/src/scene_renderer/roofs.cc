@@ -37,6 +37,7 @@ int gRoofVertexCount = 0;
 // The wall-top bands (fly camera only) follow the flat squares in the buffer, from their own texture.
 int gRoofFlatVertexCount = 0;
 int gRoofPatchVertexCount = 0;
+int gRoofCapVertexCount = 0;
 unsigned int gRoofFringeTexture = 0;
 // All squares, hidden ones included, for the sun's shadow map (task 045).
 unsigned int gRoofShadowVao = 0;
@@ -87,19 +88,96 @@ void pushFringeBand(std::vector<FloorVertex>& vertices, const RoofSquare& square
     }
 }
 
+// All tiles touching a corner share its outline and inset, including the
+// third tile at a re-entrant corner. Build from the full roof before hiding
+// any squares, so opening a roof never moves the remaining edges.
+struct CapCorner {
+    float x, z, insetX, insetZ;
+};
+
+constexpr int kCapStride = 101;
+constexpr int kCapEdges[4][2] = { { 0, 1 }, { 2, 3 }, { 0, 2 }, { 1, 3 } };
+
+int capIndex(int square, int corner)
+{
+    return (square / 100 + corner / 2) * kCapStride + square % 100 + corner % 2;
+}
+
+std::vector<CapCorner> capCorners()
+{
+    std::vector<CapCorner> corners;
+    for (const RoofSquare& square : gRoofSquares) {
+        if (!square.bevel) continue;
+        if (corners.empty()) corners.resize(kCapStride * kCapStride);
+        for (int i = 0; i < square.pieceCount; ++i) {
+            const auto& side = square.pieces[i];
+            const float inset = (side.edge & 1) ? -0.25f : 0.25f;
+            for (int c : kCapEdges[side.edge]) {
+                CapCorner& corner = corners[capIndex(square.index, c)];
+                if (side.edge < 2) {
+                    corner.z = side.plane;
+                    corner.insetZ = inset;
+                } else {
+                    corner.x = side.plane;
+                    corner.insetX = inset;
+                }
+            }
+        }
+    }
+    return corners;
+}
+
+void pushCap(std::vector<FloorVertex>& vertices, const RoofSquare& square,
+    const std::vector<CapCorner>& corners, float roofY)
+{
+    auto quad = [&](FloorVertex a, FloorVertex b, FloorVertex c, FloorVertex d) {
+        vertices.insert(vertices.end(), { a, b, c, a, c, d });
+    };
+    FloorVertex top[4], rim[4];
+    for (int c = 0; c < 4; ++c) {
+        const CapCorner& corner = corners[capIndex(square.index, c)];
+        const float x = corner.insetX ? corner.x : square.tileX + c % 2;
+        const float z = corner.insetZ ? corner.z : square.tileZ + c / 2;
+        rim[c] = { x, roofY + 0.22f, z, 0, 0 };
+        top[c] = { x + corner.insetX, roofY + 0.38f, z + corner.insetZ,
+            c % 2 ? square.patchU1 : square.patchU0, c / 2 ? square.patchV1 : square.patchV0 };
+    }
+    quad(top[0], top[1], top[3], top[2]);
+    for (int i = 0; i < square.pieceCount; ++i) {
+        const auto& side = square.pieces[i];
+        const int a = kCapEdges[side.edge][0], b = kCapEdges[side.edge][1];
+        // The first 12 rows in roof_fringe.py are the original stone bevel.
+        const float split = side.vTop + (side.vBottom - side.vTop) * std::min(1.0f, 12.0f / side.rows);
+        FloorVertex left = rim[a], right = rim[b];
+        left.u = top[a].u = side.uLow;
+        right.u = top[b].u = side.uHigh;
+        left.v = right.v = split;
+        top[a].v = top[b].v = side.vTop;
+        quad(left, right, top[b], top[a]);
+        quad(left, right, { right.x, side.bottom, right.z, right.u, side.vBottom },
+            { left.x, side.bottom, left.z, left.u, side.vBottom });
+    }
+}
+
 void rebuildRoofBuffer()
 {
     std::vector<FloorVertex> vertices;
     std::vector<FloorVertex> patches;
+    std::vector<FloorVertex> caps;
     std::vector<FloorVertex> bands;
     const float y = static_cast<float>(kRoofPixels / gHeroProjection.hpx);
     const bool flying = staticFlyCameraActive();
+    const auto corners = flying ? capCorners() : std::vector<CapCorner>();
     gRoofBufferFlying = flying;
     for (const RoofSquare& square : gRoofSquares) {
         if (gRoofVisibilityKnown && gRoofVisible[square.index] == 0) continue;
         // Only the fly camera sees the bands: the game's view is slightly
         // in perspective and keeps the game's own pixels on the flat square.
         if ((square.fringe || square.patch) && flying && gRoofFringeTexture != 0) {
+            if (square.bevel) {
+                pushCap(caps, square, corners, y);
+                continue;
+            }
             pushFringeBand(bands, square, y);
             if (square.patch) {
                 // The mixed tile's roof, its wall-top part cut out: a flat square
@@ -122,7 +200,9 @@ void rebuildRoofBuffer()
     }
     gRoofFlatVertexCount = static_cast<int>(vertices.size());
     gRoofPatchVertexCount = static_cast<int>(patches.size());
+    gRoofCapVertexCount = static_cast<int>(caps.size());
     vertices.insert(vertices.end(), patches.begin(), patches.end());
+    vertices.insert(vertices.end(), caps.begin(), caps.end());
     vertices.insert(vertices.end(), bands.begin(), bands.end());
     if (gRoofVao == 0) glGenVertexArrays(1, &gRoofVao);
     if (gRoofVbo == 0) glGenBuffers(1, &gRoofVbo);
@@ -246,6 +326,7 @@ void destroyRoofs()
     gRoofFringeTexture = 0;
     gRoofFlatVertexCount = 0;
     gRoofPatchVertexCount = 0;
+    gRoofCapVertexCount = 0;
     setShadowRoofCasters(0, 0);
     gRoofVbo = 0;
     gRoofVao = 0;
@@ -304,10 +385,12 @@ void drawRoofs(int viewportX, int viewportY, int viewportWidth, int viewportHeig
         if (gRoofPatchVertexCount > 0) glDrawArrays(kTriangles, gRoofFlatVertexCount, gRoofPatchVertexCount);
         glBindTexture(kTexture2D, gFloorTexture);
         glDrawArrays(kTriangles, 0, gRoofFlatVertexCount);
-        glDepthMask(0);
         glColorMask(1, 1, 1, 1);
         glBindTexture(kTexture2D, gRoofFringeTexture);
-        const int bandStart = gRoofFlatVertexCount + gRoofPatchVertexCount;
+        const int capStart = gRoofFlatVertexCount + gRoofPatchVertexCount;
+        if (gRoofCapVertexCount > 0) glDrawArrays(kTriangles, capStart, gRoofCapVertexCount);
+        glDepthMask(0);
+        const int bandStart = capStart + gRoofCapVertexCount;
         glDrawArrays(kTriangles, bandStart, gRoofVertexCount - bandStart);
         glBindTexture(kTexture2D, gFloorTexture);
     }

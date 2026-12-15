@@ -22,6 +22,9 @@ For each map elevation of a scene cache this reports
 - geometry: for every band, how far its plane is from the outer face of its wall
   (tiles, 0 is flush), and at every band end next to a perpendicular band the
   gap (the end short of that band's face) and the overshoot (the end past it).
+- bevels: the renderer joins runs at shared grid corners and fits the entire
+  cell between them. Check the perimeter, corner incidence and opaque art
+  directly. Fixed-span and flat-cell spill tests apply only to other bands.
 
     py -3 tools/scene_export/roof_edge_check.py --cache-root <cache> [--maps klamath]
 """
@@ -29,6 +32,7 @@ For each map elevation of a scene cache this reports
 import argparse
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -40,7 +44,7 @@ sys.path.insert(0, str(HERE / "vendor"))
 
 from floor_sidecar import CELL_MARGIN, CELL_OUTER_SIZE, CELL_SIZE, decode_floor_sidecar  # noqa: E402
 from wall_sidecar import wall_slabs  # noqa: E402
-from roof_fringe import DONOR_COVER, inner_edge, tidy_cell, EDGE_STEPS, components_of, outward, GREY_TINT, _blobs, _dilate  # noqa: E402
+from roof_fringe import DONOR_COVER, boundary_edges, inner_edge, tidy_cell, EDGE_STEPS, components_of, outward, GREY_TINT, _blobs, _dilate  # noqa: E402
 
 VERBOSE = False
 DARK = 30.0   # a texel darker than this (mean of the colours) and grey is concrete or rebar; the metal roofs' shading dither is lighter
@@ -289,6 +293,26 @@ def lane_stats(entries, slabs, footprint, patches, fringe, plain_roofs=frozenset
     return len(lanes), spills, lanes, no_donor, outside
 
 
+def bevel_stats(entries, cells, sheet):
+    expected = Counter((i, edge) for i, edges in boundary_edges(cells).items() for edge in edges)
+    actual = Counter()
+    ends = {}
+    rects = {(x, y, CELL_OUTER_SIZE, CELL_OUTER_SIZE) for x, y in cells.values()}
+    for entry in entries:
+        edge, plane, start, count, x, y, w, h = entry[:8]
+        actual.update((i, edge) for i in run_squares(entry))
+        rects.add((x, y, w, h))
+        for along in (start, start + count):
+            point = (along, plane) if edge < 2 else (plane, along)
+            ends.setdefault(point, []).append(edge // 2)
+    return {
+        "bevel_squares": len(cells),
+        "bevel_bad_edges": sum((actual - expected).values()) + sum((expected - actual).values()),
+        "bevel_bad_corners": sum(sorted(axes) != [0, 1] for axes in ends.values()),
+        "bevel_clear_texels": sum(int((sheet[y:y + h, x:x + w, 3] != 255).sum()) for x, y, w, h in rects),
+    }
+
+
 def measure(directory):
     """(flat texels, squares with them, flat slab squares, flat grey texels, lost squares, band stats) of one scene cache directory."""
     sidecar = decode_floor_sidecar((directory / "floor.bin").read_bytes())
@@ -297,8 +321,12 @@ def measure(directory):
     fringe = np.asarray(Image.open(fringe_png).convert("RGBA")) if fringe_png.exists() else None
     roof = sidecar["roof"]
     cells = sidecar["cells"]
-    banded = {square for entry in sidecar["fringe"] for square in run_squares(entry)}
-    patches = {index: (x, y) for index, x, y in sidecar.get("patches", [])}
+    patches = {index: (x, y) for index, x, y, *_ in sidecar.get("patches", [])}
+    bevels = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4}
+    bands, profiles = [], []
+    for entry in sidecar["fringe"]:
+        (profiles if run_squares(entry)[0] in bevels else bands).append(entry)
+    banded = {square for entry in bands for square in run_squares(entry)}
     footprint = {index for index, cell in enumerate(roof) if cell}
     texels = squares = slabs = grey_texels = lost = 0
     plain_roofs = set()
@@ -308,7 +336,7 @@ def measure(directory):
         if cover_of(tidy_cell(tiles[y:y + CELL_OUTER_SIZE, x:x + CELL_OUTER_SIZE], ())) >= DONOR_COVER:
             plain_roofs.add(index)
     wall = wall_slabs(json.loads((directory / "scene.json").read_text(encoding="utf-8")))
-    lane, spill, lanes, no_donor, outside = lane_stats(sidecar["fringe"], wall, footprint, patches, fringe, plain_roofs)
+    lane, spill, lanes, no_donor, outside = lane_stats(bands, wall, footprint, patches, fringe, plain_roofs)
     # each roof's own plain tiles (its interior ones and those a donor fill can come from): a dark roof exempts only
     # its own texels, never a slab on another building
     comp = components_of(footprint)
@@ -356,7 +384,9 @@ def measure(directory):
         if count:
             texels += count
             squares += 1
-    stats = band_stats(sidecar["fringe"], wall, footprint)
+    stats = band_stats(bands, wall, footprint)
+    stats.update(bevel_stats(profiles, bevels, fringe))
+    stats["bevel_no_wall_stretches"] = band_stats(profiles, wall, footprint)["no_wall_stretches"]
     stats.update({"lane_squares": lane, "spill_squares": spill, "lane_no_donor": len(no_donor)})
     if VERBOSE:
         print("lanes:", " ".join(f"{i}:{c}" for i, c in lanes), "| no donor:", " ".join(f"{i}:{c}" for i, c in no_donor))

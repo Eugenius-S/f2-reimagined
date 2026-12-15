@@ -15,7 +15,7 @@ CELL_OUTER_SIZE = CELL_SIZE + 2 * CELL_MARGIN
 HEADER = struct.Struct("<4s8H")
 FLOOR_BYTES = GRID_WIDTH * GRID_HEIGHT * 2
 FRINGE_ENTRY = struct.Struct("<8H4f")  # wall-top run: edge 0-3, plane, start, count (tiles), its strip rect in roof_fringe.png: x, y, width, height, then its wall: outer face plane (tiles), top (GL height), band span lo, hi along the line (tiles)
-PATCH_ENTRY = struct.Struct("<4H")  # a roof square drawn from a cell of roof_fringe.png under the free camera: square index, x, y of the cell, 0
+PATCH_ENTRY = struct.Struct("<4H")  # square index, x, y in roof_fringe.png, profile (0 flat, 1 bevel)
 
 
 def cell_content_rect(cell, image_size):
@@ -37,8 +37,8 @@ def encode_floor_sidecar(scene, fringe=(), patches=(), water=None, water_color=N
     and the number of squares along it, the rect of its strip in roof_fringe.png,
     the plane of the wall's outer face under it, the wall's top height and the
     span the band covers along the line.
-    patches: (square index, x, y) of each roof square whose roof under the free camera is the cell at (x, y)
-    in roof_fringe.png (its wall-top part cut out, standing as a band).
+    patches: (square index, x, y[, profile]) for the free camera's cell in roof_fringe.png.
+    The trailing word was reserved as zero for flat patches. Profile 1 joins a raised top to its bevel.
     water: the 100x100 flags of what continues past a map edge (SceneBuilder.build_water):
     1 open water, 2 the shore line, 0 land or nothing. water_color: the flat
     water colour, 0..1 RGB (SceneBuilder.water_color). Given water, the
@@ -96,10 +96,12 @@ def encode_floor_sidecar(scene, fringe=(), patches=(), water=None, water_color=N
             raise ValueError("roof fringe entry is outside the map or empty")
         trailer += FRINGE_ENTRY.pack(edge, plane, start, count, x, y, width, height, *wall)
     trailer += struct.pack("<H", len(patches))
-    for index, x, y in patches:
+    for index, x, y, *profile in patches:
         if not 0 <= index < GRID_WIDTH * GRID_HEIGHT or not roof[index]:
             raise ValueError("roof patch entry is not a roof square")
-        trailer += PATCH_ENTRY.pack(index, x, y, 0)
+        if profile and profile != [1]:
+            raise ValueError("unknown roof patch profile")
+        trailer += PATCH_ENTRY.pack(index, x, y, 1 if profile else 0)
     if water is not None:
         flags = bytes(water)
         if len(flags) != GRID_WIDTH * GRID_HEIGHT or any(f not in (0, 1, 2) for f in flags):
@@ -160,7 +162,12 @@ def decode_floor_sidecar(data):
     for edge, plane, start, count, x, y, width, height, *_ in fringe:
         if edge > 3 or plane > grid_w or count == 0 or start + count > grid_w or width == 0 or height == 0:
             raise ValueError("roof fringe entry is outside the map or empty")
-    patches = [PATCH_ENTRY.unpack_from(data, patches_at + 2 + i * PATCH_ENTRY.size)[:3] for i in range(patch_count)]
+    patches = []
+    for i in range(patch_count):
+        entry = PATCH_ENTRY.unpack_from(data, patches_at + 2 + i * PATCH_ENTRY.size)
+        if entry[3] > 1:
+            raise ValueError("unknown roof patch profile")
+        patches.append(entry if entry[3] else entry[:3])
     water = list(data[body_end + 3:body_end + 3 + GRID_WIDTH * GRID_HEIGHT]) if version >= 7 else None
     colour = [v / 255 for v in data[body_end:body_end + 3]] if version >= 7 else None
     if water is not None and any(f not in (0, 1, 2) for f in water):

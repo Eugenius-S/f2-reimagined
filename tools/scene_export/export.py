@@ -41,7 +41,7 @@ from wall_sidecar import VERTEX as WALL_VERTEX  # noqa: E402
 from shadow_sidecar import VERSION as SHADOW_SIDECAR_VERSION  # noqa: E402
 from shadow_sidecar import decode_shadow_sidecar, encode_shadow_sidecar  # noqa: E402
 
-EXPORTER_VERSION = "1.14.0"
+EXPORTER_VERSION = "1.15.0"
 DONOR_REVISION = "0da1cd449f1dc7f2f6986ff7e8728a4b6ae20584"
 DEFAULT_MAP = "kladwtwn"
 # Map groups for --maps: every elevation each map has.
@@ -674,9 +674,10 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
         out_dir / "roof_fringe.png", roof_squares,
         lambda tile: gf.art.load(ids.make_fid(ids.OBJ_TYPE_TILE, tile)).rgba(gf.palette.glow_tile),
         lambda *run: wall_body(slabs, scene.get("walls") or [], *run),
-        lambda run, wall: belt_art(wall[5], scene.get("walls") or [], scene["sprites"], builder.atlas.pages,
-                                   scene["proj"]["hpx"], run),
-        scene["proj"]["roofPx"] / scene["proj"]["hpx"])
+        lambda run, wall, inset=0: belt_art(wall[5], scene.get("walls") or [], scene["sprites"], builder.atlas.pages,
+                                            scene["proj"]["hpx"], run, inset),
+        scene["proj"]["roofPx"] / scene["proj"]["hpx"],
+        tile_names={t: builder.water_names[builder.tile_index_of[t] - 1] for t in set(roof_squares.values())})
     scene["_modCache"] = {
         "exporterVersion": EXPORTER_VERSION,
         "inputFingerprintSha256": fingerprint,
