@@ -2,8 +2,8 @@
 id: 335
 title: Upper-storey facades continue the ground-floor walls
 milestone: M1
-status: todo
-owner: any
+status: doing
+owner: gpt
 suggested: gpt
 priority: normal
 tier: 3
@@ -32,3 +32,7 @@ Performance tuning and other geometry families.
 ## Log
 
 2026-12-05: Recorded from the owner's New Reno walkthrough. Open.
+
+### 2026-12-16 gpt
+
+Rebuilt the LEVL and SALBR upper facades from the original roof art and the walls beneath. This covers the Desperado, Shark Club and Salvatore's Bar. [Paired views, roof checks, hashes and limits](../runs/335-upper-facades/README.md). Classic and regular 3D pairs matched the control. All 24 flight tour pairs were checked. The unrelated GROF parapet at the General Store is tracked under 338. The Desperado entrance mask and the angled canopy at Shark Club remain under 336.
