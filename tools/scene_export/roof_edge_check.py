@@ -323,11 +323,15 @@ def measure(directory):
     cells = sidecar["cells"]
     patches = {index: (x, y) for index, x, y, *_ in sidecar.get("patches", [])}
     bevels = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] == 1}
-    upper = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] > 1}
-    bands, profiles, facades = [], [], []
+    upper = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] in (2, 3)}
+    pitched = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and 4 <= p[3] <= 9}
+    bands, profiles, facades, gables = [], [], [], []
     for entry in sidecar["fringe"]:
         first = run_squares(entry)[0]
-        (facades if first in upper else profiles if first in bevels else bands).append(entry)
+        if first in pitched:
+            gables.append(entry)
+        else:
+            (facades if first in upper else profiles if first in bevels else bands).append(entry)
     banded = {square for entry in bands for square in run_squares(entry)}
     footprint = {index for index, cell in enumerate(roof) if cell}
     texels = squares = slabs = grey_texels = lost = 0
@@ -388,6 +392,11 @@ def measure(directory):
             squares += 1
     stats = band_stats(bands, wall, footprint)
     stats.update(bevel_stats(profiles, bevels, fringe))
+    if pitched:
+        pitch = bevel_stats(gables, pitched, fringe, "pitch")
+        # Only the source openings may interrupt the two pitches.
+        pitch["pitch_open_texels"] = pitch.pop("pitch_clear_texels")
+        stats.update(pitch)
     if upper:
         stats.update(bevel_stats(facades, upper, fringe, "upper"))
     stats["bevel_no_wall_stretches"] = band_stats(profiles, wall, footprint)["no_wall_stretches"]

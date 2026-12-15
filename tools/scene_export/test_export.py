@@ -688,13 +688,13 @@ class FloorSidecarTests(unittest.TestCase):
 
     def test_raised_roofs_use_the_patch_profile_without_growing_the_record(self):
         flat = encode_floor_sidecar(self.sample_scene(), patches=[(2, 1, 40)])
-        for profile in (1, 2, 3):
+        for profile in range(1, 10):
             patches = [(2, 1, 40, profile)]
             raised = encode_floor_sidecar(self.sample_scene(), patches=patches)
             self.assertEqual(flat[:-2], raised[:-2])
             self.assertEqual(decode_floor_sidecar(raised)["patches"], patches)
         with self.assertRaisesRegex(ValueError, "profile"):
-            decode_floor_sidecar(flat[:-2] + b"\x04\x00")
+            decode_floor_sidecar(flat[:-2] + b"\x0a\x00")
 
     def test_water_flags_round_trip_and_stay_version_6_without_them(self):
         scene = self.sample_scene()
@@ -840,6 +840,34 @@ class RoofFringeTests(unittest.TestCase):
                 broken = roof_edge_check.bevel_stats(runs[1:], cells, np.asarray(image))
                 self.assertGreater(broken["bevel_bad_edges"], 0)
                 self.assertEqual(broken["bevel_bad_corners"], 2)
+
+    def test_gable_uses_one_projected_picture_and_keeps_source_openings(self):
+        group = {z * 100 + x: 1 for z in range(10, 22) for x in range(10, 20)}
+        group[1014], group[2119], group[1515] = 2, 3, 4
+        names = {1: "chur012.frm", 2: "chur000.frm", 3: "chur091.frm", 4: "epagh178.frm"}
+        art = {t: np.full((36, 80, 4), (30, 20, 15, 255), np.uint8) for t in names}
+        art[4][12:20, 32:44] = 0
+
+        def wall(edge, plane, start, count):
+            return plane - 0.1, plane + 0.1, 1.87, start, start + count, []
+
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "roof_fringe.png"
+            runs, patches = write_fringe_art(path, group, art.get, wall, tile_names=names)
+            cells = {i: (x, y) for i, x, y, *p in patches if p}
+            self.assertEqual({i: p[0] for i, _, _, *p in patches if p},
+                             {100 * z + x: x - 9 for x in range(13, 19) for z in range(13, 21)})
+            with Image.open(path) as image:
+                sheet = np.asarray(image)
+                stats = roof_edge_check.bevel_stats(runs, cells, sheet)
+                self.assertEqual((stats["bevel_bad_edges"], stats["bevel_bad_corners"]), (0, 0))
+                self.assertGreater(stats["bevel_clear_texels"], 0)
+                for i, (x, y) in cells.items():
+                    if i % 100 in (15, 16):
+                        col = x if i % 100 == 16 else x + 99
+                        self.assertTrue(sheet[y:y + 100, col, 3].all())
+            _, flat = write_fringe_art(path, group, art.get, lambda *args: None, tile_names=names)
+            self.assertFalse(any(len(p) == 4 for p in flat))
 
     def test_recessed_entrance_keeps_the_unsupported_canopy_clear(self):
         # The art leaves a 2x2 notch. The walls stop a bay earlier on both sides.

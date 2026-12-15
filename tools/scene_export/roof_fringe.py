@@ -1091,11 +1091,7 @@ def _upper_footprint(field, group, wall_of):
     return roof, levels
 
 
-def _upper_strips(group, sides, levels, art_of, wall_of):
-    """Unshear the original picture along each front. The art hidden by a
-    marquee and the unseen backs use the same facade's repeating bays."""
-    from fp import proj
-    height = int(proj.ROOF_PX) * levels
+def _roof_picture(group, art_of):
     points = {i: _tile_screen(i) for i in group}
     xs, ys = zip(*points.values())
     left, top = int(min(xs)) - 48, int(min(ys))
@@ -1105,6 +1101,92 @@ def _upper_strips(group, sides, levels, art_of, wall_of):
         x, y = int(x) - left - 48, int(y) - top
         part = picture[y:y + 36, x:x + 80]
         np.copyto(part, art, where=art[..., 3:] > 0)
+
+    return picture, left, top
+
+
+def _roof_sampler(group, art_of):
+    """Read at projected world points. Assemble before sampling so that
+    a transparent margin at a tile boundary never erases its neighbour."""
+    picture, left, top = _roof_picture(group, art_of)
+
+    def sample(u, v, rise):
+        x = np.floor(-48 * u + 32 * v - left).astype(int)
+        y = np.floor(12 * u + 24 * v - rise - top).astype(int)
+        x, y = np.broadcast_arrays(x, y)
+        valid = (x >= 0) & (x < picture.shape[1]) & (y >= 0) & (y < picture.shape[0])
+        out = np.zeros((*x.shape, 4), np.uint8)
+        out[valid] = picture[y[valid], x[valid]]
+        return out
+
+    return sample
+
+
+def _supported_rectangle(group, bounds, wall_of):
+    a, b, c, d = bounds
+    if not (0 <= a < c <= 100 and 0 <= b < d <= 100):
+        return None
+    roof = {100 * z + x for x in range(a, c) for z in range(b, d)}
+    if not roof <= group.keys():
+        return None
+    sides = roof_sides(roof, boundary_edges(roof))
+    for edge, plane, start, members in sides:
+        count = len(members)
+        wall = wall_of(edge, plane, start, count)
+        if not wall or min(start + count, wall[4]) - max(start, wall[3]) < 0.75 * count:
+            return None
+    return roof, sides
+
+
+def pitched_roofs(squares, comp, names, wall_of, art_of):
+    """The CHUR rear finial and front arch locate the six-bay gable.
+    EPAGH replaces the steeple with plain rafters on the longer version."""
+    if not names:
+        return
+    for anchor, tile in squares.items():
+        if names[tile] != "chur000.frm":
+            continue
+        group = {i: t for i, t in squares.items() if comp[i] == comp[anchor]}
+        if any(not names[t].startswith(("chur", "epagh", "fom")) for t in group.values()):
+            continue
+        ridge, back = anchor % 100 + 2, anchor // 100 + 3
+        front = max(group) // 100
+        if names[group[max(group)]] != "chur091.frm" or front - back < 4:
+            continue
+        fit = _supported_rectangle(group, (ridge - 3, back, ridge + 3, front), wall_of)
+        if fit is None:
+            continue
+        roof, sides = fit
+        # The detached four-pixel finial fragment belongs to this silhouette.
+        tip = anchor + 3
+        if tip in squares and names[squares[tip]] == "chur018.frm":
+            group[tip] = squares[tip]
+        sample = _roof_sampler(group, art_of)
+
+        def height(u):
+            return 71 - 21 * np.abs(u - ridge)
+
+        # The entire patch goes on one square, with no atlas margin.
+        t = (np.arange(CELL_SIZE + 2 * CELL_MARGIN) + 0.5) / (CELL_SIZE + 2 * CELL_MARGIN)
+        cells = {}
+        for i in sorted(roof):
+            u, v = i % 100 + t, i // 100 + t[:, None]
+            cells[i] = i % 100 - ridge + 7, sample(u, np.maximum(v, back + 0.10), height(u))
+        # Both ends use the original arch, resampled from ridge to lintel.
+        u = ridge + 3 - (np.arange(288) + 0.5) / 48
+        gable = sample(u, front, height(u) * (1 - (np.arange(72)[:, None] + 0.5) / 72))
+        eave = sample(u[:32], front, np.arange(8)[::-1, None] + 0.5)
+        strips = [gable if edge < 2 else np.tile(eave, (1, len(members), 1))
+                  for edge, _, _, members in sides]
+        yield group, cells, sides, strips
+
+
+def _upper_strips(group, sides, levels, art_of, wall_of):
+    """Unshear the original picture along each front. The art hidden by a
+    marquee and the unseen backs use the same facade's repeating bays."""
+    from fp import proj
+    height = int(proj.ROOF_PX) * levels
+    picture, left, top = _roof_picture(group, art_of)
 
     strips, donors = [], {}
     for edge, plane, start, members in sides:
@@ -1206,7 +1288,10 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
     comp = components_of(roof_squares)
     caps = adobe_caps(roof_squares, comp, tile_names)
     upper = list(upper_facades(roof_squares, comp, tile_names, wall_of, art_of))
+    shaped = list(pitched_roofs(roof_squares, comp, tile_names, wall_of, art_of))
     replaced = set(caps)
+    for group, *_ in shaped:
+        replaced.update(group)
     for group, *_ in upper:
         replaced.update(group)
     if replaced:
@@ -1374,6 +1459,20 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
                     face = pier[4]
             bottom = min(wall[2], default_top) if wall else default_top
             places.append((face, max(0.01, bottom - 0.10), start, start + len(members)))
+            runs.append(run)
+            strips.append(strip)
+    for group, textures, sides, walls in shaped:
+        for i, (profile, texture) in textures.items():
+            cells[("shape", i)] = texture
+            raised[i] = ("shape", i), profile
+        cells.setdefault(BLANK, np.zeros_like(texture))
+        for i in group.keys() - textures.keys():
+            patched[i] = BLANK, cells[BLANK]
+        for run, strip in zip(sides, walls):
+            edge, plane, start, members = run
+            body = wall_of(edge, plane, start, len(members))
+            face = body[edge % 2] + (0.02 if edge % 2 else -0.02)
+            places.append((face, max(0.01, min(body[2], default_top) - 0.08), start, start + len(members)))
             runs.append(run)
             strips.append(strip)
     cell = CELL_SIZE + 2 * CELL_MARGIN

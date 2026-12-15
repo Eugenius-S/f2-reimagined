@@ -140,7 +140,11 @@ void pushCap(std::vector<FloorVertex>& vertices, const RoofSquare& square,
         const float x = corner.insetX ? corner.x : square.tileX + c % 2;
         const float z = corner.insetZ ? corner.z : square.tileZ + c / 2;
         if (upright) {
-            top[c] = { x, roofY * square.profile, z,
+            // CHUR is six squares across. The crest is 71 art pixels
+            // above the wall and each pitch falls 21 pixels per square.
+            const float height = square.profile < 4 ? roofY * square.profile
+                : roofY * (1.0f + (71 - 21 * std::abs(square.profile - 7 + c % 2)) / static_cast<float>(kRoofPixels));
+            top[c] = { x, height, z,
                 c % 2 ? square.patchU1 : square.patchU0, c / 2 ? square.patchV1 : square.patchV0 };
             continue;
         }
