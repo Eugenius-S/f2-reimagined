@@ -1577,11 +1577,13 @@ def _porthole(proj, sprite, centre, wall, axis):
     return page, _clip(_clip(face, lambda p: p[2]), lambda p: wall[9] - p[2]), False
 
 
-def _facade_corner(sprite, centre, variant, slabs):
+def _facade_corner(sprite, centre, variant, slabs, walls):
     """Choose two perpendicular wall ends beside this corner. The far-side
     corner artwork is anchored one square inward from the rear wall."""
     direction, profile, widths = _VC_CORNERS[variant]
     chosen = []
+    z0 = .13 if variant == 2 else .48
+    z1 = 1.73
     for axis in (0, 1):
         out = direction[axis]
         aim = centre[1 - axis] - (1 if direction[1 - axis] < 0 and axis == 0 else 0)
@@ -1594,7 +1596,15 @@ def _facade_corner(sprite, centre, variant, slabs):
                 choices.append((gap + abs(slab.plane - aim), slab))
         if not choices:
             return None
-        chosen.append(min(choices, key=lambda pair: pair[0])[1])
+        slab = min(choices, key=lambda pair: pair[0])[1]
+        chosen.append(slab)
+        # A rear wall can end lower than the front. Keep both wings below its
+        # projecting roof belt so the belt cannot cover half the grille.
+        end = slab.hi if out > 0 else slab.lo
+        nearest = min(slab.rows, key=lambda i: min(abs(walls[i][k + axis] - end) for k in (1, 3)))
+        z1 = min(z1, walls[nearest][9] - .12)
+    if z1 <= z0:
+        return None
 
     page, x, y, w, h = sprite[:5]
     if any(not (0 <= col <= w and 0 <= top < bottom <= h) for col, top, bottom in profile):
@@ -1605,8 +1615,6 @@ def _facade_corner(sprite, centre, variant, slabs):
         end = point.copy()
         end[axis] -= direction[axis] * widths[axis]
         (cx, ct, cb), (ex, et, eb) = profile[1], edge
-        z0 = .13 if variant == 2 else .48
-        z1 = 1.73
         face = [(*point, z0, x + cx, y + cb), (*end, z0, x + ex, y + eb),
                 (*end, z1, x + ex, y + et), (*point, z1, x + cx, y + ct)]
         faces.append((page, face, direction[1 - axis] < 0))
@@ -1627,14 +1635,15 @@ def _facades(scene, objects, art_name, facade_art, proj):
             axis = int(row[1] == row[3])
             supports[objects[row[8]].tile, axis] = row
 
-    def adobe_slabs():
-        return [s for s in _slabs(walls, set(scene.get("hiddenWalls") or []), proj.toward)
+    def adobe_slabs(rows):
+        return [s for s in _slabs(rows, set(scene.get("hiddenWalls") or []), proj.toward)
                 if adobe.intersection(s.rows)]
 
-    slabs = adobe_slabs()
+    slabs = adobe_slabs(walls)
     # A railing across a short return can pull the entire wall onto the rail
     # line. Recover its ground plane along the view ray using the raised foot.
-    return_tiles = {objects[j].tile for j, (name, _) in facade_art.items() if name == "vccorn06.frm"}
+    return_tiles = {objects[j].tile: scene["sprites"][sprite] for j, (name, sprite) in facade_art.items()
+                    if name == "vccorn06.frm" and (j in sheets or j in boards)}
     for slab in slabs:
         if slab.axis or slab.thick >= CORE_THICK or not all(i in adobe for i in slab.rows):
             continue
@@ -1643,19 +1652,22 @@ def _facades(scene, objects, art_name, facade_art, proj):
                        and walls[i][5] > .2), None)
         if anchor is None:
             continue
-        if walls is scene["walls"]:
-            walls = walls.copy()
+        trial = walls.copy()
         du, dv = proj.delta_to_ground(0, -anchor[5] * proj.hpx)
         for i in slab.rows:
             if names[i] not in ("adb1018.frm", "adb1006.frm", "adb1033.frm"):
                 continue
-            row = walls[i] = walls[i].copy()
+            row = trial[i] = walls[i].copy()
             row[1:5] = [row[1] + du, row[2] + dv, row[3] + du, row[4] + dv]
             row[5] -= anchor[5]
             row[6] -= anchor[5]
-            row[9:11] = [min(row[6], scene["proj"]["roofPx"] / proj.hpx), .4]
-    if walls is not scene["walls"]:
-        slabs = adobe_slabs()
+            # Reserve the corner cap's lift under the roof, as on the stock wall.
+            row[9:11] = [min(row[6], scene["proj"]["roofPx"] / proj.hpx - .004), .4]
+        tile = objects[anchor[8]].tile
+        candidate = adobe_slabs(trial)
+        corner = _facade_corner(return_tiles[tile], proj.px_to_ground(*hex_px(tile)), 6, candidate, trial)
+        if corner and any(trial[i] is not walls[i] for i in corner[1][0].rows):
+            walls, slabs = trial, candidate
 
     faces, fills = {}, []
     for serial, (name, index) in facade_art.items():
@@ -1675,7 +1687,7 @@ def _facades(scene, objects, art_name, facade_art, proj):
                 continue
             faces[serial] = [face]
         else:
-            corner = _facade_corner(sprite, centre, variant, slabs)
+            corner = _facade_corner(sprite, centre, variant, slabs, walls)
             if corner is None:
                 continue
             faces[serial], (u, v) = corner

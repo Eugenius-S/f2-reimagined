@@ -1378,6 +1378,10 @@ class WallSidecarTests(unittest.TestCase):
         self.assertEqual(render(), [])
         self.assertEqual(len(baked_objects(scene, objects)), 1)
         objects[0].tile = tile
+        names[0] = "sign.frm"
+        self.assertEqual(render(), [])
+        self.assertNotIn("flyBoards", scene)
+        names[0] = "adb1008.frm"
         vertices = render()
         self.assertEqual(len(vertices), 6)
         self.assertTrue(all(0 < q[2] + 50 - v < .01 and 0 < q[1] < 1.88 for q in vertices))
@@ -1406,12 +1410,20 @@ class WallSidecarTests(unittest.TestCase):
             return sorted(q for batch in batches if not batch["fly_only"] for q in batch["vertices"])
 
         before = render(None)
+        # No second wall or an incompatible replacement frame must keep even the
+        # high support exactly as it was.
+        names[1] = "sign.frm"
+        self.assertEqual(before, render({2: (names[2], 1)}))
+        names[1] = "adb1030.frm"
+        scene["sprites"][1][3] = 10
+        self.assertEqual(render(None), render({2: (names[2], 1)}))
+        scene["sprites"][1][3] = 34
         after = render({2: (names[2], 1)})
         self.assertEqual(game(before), game(after))
         self.assertEqual(scene["walls"][0][5], .4)
         vertices = [q for batch in after if batch["fly_only"] for q in batch["vertices"] if q[8] == 2]
         self.assertEqual(len(vertices), 12)
-        self.assertTrue(all(0 < q[1] < 1.88 for q in vertices))
+        self.assertTrue(all(0 < q[1] < 1.31 for q in vertices))
         xz = {(round(q[0] + 50, 2), round(q[2] + 50, 2)) for q in vertices}
         self.assertEqual(len(xz), 3)
         self.assertAlmostEqual(min(x for x, _ in xz), u - .8, delta=.01)
