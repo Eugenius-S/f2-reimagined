@@ -91,7 +91,7 @@ bool staticObjectLift(int tile, int fid, float lift[3]);
 bool staticObjectFlat(int tile, int fid);
 // Doors and gates: GL x and z of a point of their wall's plane and its
 // direction (radians); under the fly camera they lie on it.
-bool staticObjectPlane(int tile, int fid, float plane[3]);
+bool staticObjectPlane(int tile, int fid, float plane[3], bool includeFlyOnly = false);
 // Low cards (a cabbage, a tin): flat under the fly camera.
 bool staticObjectFlyFlat(int tile, int fid);
 // A card on the hand list of flat items (task 129): it keeps its game-view plane in flight.
