@@ -128,6 +128,7 @@ std::vector<CapCorner> capCorners()
                     const bool low = (side.edge == 0 && left < 2) || (side.edge == 3 && left > 0);
                     corner.rise = low ? 14.0f : 68.0f;
                 }
+                if (square.profile == 13) corner.rise = 16.0f;
                 if (side.edge < 2) {
                     corner.z = side.plane;
                     corner.insetZ = inset;
@@ -153,8 +154,8 @@ void pushCap(std::vector<FloorVertex>& vertices, const RoofSquare& square,
         const CapCorner& corner = corners[capIndex(square.index, c)];
         const float x = corner.insetX ? corner.x : square.tileX + c % 2 + corner.shiftX;
         const float z = corner.insetZ ? corner.z : square.tileZ + c / 2 + corner.shiftZ;
-        if (square.profile == 10 || square.profile == 12) {
-            const bool parapet = square.profile == 10;
+        const bool parapet = square.profile == 10 || square.profile == 13;
+        if (parapet || square.profile == 12) {
             rim[c] = { x, roofY + (corner.rise - 4) * roofY / 96, z, 0, 0 };
             top[c] = { x + (parapet ? corner.insetX : 0), roofY, z + (parapet ? corner.insetZ : 0),
                 c % 2 ? square.patchU1 : square.patchU0, c / 2 ? square.patchV1 : square.patchV0 };
@@ -177,7 +178,7 @@ void pushCap(std::vector<FloorVertex>& vertices, const RoofSquare& square,
     for (int i = 0; i < square.pieceCount; ++i) {
         const auto& side = square.pieces[i];
         const int a = kCapEdges[side.edge][0], b = kCapEdges[side.edge][1];
-        if (square.profile == 10) {
+        if (square.profile == 10 || square.profile == 13) {
             // The outside, coping and inside sample separate rows of one strip.
             auto section = [&](int c, float u, float inset, float y, float row) {
                 return FloorVertex { rim[c].x + inset * (top[c].x - rim[c].x), y,
@@ -190,14 +191,15 @@ void pushCap(std::vector<FloorVertex>& vertices, const RoofSquare& square,
                     section(b, side.uHigh, inset1, rim[b].y + y1, row1),
                     section(a, side.uLow, inset1, rim[a].y + y1, row1));
             };
-            quad(section(a, side.uLow, 0, side.bottom, 64), section(b, side.uHigh, 0, side.bottom, 64),
+            const float rows = (side.rows - 8) / 2;
+            quad(section(a, side.uLow, 0, side.bottom, rows), section(b, side.uHigh, 0, side.bottom, rows),
                 section(b, side.uHigh, 0, rim[b].y, 0), section(a, side.uLow, 0, rim[a].y, 0));
             const float bevel = roofY / 24;
-            span(0, 0.2f, 0, bevel, 64, 66);
-            span(0.2f, 0.8f, bevel, bevel, 66, 70);
-            span(0.8f, 1, bevel, 0, 70, 72);
-            quad(section(a, side.uLow, 1, rim[a].y, 72), section(b, side.uHigh, 1, rim[b].y, 72),
-                section(b, side.uHigh, 1, roofY, 136), section(a, side.uLow, 1, roofY, 136));
+            span(0, 0.2f, 0, bevel, rows, rows + 2);
+            span(0.2f, 0.8f, bevel, bevel, rows + 2, rows + 6);
+            span(0.8f, 1, bevel, 0, rows + 6, rows + 8);
+            quad(section(a, side.uLow, 1, rim[a].y, rows + 8), section(b, side.uHigh, 1, rim[b].y, rows + 8),
+                section(b, side.uHigh, 1, roofY, side.rows), section(a, side.uLow, 1, roofY, side.rows));
             continue;
         }
         // The first 12 rows in roof_fringe.py are the original stone bevel.

@@ -302,7 +302,7 @@ struct RoofSquare {
     // cell of roof_fringe.png (the wall-top part cut out), drawn with that
     // texture, in these coordinates.
     bool patch = false;
-    int profile = 0; // 1: bevel, 2-3: storeys, 4-9: gable columns, 10: parapet, 11: wall cap, 12: contact
+    int profile = 0; // 1: bevel, 2-3: storeys, 4-9: gable columns, 10: parapet, 11: wall cap, 12: contact, 13: low parapet
     float patchU0 = 0, patchV0 = 0, patchU1 = 0, patchV1 = 0;
 };
 

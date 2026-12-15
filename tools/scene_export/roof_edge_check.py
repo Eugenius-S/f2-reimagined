@@ -325,7 +325,7 @@ def measure(directory):
     bevels = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] == 1}
     upper = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] in (2, 3)}
     pitched = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and 4 <= p[3] <= 9}
-    parapets = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] == 10}
+    parapets = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] in (10, 13)}
     narrow = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] == 11}
     bands, profiles, facades, gables, rims, caps = [], [], [], [], [], []
     runs = {i: bucket for cells_of_type, bucket in ((upper, facades), (bevels, profiles), (pitched, gables),

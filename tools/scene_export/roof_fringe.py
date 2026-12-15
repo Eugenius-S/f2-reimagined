@@ -1144,7 +1144,7 @@ def _roof_picture(group, art_of):
     for i, (x, y) in points.items():
         art = art_of(group[i])
         x, y = int(x) - left - 48, int(y) - top
-        part = picture[y:y + 36, x:x + 80]
+        part = picture[y:y + art.shape[0], x:x + art.shape[1]]
         np.copyto(part, art, where=art[..., 3:] > 0)
 
     return picture, left, top
@@ -1174,6 +1174,10 @@ def _supported_rectangle(group, bounds, wall_of):
     roof = {100 * z + x for x in range(a, c) for z in range(b, d)}
     if not roof <= group.keys():
         return None
+    return _supported_sides(roof, wall_of)
+
+
+def _supported_sides(roof, wall_of):
     sides = roof_sides(roof, boundary_edges(roof))
     for edge, plane, start, members in sides:
         count = len(members)
@@ -1301,6 +1305,70 @@ def parapet_roofs(squares, names, wall_of, art_of):
         if field:
             textures = {i: (10, group[i] if group[i] in field else field[i % len(field)]) for i in sorted(roof)}
             yield group, textures, sides, strips
+
+
+def low_parapets(squares, comp, names, wall_of, art_of):
+    """REDBRK and WROOF paint the far rim one square outside the walls.
+    Only unfold complete rims with a matching field and wall footprint."""
+    if not names:
+        return
+    roots = {comp[i] for i, tile in squares.items() if names[tile] in ("redbrk04.frm", "wroof15.frm")}
+    for root in sorted(roots):
+        group = {i: t for i, t in squares.items() if comp[i] == root}
+        labels = {names[t]: i for i, t in group.items()}
+        brick = "redbrk04.frm" in labels
+        if brick:
+            if not {"redbrk03.frm", "redbrk09.frm", "redbrk11.frm"} <= labels.keys():
+                continue
+            trim = {f"redbrk{n:02}.frm" for n in range(1, 9)}
+            plain = {f"tp{n}.frm" for n in range(153, 157)}
+            detail = {"extra005.frm", "extra006.frm", "extra007.frm"}
+            border = {f"tp{n}.frm" for n in (157, 158, 160, 161, 165, 166, 167)}
+            if "tp086.frm" in labels:
+                plain = {f"tp{n:03}.frm" for start in (86, 94, 102) for n in range(start, start + 6)}
+                border = {f"tp{n:03}.frm" for n in range(78, 84)}
+            border.update(f"redbrk{n:02}.frm" for n in range(9, 18))
+            border.update(("epagh093.frm", "epagh096.frm", "vrof040.frm", "vrof041.frm"))
+        else:
+            if not {"wroof01.frm", "wroof10.frm", "wroof12.frm"} <= labels.keys():
+                continue
+            trim = {f"wroof{n:02}.frm" for n in (1, 2, 3, 5, 12, 15)}
+            plain = {f"wroof0{n}.frm" for n in (6, 7, 8)}
+            detail = {"wroof13.frm", "wroof14.frm", "extra004.frm", "extra006.frm"}
+            border = {"wroof04.frm", "wroof09.frm", "wroof10.frm", "wroof11.frm", "roofcnr.frm"}
+        field = sorted(t for t in set(group.values()) if names[t] in plain)
+        if not field or not labels.keys() <= trim | plain | detail | border:
+            continue
+        roof = {i: t for i, t in group.items() if names[t] not in trim}
+        fit = _supported_sides(roof, wall_of)
+        if not fit or any(len(e) > 2 for e in boundary_edges(roof).values()):
+            continue
+        _, sides = fit
+        # Unshear a straight bay. The warehouse only paints the inside
+        # of its metal rim. The brick buildings also supply the outside.
+        sample = _roof_sampler(group, art_of)
+
+        def bay(i, height):
+            u = i % 100 + 1 - (np.arange(48) + 0.5) / 48
+            return sample(u, i // 100 + 1, height - (np.arange(16)[:, None] + 0.5) * height / 16)
+
+        if brick:
+            inside, outside = bay(labels["redbrk03.frm"], 22), bay(labels["redbrk09.frm"], 22)
+        else:
+            i = labels.get("wroof02.frm", labels.get("wroof03.frm"))
+            if i is None:
+                continue
+            inside = outside = bay(i, 13)
+        if not (inside[..., 3].all() and outside[..., 3].all()):
+            continue
+        belt = np.vstack((outside, np.repeat(inside[:1], 8, axis=0), inside))
+        strips = [belt[:, np.arange(len(members) * (48 if edge < 2 else 32)) % 48] for edge, _, _, members in sides]
+        textures = {}
+        for i, tile in roof.items():
+            if names[tile] in border:
+                tile = field[i % len(field)]
+            textures[i] = 13, tile
+        yield group, textures, sides, strips
 
 
 def _upper_strips(group, sides, levels, art_of, wall_of):
@@ -1438,6 +1506,7 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
     upper = list(upper_facades(roof_squares, comp, tile_names, wall_of, art_of))
     shaped = list(pitched_roofs(roof_squares, comp, tile_names, wall_of, art_of))
     shaped.extend(parapet_roofs(roof_squares, tile_names, wall_of, art_of))
+    shaped.extend(low_parapets(roof_squares, comp, tile_names, wall_of, art_of))
     replaced = set(caps) | set(narrow)
     for group, *_ in shaped:
         replaced.update(group)
@@ -1594,7 +1663,7 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
     # original diamond's transparent sampling margin must not cut seams.
     field_tiles = set(caps.values())
     for _, textures, *_ in shaped:
-        field_tiles.update(t for profile, t in textures.values() if profile == 10)
+        field_tiles.update(t for profile, t in textures.values() if profile in (10, 13))
     for _, roof, *_ in upper:
         field_tiles.update(roof.values())
     for tile in sorted(field_tiles):
@@ -1687,7 +1756,7 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
             strips.append(strip)
     for group, textures, sides, walls in shaped:
         for i, (profile, texture) in textures.items():
-            if profile == 10:
+            if profile in (10, 13):
                 raised[i] = texture, profile
             else:
                 cells[("shape", i)] = texture

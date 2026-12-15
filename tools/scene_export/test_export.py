@@ -689,13 +689,13 @@ class FloorSidecarTests(unittest.TestCase):
 
     def test_raised_roofs_use_the_patch_profile_without_growing_the_record(self):
         flat = encode_floor_sidecar(self.sample_scene(), patches=[(2, 1, 40)])
-        for profile in range(1, 13):
+        for profile in range(1, 14):
             patches = [(2, 1, 40, profile)]
             raised = encode_floor_sidecar(self.sample_scene(), patches=patches)
             self.assertEqual(flat[:-2], raised[:-2])
             self.assertEqual(decode_floor_sidecar(raised)["patches"], patches)
         with self.assertRaisesRegex(ValueError, "profile"):
-            decode_floor_sidecar(flat[:-2] + b"\x0d\x00")
+            decode_floor_sidecar(flat[:-2] + b"\x0e\x00")
 
     def test_water_flags_round_trip_and_stay_version_6_without_them(self):
         scene = self.sample_scene()
@@ -1300,6 +1300,30 @@ class RoofEdgeTests(unittest.TestCase):
         for u0, u1, v0, v1, rgb in parts:
             rgba[(u >= u0) & (u < u1) & (v >= v0) & (v < v1)] = (*rgb, 255)
         return rgba
+
+    def test_low_parapets_require_a_complete_rim_and_support(self):
+        def wall(edge, plane, start, count):
+            return plane - .1, plane + .1, 1.88, start, start + count, []
+
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "rim.png"
+            for family, labels in [
+                    ("wroof", ("15 02 02 01", "05 06 06 04", "05 06 06 04", "12 11 11 10")),
+                    ("redbrk", ("04 03 02 01", "05 tp153 tp153 12", "07 tp153 tp153 13", "08 09 10 11"))]:
+                roof, names = {}, {}
+                for v, row in enumerate(labels):
+                    for u, label in enumerate(row.split()):
+                        i = 100 * (10 + v) + 10 + u
+                        roof[i] = i
+                        names[i] = (family + label if label.isdigit() else label) + ".frm"
+                art = self.tile([(0, 1, 0, 1, (100, 75, 50))])
+                runs, patches = write_fringe_art(path, roof, lambda _: art, wall, tile_names=names)
+                self.assertEqual([run[7] for run in runs], [40] * 4)
+                self.assertEqual({i for i, _, _, *p in patches if p == [13]},
+                                 {100 * z + x for z in range(11, 14) for x in range(11, 14)})
+                for support, tiles in ((lambda *a: None, roof), (wall, {i: t for i, t in roof.items() if i != 1313})):
+                    _, patches = write_fringe_art(path, tiles, lambda _: art, support, tile_names=names)
+                    self.assertFalse(any(len(p) == 4 for p in patches))
 
     def test_flat_eaves_and_grates_keep_their_original_cutouts(self):
         grey = self.tile([(0, 1, 0.65, 1, (15, 15, 15))])
