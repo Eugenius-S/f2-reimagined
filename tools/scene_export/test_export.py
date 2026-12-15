@@ -688,13 +688,13 @@ class FloorSidecarTests(unittest.TestCase):
 
     def test_raised_roofs_use_the_patch_profile_without_growing_the_record(self):
         flat = encode_floor_sidecar(self.sample_scene(), patches=[(2, 1, 40)])
-        for profile in range(1, 10):
+        for profile in range(1, 13):
             patches = [(2, 1, 40, profile)]
             raised = encode_floor_sidecar(self.sample_scene(), patches=patches)
             self.assertEqual(flat[:-2], raised[:-2])
             self.assertEqual(decode_floor_sidecar(raised)["patches"], patches)
         with self.assertRaisesRegex(ValueError, "profile"):
-            decode_floor_sidecar(flat[:-2] + b"\x0a\x00")
+            decode_floor_sidecar(flat[:-2] + b"\x0d\x00")
 
     def test_water_flags_round_trip_and_stay_version_6_without_them(self):
         scene = self.sample_scene()
@@ -840,6 +840,62 @@ class RoofFringeTests(unittest.TestCase):
                 broken = roof_edge_check.bevel_stats(runs[1:], cells, np.asarray(image))
                 self.assertGreater(broken["bevel_bad_edges"], 0)
                 self.assertEqual(broken["bevel_bad_corners"], 2)
+
+    def test_stepped_parapet_keeps_star_strip_and_needs_four_supports(self):
+        roof = {100 * z + x: 1 for z in range(10, 19) for x in range(10, 19)}
+        roof.update({1010: 2, 1011: 3, 1811: 4, 1816: 5})
+        names = {1: "grof039.frm", 2: "grof066.frm", 3: "grof000.frm", 4: "grof101.frm", 5: "grof057.frm"}
+        art = {t: np.full((36, 80, 4), (20 * t, 70, 40, 255), np.uint8) for t in names}
+
+        def wall(edge, plane, start, count):
+            return plane - 0.1, plane + 0.1, 1.87, start, start + count, []
+
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "roof_fringe.png"
+            runs, patches = write_fringe_art(path, roof, art.get, wall, tile_names=names)
+            cells = {i: (x, y) for i, x, y, *p in patches if p == [10]}
+            self.assertEqual(set(cells), {100 * z + x for z in range(13, 19) for x in range(12, 18)})
+            self.assertEqual([run[6:8] for run in runs], [(288, 136)] * 2 + [(192, 136)] * 2)
+            with Image.open(path) as image:
+                sheet = np.asarray(image)
+                stats = roof_edge_check.bevel_stats(runs, cells, sheet)
+                self.assertEqual((stats["bevel_bad_edges"], stats["bevel_bad_corners"], stats["bevel_clear_texels"]),
+                                 (0, 0, 0))
+                x, y = runs[1][4:6]
+                self.assertIn(100, sheet[y:y + 64, x:x + 288, 0])
+                self.assertNotIn(100, sheet[y + 72:y + 136, x:x + 288, 0])
+            for labels, support in ((names, lambda e, *args: wall(e, *args) if e else None),
+                                    ({**names, 3: "grof039.frm"}, wall)):
+                _, patches = write_fringe_art(path, roof, art.get, support, tile_names=labels)
+                self.assertFalse(any(len(p) == 4 for p in patches))
+
+    def test_adobe_wall_cap_has_two_faces_and_both_ends_on_the_body(self):
+        roof = {1010: 1, 1011: 2, 1012: 2}
+        art = np.full((36, 80, 4), 255, np.uint8)
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "roof_fringe.png"
+            runs, patches = write_fringe_art(
+                path, roof, lambda t: art, lambda *args: (10.82, 11.22, 1.9, 10.04, 13.5, []),
+                tile_names={1: "adb024.frm", 2: "adb022.frm"})
+            self.assertEqual([p[3] for p in patches], [11] * 3)
+            self.assertEqual([r[3] for r in runs], [3, 3, 1, 1])
+            np.testing.assert_allclose([r[8] for r in runs], [10.775, 11.265, 9.995, 13.545])
+
+    def test_mixed_adobe_keeps_neighbour_material_and_diagonal_corner(self):
+        roof = {z * 100 + x: 1 if x < 14 and z < 14 else 3 for z in range(10, 15) for x in range(10, 15)}
+        roof[1111] = 2
+        names = {1: "adb006.frm", 2: "adb028.frm", 3: "woodfl01.frm"}
+        art = {t: np.full((36, 80, 4), (t * 40, 30, 10, 255), np.uint8) for t in names}
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "roof_fringe.png"
+            runs, patches = write_fringe_art(
+                path, roof, art.get, lambda e, p, a, n: (p - .2, p + .2, 1.87, a, a + n, []), tile_names=names)
+            self.assertEqual(len(runs), 4)
+            self.assertEqual({p[0] for p in patches if p[3] == 12}, {i for i, t in roof.items() if t == 3})
+            with Image.open(path) as image:
+                sheet = np.asarray(image)
+                for i, x, y, profile in patches:
+                    self.assertTrue(np.all(sheet[y:y + 100, x:x + 100, 0] == (120 if profile == 12 else 80)))
 
     def test_gable_uses_one_projected_picture_and_keeps_source_openings(self):
         group = {z * 100 + x: 1 for z in range(10, 22) for x in range(10, 20)}

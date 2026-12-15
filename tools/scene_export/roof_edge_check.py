@@ -325,13 +325,13 @@ def measure(directory):
     bevels = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] == 1}
     upper = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] in (2, 3)}
     pitched = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and 4 <= p[3] <= 9}
-    bands, profiles, facades, gables = [], [], [], []
+    parapets = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] == 10}
+    narrow = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] == 11}
+    bands, profiles, facades, gables, rims, caps = [], [], [], [], [], []
+    runs = {i: bucket for cells_of_type, bucket in ((upper, facades), (bevels, profiles), (pitched, gables),
+                                                   (parapets, rims), (narrow, caps)) for i in cells_of_type}
     for entry in sidecar["fringe"]:
-        first = run_squares(entry)[0]
-        if first in pitched:
-            gables.append(entry)
-        else:
-            (facades if first in upper else profiles if first in bevels else bands).append(entry)
+        runs.get(run_squares(entry)[0], bands).append(entry)
     banded = {square for entry in bands for square in run_squares(entry)}
     footprint = {index for index, cell in enumerate(roof) if cell}
     texels = squares = slabs = grey_texels = lost = 0
@@ -392,10 +392,29 @@ def measure(directory):
             squares += 1
     stats = band_stats(bands, wall, footprint)
     stats.update(bevel_stats(profiles, bevels, fringe))
+    if parapets:
+        stats.update(bevel_stats(rims, parapets, fringe, "parapet"))
+    if narrow:
+        stats.update(bevel_stats(caps, narrow, fringe, "narrow"))
     if pitched:
         pitch = bevel_stats(gables, pitched, fringe, "pitch")
-        # Only the source openings may interrupt the two pitches.
+        # Holes in the field are intentional. A hole at the ridge,
+        # an eave or in the gable ends is a detached seam.
         pitch["pitch_open_texels"] = pitch.pop("pitch_clear_texels")
+        pitch["pitch_clear_sides"] = sum(int((fringe[y:y + h, x:x + w, 3] == 0).sum())
+                                         for _, _, _, _, x, y, w, h, *_ in gables)
+        pitch["pitch_clear_joins"] = 0
+        for i, x, y, *profile in sidecar["patches"]:
+            if i not in pitched:
+                continue
+            alpha = fringe[y:y + CELL_OUTER_SIZE, x:x + CELL_OUTER_SIZE, 3]
+            if profile[0] in (4, 7):
+                pitch["pitch_clear_joins"] += int((alpha[:, 0] == 0).sum())
+            if profile[0] in (6, 9):
+                pitch["pitch_clear_joins"] += int((alpha[:, -1] == 0).sum())
+            for step, row in ((-100, 0), (100, -1)):
+                if i + step not in pitched:
+                    pitch["pitch_clear_joins"] += int((alpha[row] == 0).sum())
         stats.update(pitch)
     if upper:
         stats.update(bevel_stats(facades, upper, fringe, "upper"))
