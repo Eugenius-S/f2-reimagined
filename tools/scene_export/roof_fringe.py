@@ -1307,6 +1307,43 @@ def parapet_roofs(squares, names, wall_of, art_of):
             yield group, textures, sides, strips
 
 
+def tent_roofs(squares, comp, names, art_of, fitted):
+    """Only rebuild complete hide tents already fitted to four walls by
+    fp.tents. Its first-person faces are not drawn by the CE roof pass."""
+    if not fitted or not names:
+        return
+    fitted = set(fitted)
+    for anchor, tile in squares.items():
+        if anchor not in fitted or names[tile] not in ("arrf002.frm", "yrf1003.frm"):
+            continue
+        group = {i: t for i, t in squares.items() if comp[i] == comp[anchor]}
+        if not group.keys() <= fitted or not all(names[t].startswith(("arrf", "yrf")) for t in group.values()):
+            continue
+        a, b = anchor % 100 - 3, anchor // 100
+        roof = {z * 100 + x for x in range(a, a + 4) for z in range(b, b + 4)}
+        if a < 0 or not roof <= group.keys():
+            continue
+        # Both materials have the same four-bay weave. Read the fitted
+        # slopes just inside the painted hem, excluding the door shadow.
+        size = CELL_SIZE + 2 * CELL_MARGIN
+        t = (np.arange(4 * size) + 0.5) / (4 * size)
+        u = 0.72 + 2.94 * t
+        sample = _roof_sampler(group, art_of)
+        cloth = sample(a + u, b + 0.56 + 3.27 * t[:, None], 14 - 21 * np.abs((u - 2.19) / 1.59))
+        if not cloth[..., 3].all():
+            continue
+        textures = {}
+        for i in sorted(roof):
+            x, z = i % 100 - a, i // 100 - b
+            textures[i] = 14 + x, cloth[z * size:(z + 1) * size, x * size:(x + 1) * size]
+        # Continue the same hide down over the low rear walls. Both
+        # possible door faces stop at the lintel, never across a doorway.
+        strips = [cloth[:48, ::-1], cloth[:-25:-1, ::-1], cloth[:, :24].transpose(1, 0, 2),
+                  cloth[:, :-9:-1].transpose(1, 0, 2)]
+        sides = roof_sides(roof, boundary_edges(roof))
+        yield group, textures, sides, strips
+
+
 def low_parapets(squares, comp, names, wall_of, art_of):
     """REDBRK and WROOF paint the far rim one square outside the walls.
     Only unfold complete rims with a matching field and wall footprint."""
@@ -1477,7 +1514,7 @@ FLAT_ART = re.compile(
 
 
 def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, default_top=1.88, diagnostics=None,
-                     tile_names=None, narrow_span=None):
+                     tile_names=None, narrow_span=None, fitted_tents=()):
     """Write the unrolled strips of the roof's wall tops, and the flat squares cut around them, into one image, out_png.
 
     roof_squares: {square index (y * 100 + x): tile id} of the roof layer.
@@ -1507,6 +1544,7 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
     shaped = list(pitched_roofs(roof_squares, comp, tile_names, wall_of, art_of))
     shaped.extend(parapet_roofs(roof_squares, tile_names, wall_of, art_of))
     shaped.extend(low_parapets(roof_squares, comp, tile_names, wall_of, art_of))
+    shaped.extend(tent_roofs(roof_squares, comp, tile_names, art_of, fitted_tents))
     replaced = set(caps) | set(narrow)
     for group, *_ in shaped:
         replaced.update(group)
@@ -1766,9 +1804,16 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
             patched[i] = BLANK, cells[BLANK]
         for run, strip in zip(sides, walls):
             edge, plane, start, members = run
-            body = wall_of(edge, plane, start, len(members))
-            face = body[edge % 2] + (0.02 if edge % 2 else -0.02)
-            places.append((face, max(0.01, min(body[2], default_top) - 0.08), start, start + len(members)))
+            if textures[members[0]][0] >= 14:
+                # Hide walls are sheets excluded from the solid slab list.
+                # The four measured offsets follow the two rows of posts.
+                face = plane + (-0.48, 0.20, 0.3, 0.2)[edge]
+                bottom = default_top * (65, 95, 73, 95)[edge] / 96
+            else:
+                body = wall_of(edge, plane, start, len(members))
+                face = body[edge % 2] + (0.02 if edge % 2 else -0.02)
+                bottom = max(0.01, min(body[2], default_top) - 0.08)
+            places.append((face, bottom, start, start + len(members)))
             runs.append(run)
             strips.append(strip)
     if not strips and not cells:

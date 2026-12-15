@@ -148,7 +148,7 @@ void pushCap(std::vector<FloorVertex>& vertices, const RoofSquare& square,
     auto quad = [&](FloorVertex a, FloorVertex b, FloorVertex c, FloorVertex d) {
         vertices.insert(vertices.end(), { a, b, c, a, c, d });
     };
-    const bool upright = square.profile >= 2 && square.profile <= 9;
+    const bool upright = (square.profile >= 2 && square.profile <= 9) || square.profile >= 14;
     FloorVertex top[4], rim[4];
     for (int c = 0; c < 4; ++c) {
         const CapCorner& corner = corners[capIndex(square.index, c)];
@@ -162,10 +162,15 @@ void pushCap(std::vector<FloorVertex>& vertices, const RoofSquare& square,
             continue;
         }
         if (upright) {
-            // CHUR is six squares across. The crest is 71 art pixels
-            // above the wall and each pitch falls 21 pixels per square.
-            const float height = square.profile < 4 ? roofY * square.profile
-                : roofY * (1.0f + (71 - 21 * std::abs(square.profile - 7 + c % 2)) / static_cast<float>(kRoofPixels));
+            // Both spans meet over the middle seam. Tents have four
+            // columns and CHUR has six, with a steeper pitch.
+            float height = roofY * square.profile;
+            if (square.profile >= 4) {
+                const int column = square.profile + c % 2;
+                const int rise = square.profile >= 14 ? 24 - 10 * std::abs(column - 16)
+                                                     : 71 - 21 * std::abs(column - 7);
+                height = roofY * (1.0f + rise / static_cast<float>(kRoofPixels));
+            }
             top[c] = { x, height, z,
                 c % 2 ? square.patchU1 : square.patchU0, c / 2 ? square.patchV1 : square.patchV0 };
             continue;

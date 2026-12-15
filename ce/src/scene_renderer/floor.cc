@@ -450,7 +450,7 @@ bool loadStaticFloor(const std::filesystem::path& cacheDirectory, bool withRoof,
         const unsigned char* data = sidecar.data() + patchesAt + 2 + entry * kPatchEntryBytes;
         const int index = readU16(data), x = readU16(data + 2), y = readU16(data + 4);
         const int profile = readU16(data + 6);
-        if (index >= 100 * 100 || profile > 13 || fringeRgba.empty()
+        if (index >= 100 * 100 || profile > 17 || fringeRgba.empty()
             || x + cellSize + 2 * cellMargin > static_cast<int>(fringeWidth)
             || y + cellSize + 2 * cellMargin > static_cast<int>(fringeHeight)) {
             return fail("floor.bin contains a bad roof patch entry");

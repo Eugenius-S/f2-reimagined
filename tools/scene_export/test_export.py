@@ -689,13 +689,13 @@ class FloorSidecarTests(unittest.TestCase):
 
     def test_raised_roofs_use_the_patch_profile_without_growing_the_record(self):
         flat = encode_floor_sidecar(self.sample_scene(), patches=[(2, 1, 40)])
-        for profile in range(1, 14):
+        for profile in range(1, 18):
             patches = [(2, 1, 40, profile)]
             raised = encode_floor_sidecar(self.sample_scene(), patches=patches)
             self.assertEqual(flat[:-2], raised[:-2])
             self.assertEqual(decode_floor_sidecar(raised)["patches"], patches)
         with self.assertRaisesRegex(ValueError, "profile"):
-            decode_floor_sidecar(flat[:-2] + b"\x0e\x00")
+            decode_floor_sidecar(flat[:-2] + b"\x12\x00")
 
     def test_water_flags_round_trip_and_stay_version_6_without_them(self):
         scene = self.sample_scene()
@@ -1300,6 +1300,29 @@ class RoofEdgeTests(unittest.TestCase):
         for u0, u1, v0, v1, rgb in parts:
             rgba[(u >= u0) & (u < u1) & (v >= v0) & (v < v1)] = (*rgb, 255)
         return rgba
+
+    def test_only_fitted_tents_get_a_ridge_and_four_edges(self):
+        tiles = {z * 100 + x: 1 for z in range(10, 16) for x in range(10, 15)}
+        tiles[1113] = 2
+        art = np.full((36, 80, 4), (91, 70, 54, 255), np.uint8)
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "rim.png"
+            for names in ({1: "arrf005.frm", 2: "arrf002.frm"}, {1: "yrf1006.frm", 2: "yrf1003.frm"}):
+                runs, patches = write_fringe_art(path, tiles, lambda _: art, lambda *a: None,
+                                                  tile_names=names, fitted_tents=set(tiles))
+                cells = {i: (x, y) for i, x, y, *p in patches if p}
+                self.assertEqual({i: p[0] for i, _, _, *p in patches if p},
+                                 {z * 100 + x: x + 4 for z in range(11, 15) for x in range(10, 14)})
+                self.assertEqual(len(patches), len(tiles))
+                self.assertEqual([run[0] for run in runs], list(range(4)))
+                self.assertTrue(all(runs[e][9] > 1.8 for e in (1, 3)))
+                with Image.open(path) as image:
+                    stats = roof_edge_check.bevel_stats(runs, cells, np.asarray(image))
+                    self.assertEqual(stats["bevel_bad_edges"] + stats["bevel_bad_corners"] + stats["bevel_clear_texels"], 0)
+            for missing in (1113, 1212):
+                _, patches = write_fringe_art(path, tiles, lambda _: art, lambda *a: None,
+                                               tile_names=names, fitted_tents=set(tiles) - {missing})
+                self.assertFalse(any(len(p) == 4 for p in patches))
 
     def test_low_parapets_require_a_complete_rim_and_support(self):
         def wall(edge, plane, start, count):

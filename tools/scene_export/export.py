@@ -783,6 +783,7 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
         lambda run, wall, inset=0: belt_art(wall[5], scene.get("walls") or [], scene["sprites"], builder.atlas.pages,
                                             scene["proj"]["hpx"], run, inset),
         scene["proj"]["roofPx"] / scene["proj"]["hpx"],
+        fitted_tents=scene.get("hiddenRoof", ()),
         narrow_span=lambda wall: narrow_cap_span(wall, scene["walls"], scene["sprites"], builder.atlas.pages,
                                                    scene["proj"]["hpx"]),
         tile_names={t: builder.water_names[builder.tile_index_of[t] - 1] for t in set(roof_squares.values())})
