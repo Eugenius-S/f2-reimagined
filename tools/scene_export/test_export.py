@@ -1554,6 +1554,63 @@ class WallSidecarTests(unittest.TestCase):
             "doors": [[0, 5.0, 6.0, 7.0, 6.0, 0.0, 1.0, 46, 400]],
         }
 
+    def test_flat_wall_needs_a_matching_end_and_must_leave_doors_open(self):
+        builder = export.SceneBuilder.__new__(export.SceneBuilder)
+        builder.gf = SimpleNamespace(protos={1: SimpleNamespace(flags_ext=0x08000000)},
+                                     palette=SimpleNamespace(glow_tile=None))
+        obj = SimpleNamespace(obj_type=3, flags=8, tile=20001, pid=1, x=0, y=0, rotation=0)
+        y, x = np.indices((106, 16))
+        mask = (y + x // 4 >= 4) & (y + x // 4 < 104)
+        rgba = np.full((106, 16, 4), 255, np.uint8)
+        rgba[..., 3] *= mask
+        frm = SimpleNamespace(frame_count=1, rgba=lambda *_: rgba)
+        sprite = mask, 0, -100
+        builder.art_of = lambda *_: ((0, 0, 0), sprite)
+        builder.decal_info, builder.card_info = [(obj, frm, 0, 0)], []
+        builder.fly_decals, builder.forced_boards, builder.hidden = set(), set(), []
+        builder.fly_walls, builder.fly_sprites, builder.sprites = [], set(), []
+        builder.serial, builder.sprite = {id(obj): 0}, lambda image: 0
+        builder.cuts = []
+        builder.restore_panels()
+        self.assertFalse(builder.fly_walls)
+        edge, = builder.faces_of(obj, (), sprite, export.walls.classify(*sprite, 0x08000000)[2], True, "wall", 0)
+        neighbour = edge.part(-16, 0)
+        neighbour.obj = SimpleNamespace(tile=obj.tile + 1)
+        edge.kind = "door"
+        builder.cuts = [SimpleNamespace(face=neighbour, thick=.27, zc=1.88), SimpleNamespace(face=edge)]
+        builder.restore_panels()
+        self.assertFalse(builder.fly_decals)
+        builder.cuts.pop()
+        builder.restore_panels()
+        self.assertEqual(builder.fly_decals, {0})
+        panel, = builder.fly_walls
+        self.assertEqual(panel[9:11], [1.88, .27])
+        scene = self.sample_scene()
+        scene.update(walls=[], doors=[], decals=[[0, 0, 0, 0, 0]], flyDecals=[0])
+        obj.fid = 0x3000000
+        payload = encode_wall_sidecar(scene, map_objects=[obj], fly_walls=[panel])
+        batches = decode_wall_sidecar(payload)["batches"]
+        self.assertTrue(batches and all(b["fly_only"] for b in batches))
+        self.assertEqual(baked_objects(scene, [obj])[0][2], BAKED_FLY_SKIP)
+
+    def test_glass_sheet_stays_live_on_its_plane_without_an_opaque_duplicate(self):
+        scene = self.sample_scene()
+        scene["doors"] = []
+        scene["walls"].append([1, 3, 2.03, 1, 2.03, .7, 1.6, 0, 0, 1.6, 0, -1])
+        objects = [SimpleNamespace(tile=1200, fid=fid, flags=0x20020010) for fid in (0x2000001, 0x3000001)]
+
+        def static_objects():
+            return decode_wall_sidecar(encode_wall_sidecar(scene, map_objects=objects))["objects"]
+
+        self.assertEqual(static_objects(), [(1200, objects[1].fid)])
+        pane, frame = baked_objects(scene, objects)
+        self.assertEqual(pane[2:5], (BAKED_FLY_PLANE | BAKED_NOCAST, -47, -47.97))
+        self.assertAlmostEqual(pane[5], np.pi)
+        self.assertEqual(frame[2], BAKED_SKIP)
+        objects[0].flags = 0x20000010
+        self.assertEqual(len(static_objects()), 2)
+        self.assertEqual(baked_objects(scene, objects)[0][2], BAKED_SKIP)
+
     def test_facade_window_replaces_a_card_only_on_its_own_wall_in_flight(self):
         scene = self.sample_scene()
         scene["doors"] = []

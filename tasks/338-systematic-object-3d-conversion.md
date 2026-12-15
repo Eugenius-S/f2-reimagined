@@ -72,3 +72,9 @@ Next: Check repeated doors and gates against their jambs, connect fence rows, th
 Done: [Matched doors, shutters and railings](../runs/338-doors/README.md) cover the flight projection, the shared closed WAREH13 threshold fit and 161 standing SFROAD11 sections on four rows. Keep the 11 existing flat sections on the ground.
 Check: Release, CTest 39/39, exporter 201/201. The ordinary and Classic controls matched. Fully open doors matched in all ten flight views. Checked 78 Klamath flight pairs and the new reader with an earlier baked sidecar.
 Next: Confirm which full-height wall art the source maps flagged as flat, and compare the vault glass against Classic. Continue with remaining building and furniture families.
+
+### 2026-12-16 gpt, missing wall sections and glass
+
+Done: [Original game, regular and flight views](../runs/338-openings/README.md) cover recovered straight wall sections, matching grilles and fans and the glass blend on thin panes. Recovered 16 wall sections in ENCFITE, 17 in SFELRONB and seven in ENCDET.
+Check: ENCFITE matched the original regular view. The three regular glass views now show the rooms beyond. The report covers the five outlying source pixels in ENCDET. CTest passed 39/39 and the exporter passed 203 tests.
+Next: Continue the survey of repeating roof profiles, then furniture and mounted fixtures. Isolated panels without supporting geometry stay on the original path.

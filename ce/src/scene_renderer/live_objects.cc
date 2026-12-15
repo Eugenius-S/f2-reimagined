@@ -417,10 +417,12 @@ bool addStaticObject(const StaticObjectFrame& frame, std::string* error)
     const StaticPreviewCamera camera = staticPreviewCamera(true);
     float plane[3];
     bool onWall = false;
+    // A pane spans several hexes. Separate sprite depths split it into strips under perspective.
+    const bool pane = frame.glassGray && !staticObjectPlane(frame.tile, frame.fid, plane);
     if (flat) {
-    } else if (staticObjectPlane(frame.tile, frame.fid, plane, staticFlyCameraActive())) {
+    } else if (staticObjectPlane(frame.tile, frame.fid, plane, staticFlyCameraActive() || pane)) {
         onWall = true;
-        if (staticFlyCameraActive()) projectSpriteOntoWall(cardProjection(), plane, corners, frame.closedShutter);
+        if (staticFlyCameraActive() || pane) projectSpriteOntoWall(cardProjection(), plane, corners, frame.closedShutter);
     } else if (!staticObjectFixedCard(frame.tile, frame.fid)) {
         faceFlyCamera(corners);
     }
@@ -531,7 +533,7 @@ bool addStaticObject(const StaticObjectFrame& frame, std::string* error)
             corner.y += lift[1];
             corner.z += lift[2];
         }
-        gObjectVertices.push_back(flat
+        gObjectVertices.push_back(flat || (onWall && pane)
                 ? DepthVertex { static_cast<float>(corner.x), static_cast<float>(corner.y), static_cast<float>(corner.z),
                       static_cast<float>(corner.u), static_cast<float>(corner.v), static_cast<float>(corner.x),
                       static_cast<float>(corner.y), static_cast<float>(corner.z) }
