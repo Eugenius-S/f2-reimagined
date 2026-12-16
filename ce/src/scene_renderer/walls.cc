@@ -9,6 +9,7 @@
 
 #include <lodepng.h>
 
+#include "floor_contact.h"
 #include "gl_api.h"
 #include "scene_internal.h"
 #include "perf.h"
@@ -24,6 +25,8 @@ namespace internal {
 std::vector<WallBatch> gWallBatches;
 bool gWallsLoaded = false;
 unsigned int gWallSeeThroughTexture = 0;
+unsigned int gFloorContactTexture = 0;
+float gFloorContactRect[4] = {};
 bool gWallSeeThroughAny = false;
 
 } // namespace internal
@@ -121,6 +124,8 @@ void destroyStaticWalls()
     gWallLight.clear();
     if (gContext != nullptr && gWallSeeThroughTexture != 0) glDeleteTextures(1, &gWallSeeThroughTexture);
     gWallSeeThroughTexture = 0;
+    if (gContext != nullptr && gFloorContactTexture != 0) glDeleteTextures(1, &gFloorContactTexture);
+    gFloorContactTexture = 0;
     gWallSeeThroughAny = false;
     gWallObjectRows.clear();
     gWallSeeThrough.clear();
@@ -631,10 +636,7 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
     // kFlushGap of a wall face that overlaps it; the cards on kladwtwn sit
     // 0.03 to 0.12 off their walls, the nearest free-standing card 0.16.
     constexpr float kFlushGap = 0.14f;
-    struct WallFace {
-        bool alongZ; // the face's plane is x = at (it runs along z)
-        float at, lo, hi;
-    };
+    std::map<size_t, FloorContact> contacts;
     std::vector<WallFace> wallFaces;
     std::vector<unsigned char> rowPlane(objectCount, 0); // 1 x plane, 2 z plane, 3 neither
     std::vector<float> rowPlaneAt(objectCount, 0.0f);
@@ -662,6 +664,12 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
                 continue;
             }
             const size_t row = static_cast<size_t>(object);
+            // LocalInFlight marks the fitted furniture. Its lower faces have
+            // positive GL normal Y because the exporter swaps height and depth.
+            if (batch.flyOnly && wallLight[row] == WallLight::LocalInFlight
+                && minY == maxY && batch.vertices[index].depthNormal[1] > 0.0f) {
+                contacts[row].add({ minX, minZ, maxX, maxZ }, minY);
+            }
             const unsigned char plane = xPlane ? 1 : zPlane ? 2 : 3;
             const float at = xPlane ? minX : minZ;
             if (rowPlane[row] == 0) {
@@ -911,6 +919,28 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
         glTexParameteri(kTexture2D, kTextureMinFilter, kNearest);
         glTexParameteri(kTexture2D, kTextureMagFilter, kNearest);
         if (glGetError() != 0) return fail("OpenGL failed to upload the wall object table");
+    }
+    const FloorContactMap contact(contacts, wallFaces);
+    if (!contact.shade.empty()) {
+        glGenTextures(1, &gFloorContactTexture);
+        glBindTexture(kTexture2D, gFloorContactTexture);
+        glPixelStorei(kUnpackAlignment, 1);
+        glPixelStorei(kUnpackRowLength, 0);
+        glTexImage2D(kTexture2D, 0, kR8, contact.width, contact.height, 0, kRed, kUnsignedByte, contact.shade.data());
+        glPixelStorei(kUnpackAlignment, 4);
+        glTexParameteri(kTexture2D, kTextureMinFilter, kLinear);
+        glTexParameteri(kTexture2D, kTextureMagFilter, kLinear);
+        glTexParameteri(kTexture2D, kTextureWrapS, kClampToEdge);
+        glTexParameteri(kTexture2D, kTextureWrapT, kClampToEdge);
+        if (glGetError() != 0) {
+            fprintf(stderr, "scene_renderer: floor contact texture failed, skipping contact shadows\n");
+            glDeleteTextures(1, &gFloorContactTexture);
+            gFloorContactTexture = 0;
+        }
+        gFloorContactRect[0] = static_cast<float>(contact.left) / contact.scale;
+        gFloorContactRect[1] = static_cast<float>(contact.top) / contact.scale;
+        gFloorContactRect[2] = static_cast<float>(contact.width) / contact.scale;
+        gFloorContactRect[3] = static_cast<float>(contact.height) / contact.scale;
     }
     gWallObjectRows = std::move(objectRows);
     gWallLight = std::move(wallLight);
