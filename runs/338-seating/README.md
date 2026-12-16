@@ -1,5 +1,34 @@
 # 338. Recurring seating
 
+## Pedestal back contact on 02d946676
+
+[Before and after at 138 and -42 degrees](seam.jpg). The two lower
+texture coordinates of the rear pedestal back move two pixels right
+and two up into the paint. The original side cutout in bvs06 remains.
+The placement list contains 66 chrb000 and nine bvs06 chairs.
+
+Matched the seating.py hashes in both caches to 93aea8ee2 and
+02d946676. Both use the same Release executable listed for e1b7339ab
+below. Captured DEPOLVA e1 tile 27691 and VAULT15 e2 tile 19115
+at 1536 by 960, scale 2, ambient 65536, Solo 0. Both ordinary pairs
+matched pixel for pixel. Inspected five flight pairs per tile at
+distance 3 and turns 0, 48, 138, 180 and -42. The backs meet their
+seats from both sides.
+
+Sampled each back on a 500 by 500 grid using the exported triangles
+and atlas alpha. On both targets the old clearance was 0.352 pixels
+minimum and 1.364 median. All 500 columns now touch the painted seat.
+The first pixel of height is opaque in both windings on all seven
+affected instances in these two exports. Only flight back UVs changed
+in walls.bin. All other binary payloads and atlas images matched.
+
+Checked all 63 profiles against the prior exporter. Positions and
+triangle counts matched throughout. Only these two profiles changed
+UVs. The other 33 panel chairs all had painted contact at the seam.
+The new regression test failed on both old backs. The revised exporter
+passed 65 tests in BakedSidecarTests and WallSidecarTests. Earlier
+checks below refer to their stated revisions.
+
 ## Painted chairs on e1b7339ab
 
 [SS112 in ABBEY](chairs.jpg) compares the ordinary view and the
