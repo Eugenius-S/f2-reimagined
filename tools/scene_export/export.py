@@ -45,7 +45,7 @@ from shadow_sidecar import decode_shadow_sidecar, encode_shadow_sidecar  # noqa:
 
 import seating  # noqa: E402
 
-EXPORTER_VERSION = "1.23.1"
+EXPORTER_VERSION = "1.23.2"
 DONOR_REVISION = "0da1cd449f1dc7f2f6986ff7e8728a4b6ae20584"
 DEFAULT_MAP = "kladwtwn"
 # Map groups for --maps: every elevation each map has.
@@ -414,6 +414,7 @@ class SceneBuilder(DonorSceneBuilder):
         fitted = {row[3] for row in self.props}
         lifted = {row[0] for row in self.lifts}
         materials = {}
+        first_new_sprite = len(self.sprites)
 
         def fit(obj, frm):
             if obj.obj_type != ids.OBJ_TYPE_SCENERY or frm.frame_count != 1 or frm.direction_count != 1:
@@ -432,7 +433,10 @@ class SceneBuilder(DonorSceneBuilder):
                     return False
                 materials[name] = seating.material(rgba, profile.kind)
             sprite = self.sprite(materials[name], ox, oy)
-            self.fly_sprites.add(sprite)
+            # A cutout can reuse a regular sprite. Never move it to the
+            # flight page and repack all the ordinary camera's texels.
+            if sprite >= first_new_sprite:
+                self.fly_sprites.add(sprite)
             self.seats[self.serial[id(obj)]] = (profile, sprite, *self.anchor(obj))
             return True
 
