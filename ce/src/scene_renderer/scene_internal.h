@@ -246,6 +246,10 @@ extern int gSceneCloudOffsetLocation;
 // usual per-pixel path for everything else.
 extern int gSceneGroundBakeModeLocation;
 extern int gSceneGroundBakeMapLocation;
+extern int gSceneFloorContactRectLocation;
+extern int gSceneFloorContactMaskLocation;
+extern unsigned int gFloorContactTexture;
+extern float gFloorContactRect[4];
 extern int gSceneFloorReceiverGroupLocation;
 extern int gSceneFloorReceiverRectLocation;
 extern int gSceneFloorReceiverMaskLocation;

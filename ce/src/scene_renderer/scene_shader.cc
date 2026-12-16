@@ -187,6 +187,8 @@ uniform vec2 uCloudOffset;
 // per-pixel light loop and the 25-tap shadow disk.
 uniform int uGroundBakeMode;
 uniform sampler2D uGroundBakeMap;
+uniform vec4 uFloorContactRect;
+uniform sampler2D uFloorContactMask;
 uniform int uFloorReceiverGroup;
 uniform vec4 uFloorReceiverRect;
 uniform sampler2D uFloorReceiverMask;
@@ -740,7 +742,6 @@ float shadowDarken(float light) {
             // [3d] shadow_density setting scales it, 0 turns the cast
             // shadows off.
             solarFactor = 1.0 - uShadowStrength * uShadowDensity * 0.35 * floorSunShadow(selfId);
-            light *= solarFactor;
         } else if (uLightMode == 3) {
             // A sprite darkens whole at its feet (082 round 6): the old
             // per-pixel read (063) left lit contour gaps between a character
@@ -753,11 +754,16 @@ float shadowDarken(float light) {
             // A composite uses the same attenuation for every part, including baked panels.
             float density = uShadowGroup < 0 && uShadowFeet > 0.5 && uShadowGround.x <= 0.5 && !cardTurned() ? 0.3 : 0.35;
             solarFactor = 1.0 - uShadowStrength * uShadowDensity * density * sunShadowCard(selfId);
-            light *= solarFactor;
         }
     }
+    // One attenuation at a floor point, even when the sun already casts
+    // across a foot. Local contact also holds indoors and after sunset.
+    if (uLightMode == 1 && uFloorContactRect.z > 0.0) {
+        vec2 uv = (vWorld.xz - uFloorContactRect.xy) / uFloorContactRect.zw;
+        solarFactor = min(solarFactor, 1.0 - texture(uFloorContactMask, uv).r);
+    }
     gSunOnlyLight = gUncloudedLight * solarFactor;
-    return max(light - cloudDarkening, 0.0);
+    return max(light * solarFactor - cloudDarkening, 0.0);
 }
 )"
 R"(// _intensity_mask_buf_to_buf: inside the egg a nonzero mask value is the
@@ -1153,6 +1159,8 @@ int gSceneCloudOnLocation = -1;
 int gSceneCloudOffsetLocation = -1;
 int gSceneGroundBakeModeLocation = -1;
 int gSceneGroundBakeMapLocation = -1;
+int gSceneFloorContactRectLocation = -1;
+int gSceneFloorContactMaskLocation = -1;
 int gSceneFloorReceiverGroupLocation = -1;
 int gSceneFloorReceiverRectLocation = -1;
 int gSceneFloorReceiverMaskLocation = -1;
@@ -1235,6 +1243,8 @@ bool createSceneShader(std::string* error)
     gSceneShadowOnLocation = glGetUniformLocation(gSceneProgram, "uShadowOn");
     gSceneGroundBakeModeLocation = glGetUniformLocation(gSceneProgram, "uGroundBakeMode");
     gSceneGroundBakeMapLocation = glGetUniformLocation(gSceneProgram, "uGroundBakeMap");
+    gSceneFloorContactRectLocation = glGetUniformLocation(gSceneProgram, "uFloorContactRect");
+    gSceneFloorContactMaskLocation = glGetUniformLocation(gSceneProgram, "uFloorContactMask");
     gSceneFloorReceiverGroupLocation = glGetUniformLocation(gSceneProgram, "uFloorReceiverGroup");
     gSceneFloorReceiverRectLocation = glGetUniformLocation(gSceneProgram, "uFloorReceiverRect");
     gSceneFloorReceiverMaskLocation = glGetUniformLocation(gSceneProgram, "uFloorReceiverMask");
@@ -1279,6 +1289,7 @@ bool createSceneShader(std::string* error)
         || gSceneMoonStrengthLocation < 0 || gSceneMoonDirectionLocation < 0
         || gSceneCloudOnLocation < 0 || gSceneCloudOffsetLocation < 0
         || gSceneGroundBakeModeLocation < 0 || gSceneGroundBakeMapLocation < 0
+        || gSceneFloorContactRectLocation < 0 || gSceneFloorContactMaskLocation < 0
         || gSceneClipEnabledLocation < 0
         || gSceneClipPlaneLocations[0] < 0 || gSceneClipPlaneLocations[1] < 0
         || gSceneClipPlaneLocations[2] < 0 || gSceneClipPlaneLocations[3] < 0
