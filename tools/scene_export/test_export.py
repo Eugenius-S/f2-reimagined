@@ -2113,6 +2113,44 @@ class WallSidecarTests(unittest.TestCase):
         scene["hiddenWalls"] = [1, 2]
         self.assertFalse(walls3d._house_backs(scene, [atlas], objects, lambda fid: fid))
 
+    def test_house_backs_stop_at_the_nearest_facade_under_a_shared_roof(self):
+        scene = self.sample_scene()
+        roof = np.zeros((100, 100), "<u2")
+        roof[20:26, 20:26] = roof[28:34, 20:26] = 1
+        roof[26:28, 20:23] = 1  # a bridge hides part of the nearer street front
+        scene.update(roof=base64.b64encode(roof).decode(), walls=[], sprites=[])
+        atlas = np.zeros((12, 26 * 48, 4), np.uint8)
+        objects = []
+
+        def panel(name, u, v, vertical=False):
+            i = len(objects)
+            objects.append(SimpleNamespace(fid=f"nec{name:03}.frm"))
+            end = (u, v + 1) if vertical else (u - 1, v)
+            w = 32 if vertical else 48
+            scene["sprites"].append([0, i * 48, 0, w, 12, 0, 0])
+            scene["walls"].append([i, u, v, *end, 0, 1, 0, i, 1, 0.2, -1])
+            atlas[:, i * 48:i * 48 + w] = (name, 0, 0, 255)
+
+        for j in range(6):
+            panel(96, 21 + j, 20)
+            panel(103, 20, 20 + j, True)
+        # The second house is in line with the first through the bridge.
+        panel(30, 23, 34)
+        panel(35, 26, 29, True)
+        bridge = len(objects)
+        for x in range(21, 27):
+            panel(52 + x % 2, x, 26)
+        for y in range(20, 26):
+            panel(60 + y % 3, 26, y, True)
+        backs = walls3d._house_backs(scene, [atlas], objects, lambda fid: fid)
+        self.assertEqual(set(backs[0][0][0, :, 0]), {52, 53})
+        self.assertEqual(set(backs[1][0][0, :, 0]), {60, 61, 62})
+
+        # A stepped facade has no nearer wall across its recessed part.
+        scene["hiddenWalls"] = list(range(bridge, bridge + 3))
+        backs = walls3d._house_backs(scene, [atlas], objects, lambda fid: fid)
+        self.assertEqual(set(backs[0][0][0, :, 0]), {30, 52, 53})
+
     def test_house_backs_do_not_cross_an_alley_beneath_a_connected_roof(self):
         cells = {(x, y) for x in range(10, 20) for y in range(10, 20)
                  if x == 10 or y == 19 or (x != 15 and y not in (15, 16))}
