@@ -1342,6 +1342,16 @@ class RoofEdgeTests(unittest.TestCase):
                 art = self.tile([(0, 1, 0, 1, (100, 75, 50))])
                 runs, patches = write_fringe_art(path, roof, lambda _: art, wall, tile_names=names)
                 self.assertEqual([run[7] for run in runs], [40] * 4)
+                for run in runs:
+                    edge, plane = run[:2]
+                    lip = (run[8] - plane) * (1 if edge % 2 else -1) - 0.1
+                    if family == "wroof":
+                        # At 111 px, the bevel must clear the attached window.
+                        self.assertGreater(lip - 0.05 * 3 / 4, 0.03)
+                        self.assertLess(lip, 0.08)
+                    else:
+                        self.assertAlmostEqual(lip, 0.02)
+                    self.assertLess(run[9], min(1.88, 96 / 51.06858))
                 self.assertEqual({i for i, _, _, *p in patches if p == [13]},
                                  {100 * z + x for z in range(11, 14) for x in range(11, 14)})
                 for support, tiles in ((lambda *a: None, roof), (wall, {i: t for i, t in roof.items() if i != 1313})):

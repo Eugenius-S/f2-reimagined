@@ -1816,6 +1816,12 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
         cells.setdefault(BLANK, np.zeros((cell, cell, 4), np.uint8))
         for i in sorted(group.keys() - textures.keys()):
             patched[i] = BLANK, cells[BLANK]
+        # Warehouse window sheets sit 0.03 outside the slab. Their tops
+        # reach 111 px, three quarters up the 4 px by 0.05 coping bevel.
+        # Keep that bevel in front of the sheets, with the foot still
+        # overlapping the wall by 0.08. Other parapets keep their seat.
+        warehouse = tile_names and any(tile_names[t] == "wroof15.frm" for t in group.values())
+        lip = 0.07 if warehouse else 0.02
         for run, strip in zip(sides, walls):
             edge, plane, start, members = run
             if textures[members[0]][0] >= 14:
@@ -1824,7 +1830,7 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
                 bottom = default_top * TENT_LINTEL / 96
             else:
                 body = wall_of(edge, plane, start, len(members))
-                face = body[edge % 2] + (0.02 if edge % 2 else -0.02)
+                face = body[edge % 2] + (lip if edge % 2 else -lip)
                 bottom = max(0.01, min(body[2], default_top) - 0.08)
             places.append((face, bottom, start, start + len(members)))
             runs.append(run)
