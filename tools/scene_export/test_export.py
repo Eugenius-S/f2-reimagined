@@ -2069,6 +2069,7 @@ class WallSidecarTests(unittest.TestCase):
         # at the last A to keep both kinds in their original order.
         for offset in (32, 0, 8, 24, 16):
             panel("nec008" if offset < 24 else "nec011", offset, 24, 1 if offset < 24 else 2)
+        atlas[6, :40, 1] = 42  # masonry belt at the height of the adjoining window
         panel("nec098", 32, 20, 3)
         panel("nec150", 8, 20, 4)  # existing window
         panel("nec096", 0, 20, 5)
@@ -2079,7 +2080,10 @@ class WallSidecarTests(unittest.TestCase):
         pages, lookup, sprites = walls3d._mirror_back_atlases(scene, [atlas], objects, lambda fid: fid)
         for i, colour in ((7, 1), (6, 4), (5, 2)):
             page, x, y, w, h, *_ = sprites[lookup[i]]
-            self.assertTrue(np.all(pages[page - 1][y:y + h, x:x + w, 0] == colour))
+            back = pages[page - 1][y:y + h, x:x + w]
+            self.assertTrue(np.all(back[..., 0] == colour))
+            if i != 6:
+                self.assertEqual(np.flatnonzero(back[:, 0, 1]).tolist(), [6])
 
     def test_house_backs_prefer_the_same_axis_then_scale_the_other_facade(self):
         scene = self.sample_scene()

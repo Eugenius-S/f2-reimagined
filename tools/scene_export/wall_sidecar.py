@@ -1571,10 +1571,13 @@ def _house_backs(scene, atlas, objects, art_name):
         cap = round((row[6] - row[9]) * projection["hpx"])
         panel = atlas[page][y + cap:y + h, x:x + w]
         # Keep intact columns only, ignoring the bottom pixel stairs.
-        panel = panel[:-3]
-        solid = np.flatnonzero((panel[..., 3] >= 128).all(axis=0))
-        if len(panel) and len(solid) >= max(6, w / 2) and solid[-1] - solid[0] + 1 == len(solid):
-            groups.setdefault((kit, axis), []).append((edge, column, (along, plane, i, name, panel[:, solid])))
+        solid = np.flatnonzero((panel[:-3, :, 3] >= 128).all(axis=0))
+        if len(panel) > 3 and len(solid) >= max(6, w / 2) and solid[-1] - solid[0] + 1 == len(solid):
+            # Extend the foot in place. Stretching the whole panel would
+            # lower horizontal courses relative to the untouched openings.
+            panel = panel[:, solid]
+            panel[-3:] = panel[-4]
+            groups.setdefault((kit, axis), []).append((edge, column, (along, plane, i, name, panel)))
 
     result = {}
     px = abs(projection["squ"][0]), abs(projection["sqv"][0])
