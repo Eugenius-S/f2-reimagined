@@ -664,10 +664,9 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
                 continue;
             }
             const size_t row = static_cast<size_t>(object);
-            // LocalInFlight marks the fitted furniture. Its lower faces have
-            // positive GL normal Y because the exporter swaps height and depth.
+            // Keep the fitted furniture's horizontal surfaces and floor edges.
             if (batch.flyOnly && wallLight[row] == WallLight::LocalInFlight
-                && minY == maxY && batch.vertices[index].depthNormal[1] > 0.0f) {
+                && (minY == maxY || (minY == 0 && (xPlane || zPlane)))) {
                 contacts[row].add({ minX, minZ, maxX, maxZ }, minY);
             }
             const unsigned char plane = xPlane ? 1 : zPlane ? 2 : 3;

@@ -14,21 +14,30 @@ struct WallFace {
 };
 
 struct ContactRect {
-    float x0, z0, x1, z1;
-    float area() const { return (x1 - x0) * (z1 - z0); }
+    float x0 = 50, z0 = 50, x1 = -50, z1 = -50;
+    float area() const { return x1 > x0 && z1 > z0 ? (x1 - x0) * (z1 - z0) : 0; }
+    void include(ContactRect r)
+    {
+        x0 = std::min(x0, r.x0);
+        z0 = std::min(z0, r.z0);
+        x1 = std::max(x1, r.x1);
+        z1 = std::max(z1, r.z1);
+    }
 };
 
-// The flight boxes have horizontal rectangular bottoms. Keep the actual
-// floor contacts and the broadest low overhang, after the exporter fits rows.
+// The broadest low horizontal face covers the seat, including single
+// sheets. Closed supports have soles. Open painted sides end at the feet.
 struct FloorContact {
     std::vector<ContactRect> feet;
-    ContactRect overhang = {};
+    ContactRect overhang, base;
 
     void add(ContactRect rect, float height)
     {
         if (rect.x0 < -50 || rect.z0 < -50 || rect.x1 > 50 || rect.z1 > 50
-            || rect.area() <= 0 || height < 0 || height > 0.4f) return;
+            || height < 0 || height > 0.4f) return;
         if (height == 0) {
+            base.include(rect);
+            if (rect.area() == 0) return;
             // Both triangles of a box face have the same bounds.
             if (!feet.empty() && feet.back().x0 == rect.x0 && feet.back().z0 == rect.z0
                 && feet.back().x1 == rect.x1 && feet.back().z1 == rect.z1) return;
@@ -48,18 +57,12 @@ struct FloorContactMap {
 
     FloorContactMap(const std::map<std::size_t, FloorContact>& objects, const std::vector<WallFace>& walls)
     {
-        ContactRect bounds = { 50, 50, -50, -50 };
+        ContactRect bounds;
         for (const auto& entry : objects) {
             const FloorContact& object = entry.second;
-            if (object.feet.empty()) continue;
-            auto include = [&](ContactRect r) {
-                bounds.x0 = std::min(bounds.x0, r.x0);
-                bounds.z0 = std::min(bounds.z0, r.z0);
-                bounds.x1 = std::max(bounds.x1, r.x1);
-                bounds.z1 = std::max(bounds.z1, r.z1);
-            };
-            for (auto foot : object.feet) include(foot);
-            if (object.overhang.area() > 0) include(object.overhang);
+            if (object.base.area() == 0) continue;
+            bounds.include(object.base);
+            bounds.include(object.overhang);
         }
         if (bounds.x1 <= bounds.x0) return;
         constexpr int margin = 10;
@@ -71,8 +74,16 @@ struct FloorContactMap {
 
         for (const auto& entry : objects) {
             const FloorContact& object = entry.second;
-            if (object.feet.empty()) continue;
-            const auto centre = object.overhang.area() > 0 ? object.overhang : object.feet.front();
+            if (object.base.area() == 0) continue;
+            const auto centre = object.overhang.area() > 0 ? object.overhang : object.base;
+            if (object.feet.empty()) {
+                // Do not stamp solid stripes across the cutouts between legs.
+                for (float x : { object.base.x0, object.base.x1 }) {
+                    for (float z : { object.base.z0, object.base.z1 }) {
+                        stamp({ x, z, x, z }, centre, walls, 0.0f, 0.095f, 150);
+                    }
+                }
+            }
             for (auto foot : object.feet) stamp(foot, centre, walls, 0.0f, 0.08f, 150);
             if (object.overhang.area() > 0) stamp(centre, centre, walls, 0.09f, 0.19f, 90);
         }
