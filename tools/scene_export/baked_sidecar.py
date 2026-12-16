@@ -57,7 +57,8 @@ def glass_sheet(row, obj):
     return len(row) >= 11 and row[10] == 0 and getattr(obj, "flags", 0) & 0xFC000 == 0x20000
 
 
-def baked_objects(scene, map_objects, live_boards=frozenset(), fixed_frms=frozenset(), art_name=None, local_light=()):
+def baked_objects(scene, map_objects, live_boards=frozenset(), fixed_frms=frozenset(), art_name=None, local_light=(),
+                  flight_parts=()):
     """Entries (tile, fid, mode, du, dv, dz). map_objects is the elevation's
     object list in map file order (the rows' serial numbers); live_boards are
     scene.boards rows the engine keeps drawing as cards (they animate); fixed_frms
@@ -86,6 +87,12 @@ def baked_objects(scene, map_objects, live_boards=frozenset(), fixed_frms=frozen
     forced = {row[3] for row in scene.get("props") or [] if len(row) > 14 and row[14] and row[3] >= 0}
     forced |= set(scene.get("flyBoards") or [])       # only the fly camera's solids stand for these
     replaced |= set(scene.get("flyBoards") or [])     # (a detail of a joined thing names no props row)
+    if scene.get("forms") and flight_parts:
+        # Anonymous group solids keep their cards in this game view. Only
+        # their matched flight mesh replaces those cards, even on tent maps.
+        joined = {i for i, row in enumerate(boards) if row[5] in flight_parts} - replaced
+        forced |= joined
+        replaced |= joined
     # A live card a fly-only solid stands for (a locker's closed box): the game's
     # view keeps the card, flight skips it for the solid. Other live boards keep
     # no entry: their cards draw and animate in both cameras, as they always did.

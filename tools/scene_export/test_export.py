@@ -3104,6 +3104,17 @@ class BakedSidecarTests(unittest.TestCase):
         }
         return scene, objects
 
+    def test_grouped_table_on_a_form_map_keeps_its_cards_only_in_the_game(self):
+        scene, objects = self.sample()
+        scene.update(forms=[[1]], props=[[0, 1, 1, -1]])
+        before = baked_objects(scene, objects)
+        after = baked_objects(scene, objects, flight_parts={2, 3}, local_light={2})
+        self.assertEqual([row for row in after if row[0] not in (300, 400)], before)
+        self.assertEqual([row[2] for row in after if row[0] in (300, 400)],
+                         [BAKED_FLY_SKIP | LOCAL_LIGHT, BAKED_FLY_SKIP])
+        scene["forms"] = []
+        self.assertEqual(baked_objects(scene, objects, flight_parts={2, 3}), baked_objects(scene, objects))
+
     def test_walls_and_solids_are_skipped_and_things_on_them_lifted(self):
         scene, objects = self.sample()
         entries = baked_objects(scene, objects)

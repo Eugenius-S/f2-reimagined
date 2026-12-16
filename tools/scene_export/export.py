@@ -850,7 +850,8 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
     wall_data = decode_wall_sidecar(wall_payload)
     locally_lit = builder.seats.keys() | builder.tables.meshes.keys()
     baked_payload = encode_baked_sidecar(baked_objects(scene, builder.map.objects[elevation], live_boards,
-                                                     FIXED_CARD_FRMS, gf.art.name, local_light=locally_lit))
+                                                     FIXED_CARD_FRMS, gf.art.name, local_light=locally_lit,
+                                                     flight_parts=builder.tables.members))
     (out_dir / "baked.bin").write_bytes(baked_payload)
     baked_count = len(decode_baked_sidecar(baked_payload))
     projection_payload = encode_projection_sidecar(scene)

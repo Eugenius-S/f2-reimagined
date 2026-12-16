@@ -115,8 +115,6 @@ def fit(builder):
     lifted = {row[0] for row in builder.lifts}
     decals = {row[4]: i for i, row in enumerate(builder.decals)}
     combined = [set(group) for group in builder.prop_members if len(group) > 1]
-    # In scenes with forms only named props suppress their source cards.
-    replaced = {row[3] for row in builder.props} | builder.forced_boards
 
     def add(obj, frm, order, board=None):
         if obj.obj_type not in (ids.OBJ_TYPE_ITEM, ids.OBJ_TYPE_SCENERY) or frm.frame_count != 1 or frm.direction_count != 1:
@@ -127,8 +125,6 @@ def fit(builder):
             parts[name, piece.x, piece.y] = piece
 
     for board, (obj, frm, order) in enumerate(builder.card_info):
-        if builder.forms and board in hidden and board not in replaced:
-            continue
         if board not in lifted and board not in builder.set_boards:
             add(obj, frm, order, board)
     for face, frm, _ in builder.panels:
@@ -231,7 +227,9 @@ def material(profile, index, rgba):
         cut[~connected] = 0
         solid = cut.copy()
     for a, b, c, d in CLUTTER.get((profile.kind, profile.size[0]), ()):
-        solid[b:d, a:c] = 0
+        # A one-pixel fringe of the bottle extends beyond its central strip.
+        margin = int(profile.kind == "bottle")
+        solid[b-margin:d, a-margin:c+margin] = 0
     filled = seating.material(solid, "solid") if solid[..., 3].any() else rgba.copy()
     for fx, fy in profile.feet:
         # Keep a continuous central strip, including the dark tips of legs.
@@ -368,7 +366,7 @@ def faces(proj, profile, sprite, u, v):
                 if across:
                     l, r = -r, -l
                 block = bounds(l+.025, r-.025, -b+.03, b-.03)
-                patch = (3, 22, 14, 40) if across else (39, 39, 59, 54)
+                patch = (4, 31, 13, 42) if across else (39, 39, 59, 54)
                 for i, quad in enumerate(box(block, base, low, patch)):
                     if i >= 2:
                         corners = (edge(start), edge(stop)) if i == (4 if across else 3) else end
@@ -381,7 +379,7 @@ def faces(proj, profile, sprite, u, v):
             if kind == "desk":
                 for start in (-a+.02, a-.06):
                     yield from box(bounds(start, start+.04, -b+.02, b-.02), 0, low,
-                                   (3, 22, 14, 40) if across else (39, 39, 59, 54))
+                                   (4, 31, 13, 42) if across else (39, 39, 59, 54))
         elif kind == "plinth":
             patch = (35, 58, 44, 62) if across else (28, 60, 34, 65)
             yield from box(bounds(-a*.78, a*.78, -b*.78, b*.78), 0, 3, patch)
