@@ -1,11 +1,133 @@
 # 338. Recurring seating
 
+## Review corrections on 90f2d223a
+
+[Lighting](lights.jpg) and [complete rows](rows.jpg) compare the original
+PR build on the left with the revised build on the right. Each pair
+uses the same camera, light, scale and crop. All measurements in this
+section compare these two builds unless indicated.
+
+- Previous code 085c510ebf8159ea5c387348bec29d3b9bcb9b4b, exporter 1.23.0.
+  Release SHA-256
+  b21547de74c558c7a342b5e622633cafa52b8d5909692377311d1f6034f1bdf6.
+- Revised code 90f2d223a3348ac0c25ec31080d254da601992e5, exporter 1.23.1.
+  Release SHA-256
+  51f97869ce2d20cca4edcb7b981ada9660360368413df9faea0bc25d3602cd3c.
+  Exporter tests 215/215. CTest passed 39/39 on the full rerun. On
+  the first run launcher_text_ui_tests could not remove a temporary
+  lock file on Windows.
+
+### Mesh and light checks
+
+Baked format 9 adds a local lighting bit for the exported seat meshes.
+The loader checks the wall table before applying the bit. It keeps
+the shadow flag separate. Other flight-only solids keep their old
+lighting. The old Flat card of char03 still yields only to a mesh
+owned by the same object in flight.
+
+Exported all elevations of ABBEY, ARTEMPLE, BROKEN1, DENBUS1,
+DEPOLVA, EPAMAIN2, GECKPWPL, GECKSETL, KLACANYN, KLADWTWN, KLAGRAZ,
+KLAMALL, KLARATCV, KLATOXCV, KLATRAP, MBCLOSE, MODINN, MODMAIN,
+SFELRONB, SFSUB and VAULT15. Read baked.bin and walls.bin independently.
+Of 35,125 baked entries in 38 scenes, 625 had LOCAL_LIGHT. Every one
+matched the placement list, tile, FID and expected flight triangle
+count. They cover all 63 variants, including 228 hidden boards, ten
+hidden panels, 180 objects with separate regular and flight triangles
+and 99 sharing a hex with another object. Categories overlap. No
+orphan flags. The modes were 444 FlySkip, 180 Skip and one Flat.
+In the 36 scenes with previous exports, clearing that bit reproduced
+the previous object modes. Per-object triangle counts by camera
+also matched, including 23,223 non-seat rows, 276 of them flight-only.
+
+For all 2,854 placed views, read each installed map and FRM, reconstruct
+the ground anchors with instance offsets and compare horizontal bounds
+of the actual component vertices in pairs on each elevation. This is a
+geometry check outside the renderer. It found 47 positive-area overlaps
+before and zero after. The old counts were 27 char05, 15 pue01, one
+necpew1, one tempsf04 and three mixed pairs. The layout narrows 41
+couch sections, 32 pews and two stone benches. Each keeps its centre
+and leaves half a 64th of a square at the nearest joint. On KLADWTWN
+18273, 18473 and 18673 that changes the width from 54 to 31.5 for a
+spacing of 32. The two chairs on MODINN 20502 (e0 and e1) had identical
+centres. These pairs and the close pair on MBCLOSE 24286 and 24486
+split their displacement equally in flight. Logical positions stay put.
+This check concerns seat-to-seat overlaps only.
+
+### Revised captures
+
+Run the isolated dev snapshot at 1536 by 960 with Still,
+SkipScriptBlocking and Tour. All entries below are e0, each shot at
+ambient 16384 and again at 65536. The stop fields after each tile give
+solo radius, turn in degrees and distance. Discard startup frames.
+
+| Map | Tour stops |
+| --- | --- |
+| KLADWTWN | 18473:1:-42/48/138:4.8, 18473:2:-12:5, 18515:0:48/138:3, 14087:0:48:3, 20937:0:48:3 |
+| BROKEN1 | 15448:0:48:3, 15448:2:-42:4.6, 13853:0:48:3 |
+| DENBUS1 | 21503:0:48:3, 21503:2:138:4.6, 26958:0:48:6 |
+| MODINN | 20502:0:-42/48:3.5, 20502:1:138:4.6 |
+| MBCLOSE | 24286:1:-42/48:4 |
+| ARTEMPLE | 20100:0:48:3, 20100:2:-42:5 |
+| EPAMAIN2 | 26741:2:-42/48/138:5.8 |
+| SFELRONB | 10310:2:48/138:5.8 |
+
+Checked metadata and RGB pixels on 52 matched pairs. At low ambient
+20 of 26 changed. At full ambient 14 of 26 changed, all on maps with
+resized or separated seats in view. The six controls per light level
+matched exactly, including the crate, two stove views, a car and two
+ARTEMPLE views. The six lighting-only views matched at full ambient.
+In dim light the mean 8-bit luma over pixels that changed at +48
+fell from 54.50 to 36.89 for char03 and from 52.00 to 24.85 for
+chr5000. The ss109 near a warm light changed hue while retaining
+almost the same luma (69.13 to 69.20). MBCLOSE is partly obscured by
+rocks. The pew rows are easier to see at full light. Furniture shadow
+work is separate.
+
+### Camera and click checks after revision
+
+At KLADWTWN/e0 18515, the regular and Classic images matched both the
+previous PR and main pixel for pixel. The regular angle includes a wall
+in front of the target, so it verifies the camera and occlusion only.
+
+Used the game's existing click probe on KLADWTWN/e0 at 1536 by 960,
+ambient 65536. It checks critters and then clicks a floor hex four steps
+southeast of the supplied hero tile. At view 18515 the probe reported
+five critters hit, two hidden and none missed. With the hero placed on
+17715 it aimed at 18515, the cell of char03. The forced start coincides
+with a wall. With the hero on 17915 it aimed at nearby 18715. At view
+24678 and hero 25075 it aimed at 25875 and reported nine critters hit,
+two hidden and none missed. In all three cases both builds returned
+cursor tile -1 and the hero stayed put. The logs agreed except for
+transient busy frames on the first run. This exercise does not prove
+movement or a direct object pick on the chair. Picking was unchanged.
+
+### Revised tour and timing
+
+[Standard tour against main](changed.jpg). Repeated the same three-map
+selection and turns described below with build/seat-rev. The stamped
+main captures were reused and all 36 revised views were fresh. Six
+KLAMALL views and eight MODMAIN views differed from main, at the same
+seven spots. ARTEMPLE matched main. Compared directly against the
+previous PR frames, all 36 matched exactly. These wide views do not
+exercise the specific dim-room and seating-row cases above.
+
+Repeated the BROKEN1 frame log procedure below for the two PR builds.
+The previous and revised sets of 240 frames averaged 16.411 and
+16.370 ms. The p95 values were 17.322 and 17.306 ms. Maxima were
+18.930 and 17.993 ms. System CPU load was 81% and 83.5%, respectively.
+This noisy pair cannot establish a performance improvement or regression.
+
+## Initial implementation evidence on 085c510eb
+
+The remaining comparisons below predate the review corrections.
+They compare 5c65b3770 with 085c510eb.
+
 [Chairs](chairs.jpg) and [benches, booths and couches](benches.jpg)
 show matched crops at -42 and +138 degrees. Each angle has its own
 before and after pair. [Eight additional variants](profiles.jpg) use the
-new build at -42 and +48. [Standard tour](changed.jpg).
+new build at -42 and +48. The original standard tour is summarized below.
 
-## Scope and rule
+### Scope and rule
 
 Count one placement per map, elevation and map-file serial, including
 repeated art. Count each static scenery FRM used at least twice as one
@@ -37,7 +159,7 @@ supplied an anonymous box also retains the link to any copy trimmed
 against a neighbour. This prevents either the sheet or its fitted
 box from standing behind a new pew.
 
-## Coverage checks
+### Coverage checks
 
 Read the installed maps and their FRMs. Run SceneBuilder.build_tiles
 and build_objects on elevations containing the selected art, without
@@ -72,7 +194,7 @@ placements covering all 63 FRMs. Unit tests check closed components,
 outward winding, UV bounds, retained regular geometry, material fills
 and the relationship between panels and cut copies.
 
-## Reproduction
+### Reproduction
 
 - Base 5c65b3770235c041e87c7b718c424b4c0da041e0, exporter 1.22.0.
   Verified roof survey binary, SHA-256
@@ -125,7 +247,7 @@ frames and damaged lounge chairs. The shapes simplify upholstery,
 round base rims and torn trim. Review individual rooms for nearby
 furniture, clutter and wall intersections. Owner fly-through pending.
 
-## Standard tour
+### Standard tour
 
 Run tools/tour/tour.py with --maps klamall,modmain,artemple and
 --reuse against the matching before and after trees. At -45, 0
@@ -137,7 +259,7 @@ ground shadows. Use the dedicated pairs above to inspect seats.
 The unrestricted tour stopped at an unexported NEWR1. These counts
 cover only the three named maps. Full regression remains with Main.
 
-## Frame timing
+### Frame timing
 
 Run dev-snapshot.ps1 with frame_log=1 and no Still on BROKEN1/e0,
 view 15448, hero 15450. Use flight turn 38, pitch 42, distance 6,
