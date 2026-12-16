@@ -2228,6 +2228,26 @@ class WallSidecarTests(unittest.TestCase):
                 base = np.asarray(sides)[:, 0, :2]
                 self.assertTrue((np.ptp(base, axis=0) < np.ptp(np.asarray(top)[:, :2], axis=0)).all())
 
+    def test_rear_pedestal_back_meets_seat_after_alpha_cutout(self):
+        proj = Projection(self.sample_scene()["proj"])
+        # Opaque spans of both FRMs from 19 to 10 pixels above the floor anchor.
+        spans = [(2, 26), (2, 26), (3, 27), (4, 26), (4, 25),
+                 (5, 23), (6, 19), (7, 17), (8, 15), (8, 12)]
+        for name in ("chrb000", "bvs06"):
+            with self.subTest(art=name):
+                profile = seating.SEATS[name]
+                w, h = profile.size
+                alpha = np.zeros((h, w), bool)
+                for y, (left, right) in enumerate(spans, profile.floor[1] - 19):
+                    alpha[y, left:right + 1] = True
+                faces = seating.faces(proj, profile, (0, 9, 10, w * 2, h, 0, 0), 10, 10)
+                seat, back = np.asarray(next(faces)), np.asarray(next(faces))
+                np.testing.assert_array_equal(seat[:2, :3], back[:2, :3])
+                for face in (seat, back):
+                    uv = np.linspace(face[0, 3:], face[1, 3:], 500)
+                    x, y = (uv - (9, 10)).astype(int).T
+                    self.assertTrue(alpha[y, x].all())
+
     def test_all_seats_are_grounded_and_solid_components_are_closed(self):
         proj = Projection(self.sample_scene()["proj"])
         for name, profile in seating.SEATS.items():

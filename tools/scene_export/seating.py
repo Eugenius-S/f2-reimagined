@@ -279,6 +279,9 @@ def faces(proj, profile, sprite, u, v, width=None):
                         sy + my + scale * (p[4] - sy - cy + seat)) for p in cushion]
         # A single back, with the same painted cutouts from either side.
         back = [cushion[0], cushion[1], point(x, -y, top), point(-x, -y, top)]
+        if profile.kind == "pedestal" and profile.front == "-u":
+            # The rounded back curves inside the projected seam in both FRMs.
+            back[:2] = [p[:3] + (p[3] + 2, p[4] - 2) for p in back[:2]]
         yield back
         yield back[::-1]
         arm = ARM_STRIPS.get((profile.kind, profile.front))
