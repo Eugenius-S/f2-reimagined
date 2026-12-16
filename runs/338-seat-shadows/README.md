@@ -1,5 +1,49 @@
 # 338. Floor contact under flight seating
 
+## Review correction on c94b5ada9662c3d9e817a46ab0f423844c140046
+
+[Sunlit scene with the beam assembly and chairs](composite.jpg).
+BROKEN1 e0, tile 19496, +138 degrees. Main is on the left, the
+initial contact build in the middle and the fix on the right.
+The floor mask was replacing the composite verdict texture on unit 11.
+Resetting the floor rectangle did not restore the verdicts for subsequent
+draws. Floor contact now uses unit 12 throughout.
+
+Release SHA-256
+d80483d03bf28aad65bb5e28b045c2e0174941c4015d8b2d1f42e2a2a52a29e4.
+The corrected captures report c94b5ada9. The first incremental link
+still reported the prior revision. Rebuilt the four object files that
+read the version header and repeated both capture sequences on the
+final executable. The first CTest run on the intermediate link failed
+launcher_text_ui_tests with an empty voice list in both languages.
+The launcher lock tests passed. The final Release build passed the full
+CTest suite, 40/40 including launcher_text_ui_tests. No launcher files
+were changed.
+
+Use the same cache, main and initial flight executables listed below.
+Capture all three builds on BROKEN1 e0, Still, SkipScriptBlocking,
+1536 by 960, scale 2, ambient 65536, SunShadows, Hour 12. No initial
+Solo. Each list follows the regular view. Tour stops are tile, radius,
+turn and distance.
+
+- ViewTile 11877, HeroTile 11879. Use 11877:-1:0/48:7,
+  11877:14:0:7, 11702:18:-42:7, 18684:15:0:6 and 14740:8:48:5.
+- ViewTile 19887, HeroTile 19889. Use 19887:18:48/138:8 and
+  19496:10:0/138:6.
+
+Across ten flight views, 316,882 pixels brightened incorrectly in the
+initial build. Every one matched main after the fix. The 16,758
+darkened floor pixels stayed identical to the initial build. The two
+regular views matched across all three builds. In the illustrated
+view, 62,725 pixels recovered their original shade and 2,331 floor
+pixels kept the new contact. The corrected build had no brighter
+pixels than main.
+
+## Initial checks on 077f3adc7
+
+The following sheets, tour, broad comparisons and timing predate the
+texture unit correction. The focused checks above cover the final build.
+
 [SS112 in the Abbey](ss112.jpg) shows the original painted card in the
 ordinary game camera, then the same flight view before and after the
 floor change. The left column uses a nearest-neighbour enlargement.
