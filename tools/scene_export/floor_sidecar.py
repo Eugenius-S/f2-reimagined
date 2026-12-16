@@ -15,7 +15,7 @@ CELL_OUTER_SIZE = CELL_SIZE + 2 * CELL_MARGIN
 HEADER = struct.Struct("<4s8H")
 FLOOR_BYTES = GRID_WIDTH * GRID_HEIGHT * 2
 FRINGE_ENTRY = struct.Struct("<8H4f")  # wall-top run: edge 0-3, plane, start, count (tiles), its strip rect in roof_fringe.png: x, y, width, height, then its wall: outer face plane (tiles), top (GL height), band span lo, hi along the line (tiles)
-PATCH_ENTRY = struct.Struct("<4H")  # square index, x, y in roof_fringe.png, profile (0 flat, 1 bevel, 2-3 storeys, 4-9 gable columns, 10 parapet, 11 wall cap, 12 contact)
+PATCH_ENTRY = struct.Struct("<4H")  # square index, x, y in roof_fringe.png, profile (0 flat, 1 bevel, 2-3 storeys, 4-9 gable columns, 10 parapet, 11 wall cap, 12 contact, 13 low parapet, 14-17 tent columns)
 
 
 def cell_content_rect(cell, image_size):
@@ -100,7 +100,7 @@ def encode_floor_sidecar(scene, fringe=(), patches=(), water=None, water_color=N
     for index, x, y, *profile in patches:
         if not 0 <= index < GRID_WIDTH * GRID_HEIGHT or not roof[index]:
             raise ValueError("roof patch entry is not a roof square")
-        if profile and (len(profile) != 1 or not 1 <= profile[0] <= 12):
+        if profile and (len(profile) != 1 or not 1 <= profile[0] <= 17):
             raise ValueError("unknown roof patch profile")
         trailer += PATCH_ENTRY.pack(index, x, y, profile[0] if profile else 0)
     if water is not None:
@@ -166,7 +166,7 @@ def decode_floor_sidecar(data):
     patches = []
     for i in range(patch_count):
         entry = PATCH_ENTRY.unpack_from(data, patches_at + 2 + i * PATCH_ENTRY.size)
-        if entry[3] > 12:
+        if entry[3] > 17:
             raise ValueError("unknown roof patch profile")
         patches.append(entry if entry[3] else entry[:3])
     water = list(data[body_end + 3:body_end + 3 + GRID_WIDTH * GRID_HEIGHT]) if version >= 7 else None
