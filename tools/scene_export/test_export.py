@@ -1652,6 +1652,35 @@ class WallSidecarTests(unittest.TestCase):
         self.assertIn((10.24, 9.86), top)
         self.assertIn((13.7, 13.84), top)
 
+    def test_tent_far_wall_has_lining_behind_the_inside_picture(self):
+        scene = self.sample_scene()
+        proj = walls3d.Projection(scene["proj"])
+
+        def panel(z, direction, dim=0):
+            return [dim, [0, direction, 0], [1, z, 0.0, 4, z, 0, 4, z, 1, 1, z, 1], 0]
+
+        # fp.tents puts a second picture just inside the far wall.
+        # Its transparent areas must reveal the reversed hide underneath.
+        near = [0, 0, 0, [panel(1, -1), panel(1, 1, 0.55), panel(5, 1)]]
+        far = [1, 0, 0, [panel(1.01, 1)]]
+        fly = walls3d._Batches()
+        walls3d._tent_skins(fly, proj, scene["sprites"], [(100, 100)], [(1, 1, near, far)])
+
+        # At the top of the wall, sample through the two sprites. Only
+        # sprite zero (the opaque hide) has atlas u below 0.2.
+        hits = []
+        for tri in np.reshape(fly[0], (-1, 3, walls3d.FLOATS)):
+            xyz = tri[:, :3] + [50, 0, 50]
+            if xyz[0, 2] > 2:
+                continue
+            weights = np.linalg.solve(np.vstack((xyz[:, :2].T, np.ones(3))), [2.5, 74.5 / proj.hpx, 1])
+            if min(weights) >= 0:
+                inward = np.cross(xyz[1] - xyz[0], xyz[2] - xyz[0])[2] < 0
+                hits.append((inward, weights @ tri[:, 3] < 0.2, weights @ xyz[:, 2]))
+        self.assertCountEqual([(inside, hide) for inside, hide, _ in hits],
+                              [(False, True), (True, True), (True, False)])
+        self.assertGreater(next(z for _, hide, z in hits if not hide), max(z for _, hide, z in hits if hide))
+
     def test_flat_wall_needs_a_matching_end_and_must_leave_doors_open(self):
         builder = export.SceneBuilder.__new__(export.SceneBuilder)
         builder.gf = SimpleNamespace(protos={1: SimpleNamespace(flags_ext=0x08000000)},

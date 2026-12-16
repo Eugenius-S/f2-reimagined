@@ -1890,17 +1890,17 @@ def _tent_skins(fly, proj, sprites, pages, skins):
     back, front, left_edge, right_edge = TENT_EDGES
     for a, b, near, far in skins:
         # The outer faces of the two long walls and both gables use
-        # the near picture. The far picture supplies the inside lining.
+        # the near picture. Its reverse lines both far walls under the
+        # inset picture, which has transparent margins below the eaves.
         top = np.array([p for dim, n, xyz, _ in near[3] if not dim and len(xyz) == 12
                         for p in np.reshape(xyz, (-1, 3)) if p[2] > 0.5])
         lo, hi = top[:, :2].min(axis=0), top[:, :2].max(axis=0)
         for sprite, u, v, faces in (near, far):
             page, x, y, w, h = sprites[sprite][:5]
             left, upper = proj.ground_to_px(u, v)
-            for dim, normal, xyz, shows in faces:
-                # The gable is part of the liftable roof. Leave out the
-                # donor's horizontal dirt skirt and duplicate inner skin.
-                if len(xyz) != 12 or abs(normal[2]) > 0.9 or (dim and max(normal[:2]) > 0):
+            for _, normal, xyz, shows in faces:
+                # Skip the liftable gable and the horizontal dirt skirt.
+                if len(xyz) != 12 or abs(normal[2]) > 0.9:
                     continue
                 corners = []
                 for point, source in zip(np.reshape(xyz, (-1, 3)), np.reshape(shows or xyz, (-1, 3))):
