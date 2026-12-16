@@ -103,3 +103,9 @@ Open: Apply the same-building exterior rule to all house families. PR #642 handl
 Done: [Contact patches under open and solid seats](../runs/338-seat-shadows/README.md). The floor follows fitted supports in flight and uses the stronger of the two shadows where they overlap.
 Check: Verified 467 objects in 18 scenes. Regular and Classic matched on 24 pairs. Reviewed 66 flight and 36 tour pairs. CTest 40/40, exporter 218/218. Timing was noisy.
 Next: Apply the same-building rule to mixed and uniform exterior walls. Continue using original art on simple furniture shapes.
+
+### 2026-12-16 gpt, exterior wall runs
+
+Done: [Exterior examples, selection rules and exceptions](../runs/338-house-backs/README.md). Matched 6,901 rear rows on 62 maps to their street panels. Kept uniform runs uniform and used the visible mix on varied runs. Restricted selection on shared roofs after checking two neighboring buildings in NEWR4.
+Check: All 14 regular and Classic comparisons, 6,239 masks and eight street crops matched. Checked 37 sections on the two corrected walls. CTest 40/40 and exporter 222/222.
+Next: 483 lining rows lack a reliable source. Keep these and unsupported wall cuts separate from verified coverage. Continue with simple sprite-based tables and other furniture following the revised seating example.
