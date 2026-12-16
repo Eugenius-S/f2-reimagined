@@ -26,6 +26,7 @@ from baked_sidecar import (ENTRY as BAKED_ENTRY, GL_MAP_OFFSET, HEADER as BAKED_
                            baked_objects, decode_baked_sidecar, encode_baked_sidecar)
 import export
 import seating
+import table_models
 from export import MAP_GROUPS, RP_MAPS, MapFile, ReadOnlyGameFiles, choose_source, main, parse_args, patch_paths, scene_directory, stale_reason, validate_output_contents
 from floor_sidecar import HEADER, MAGIC, VERSION, cell_content_rect, decode_floor_sidecar, encode_floor_sidecar
 from roof_fringe import (tent_roofs, _upper_footprint, boundary_edges, components_of, donor_tiles, inner_edge, cut_to_walls, own_strip, donate, foot_cover, lay_donor, roof_sides, whole_sides, BELT_LAP, BELT_ROWS, EDGE_ROWS, STRIP_ROWS, belt_art, compose_band, is_fringe, outward, resolve_runs, runs_of,
@@ -2236,6 +2237,111 @@ class WallSidecarTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside scene.pages"):
             encode_wall_sidecar(scene)
 
+    def test_tables_keep_the_game_drum_and_leave_no_stem_card_in_flight(self):
+        scene = self.sample_scene()
+        scene.update(walls=[], doors=[], boards=[[0, 10, 10, 1, 0, 0]], hidden=[0],
+                     props=[[0, 10, 10, 0, 1, 10, 10, .3, .14, .3, .45, .45, .45]],
+                     rests=[[0, 10, 10, 0, .30, 0], [0, 10, 10, .45, 0, 0]],
+                     sprites=[[0, 1, 1, 38, 39, -18, -30], [0, 1, 45, 76, 39, -18, -30]])
+        profile = table_models.TABLES["tbl2000"]
+        fit = table_models.Fit({0: (profile, 1, 10, 10)}, {0}, {0}, {0, 1})
+        obj = SimpleNamespace(tile=1234, fid=2 << 24)
+
+        def vertices(tables):
+            data = encode_wall_sidecar(scene, map_objects=[obj], tables_fit=tables)
+            batches = decode_wall_sidecar(data)["batches"]
+            return ([v for b in batches if not b["fly_only"] for v in b["vertices"]],
+                    [v for b in batches if not b["game_only"] for v in b["vertices"]])
+
+        game, flight = vertices(fit)
+        # Shared sides move to the game-only batch. Preserve each full
+        # triangle, including winding, owner, depth and texture coordinates.
+        def triangles(rows):
+            return sorted(rows[i:i+3] for i in range(0, len(rows), 3))
+        self.assertEqual(triangles(game), triangles(vertices(None)[0]))
+        self.assertTrue(game and flight)
+        self.assertTrue(all(v[8] == 0 and v[4] >= .45 for v in flight))
+        self.assertEqual(min(v[1] for v in flight), 0)
+        self.assertAlmostEqual(max(v[1] for v in flight) * scene["proj"]["hpx"], 22, places=4)
+
+    def test_table_profiles_stay_in_their_atlas_and_rest_on_the_floor(self):
+        proj = Projection(self.sample_scene()["proj"])
+        for name, profile in table_models.TABLES.items():
+            with self.subTest(name=name):
+                w, h = profile.size
+                sprite = (0, 13, 17, 2*w, h, -w//2, -h)
+                mesh = np.asarray(list(table_models.faces(proj, profile, sprite, 10, 10)))
+                self.assertEqual(mesh.shape[1:], (4, 5))
+                self.assertTrue(np.isfinite(mesh).all())
+                self.assertEqual(mesh[..., 2].min(), 0)
+                self.assertTrue(np.all((mesh[..., 3] >= 13.5) & (mesh[..., 3] <= 13+2*w-.5)))
+                self.assertTrue(np.all((mesh[..., 4] >= 17.5) & (mesh[..., 4] <= 17+h-.5)))
+                self.assertTrue(np.any(np.isclose(mesh[..., 2] * proj.hpx, profile.height)))
+                if profile.feet:
+                    self.assertEqual(len(mesh[6:10]), 4)
+                    self.assertTrue(np.all(mesh[6:10, :2, 2] == 0))
+                    index = np.ones((h, w), np.uint8)
+                    rgba = np.full((h, w, 4), 255, np.uint8)
+                    tex = table_models.material(profile, index, rgba)
+                    self.assertEqual(tex.shape, (h, 2*w, 4))
+                    self.assertTrue(tex[:, w:, 3].all())
+                    for x, y in profile.feet:
+                        self.assertTrue(tex[y, x, 3])
+                    self.assertFalse(tex[h-2, w//2, 3])
+
+    def test_table_plinth_uses_dark_metal_above_a_separate_bright_foot(self):
+        proj = Projection(self.sample_scene()["proj"])
+        for name in ("tblmetl2", "tblmetl4", "tblrust2", "tblrust4"):
+            with self.subTest(name=name):
+                profile = table_models.TABLES[name]
+                w, h = profile.size
+                sprite = (0, 0, 0, 2*w, h, 0, 0)
+                mesh = np.asarray(list(table_models.faces(proj, profile, sprite, 0, 0)))
+                # All four frames have dark metal inside the top, black
+                # shadow below it and a bright strip near the floor.
+                uv = mesh[..., 3:].astype(int) - (w, 0)
+                foot, upright = uv[6:12], uv[12:]
+                self.assertGreaterEqual(foot[..., 1].min(), 54)
+                self.assertTrue(np.all(upright.min(axis=(0, 1)) >= (34, 13)))
+                self.assertTrue(np.all(upright.max(axis=(0, 1)) <= (65, 27)))
+
+    def test_table_halves_require_their_exact_seam_and_static_paint(self):
+        from fp import props
+        objects = [SimpleNamespace(tile=1200+i, fid=i, obj_type=2, flags=0) for i in range(4)]
+        frame = SimpleNamespace(frame_count=1, direction_count=1)
+        names = ["ltable3.frm", "ltable4.frm", "tbl1000.frm", "tbl2000.frm"]
+
+        positions = [(0, 0, 43, 61), (43, 1, 62, 86), (50, 0, 50, 48), (5, 2, 38, 39)]
+
+        def piece(obj, frm, order, board):
+            x, y, w, h = positions[order]
+            return props.Piece(obj, np.ones((h, w), np.uint8), np.full((h, w, 4), 255, np.uint8),
+                               x, y, order, "table", board=board)
+
+        cards = [(obj, frame, i) for i, obj in enumerate(objects)]
+        builder = SimpleNamespace(gf=SimpleNamespace(art=SimpleNamespace(name=names.__getitem__)),
+                                  serial={id(obj): i for i, obj in enumerate(objects)}, piece=piece, forms=[],
+                                  hidden=[0, 1], props=[], lifts=[[2, 0, 0, .2]], decals=[], prop_members=[(0, 1)],
+                                  rest_members={3: (0, 1), 5: (2,)}, card_info=cards, set_boards=set(), panels=[],
+                                  things=[], decal_info=[], sprites=[], sprite=lambda *args: 0,
+                                  fly_sprites=set(), forced_boards=set(), occupied_tops={3: {23 / donor_proj.HPX}},
+                                  anchor=lambda obj: (10, 10))
+        fit = table_models.fit(builder)
+        self.assertEqual(set(fit.meshes), {0, 3})
+        self.assertEqual(fit.members, {0, 1, 3})
+        self.assertEqual((fit.props, fit.rests), ({0}, {3}))
+        self.assertEqual(builder.forced_boards, {3})
+        self.assertAlmostEqual(fit.meshes[3][0].height, 23)
+        builder.occupied_tops[3] = {.9}
+        cards[1] = objects[1], SimpleNamespace(frame_count=2), 1
+        self.assertFalse(table_models.fit(builder).meshes)
+        cards[1] = objects[1], frame, 1
+        positions[1] = (43, 2, 62, 86)
+        self.assertFalse(table_models.fit(builder).meshes)
+        positions[1] = (43, 1, 62, 86)
+        builder.prop_members = [(0, 1, 2)]
+        self.assertFalse(table_models.fit(builder).meshes)
+
     def test_seat_cards_keep_the_game_view_and_skip_unmatched_frames(self):
         objects = [SimpleNamespace(fid=(2 << 24) + i, tile=1000 + i, obj_type=2,
                                    x=0, y=0, rotation=0) for i in range(6)]
@@ -3014,6 +3120,17 @@ class BakedSidecarTests(unittest.TestCase):
         }
         return scene, objects
 
+    def test_grouped_table_on_a_form_map_keeps_its_cards_only_in_the_game(self):
+        scene, objects = self.sample()
+        scene.update(forms=[[1]], props=[[0, 1, 1, -1]])
+        before = baked_objects(scene, objects)
+        after = baked_objects(scene, objects, flight_parts={2, 3}, local_light={2})
+        self.assertEqual([row for row in after if row[0] not in (300, 400)], before)
+        self.assertEqual([row[2] for row in after if row[0] in (300, 400)],
+                         [BAKED_FLY_SKIP | LOCAL_LIGHT, BAKED_FLY_SKIP])
+        scene["forms"] = []
+        self.assertEqual(baked_objects(scene, objects, flight_parts={2, 3}), baked_objects(scene, objects))
+
     def test_walls_and_solids_are_skipped_and_things_on_them_lifted(self):
         scene, objects = self.sample()
         entries = baked_objects(scene, objects)
@@ -3315,7 +3432,8 @@ class ThingShapeTests(unittest.TestCase):
 
     def scene(self, rows, boxes=()):
         from types import SimpleNamespace
-        return SimpleNamespace(props=[list(row) for row in rows], boxes=list(boxes), prop_sheets={})
+        return SimpleNamespace(props=[list(row) for row in rows], boxes=list(boxes), prop_sheets={},
+                               prop_members=[(i,) for i in range(len(rows))])
 
     @staticmethod
     def row(round_, cu, cv, a, b, u=None, v=None, z1=0.5):
@@ -3327,6 +3445,7 @@ class ThingShapeTests(unittest.TestCase):
         fake.prop_sheets[0] = 21
         scene.SceneBuilder.keep_apart(fake, [0, 1])
         self.assertEqual(fake.prop_sheets, {0: 21, 2: 21})
+        self.assertEqual(fake.prop_members, [(0,), (1,), (0,), (1,)])
         game, cut = fake.props[:2], fake.props[2:]
         self.assertEqual([2, 2, 1, 1], [row[15] for row in fake.props])  # the game's camera keeps them as made
         self.assertEqual(1.0, game[0][7])

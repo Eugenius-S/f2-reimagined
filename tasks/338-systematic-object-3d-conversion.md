@@ -109,3 +109,9 @@ Next: Apply the same-building rule to mixed and uniform exterior walls. Continue
 Done: [Exterior examples, selection rules and exceptions](../runs/338-house-backs/README.md). Matched 6,890 rear rows on 62 maps to their street panels. Kept uniform runs uniform and used the visible mix on varied runs. Restricted selection on shared roofs after checking two neighboring buildings in NEWR4. Window walls without usable panels still stop the search. Checked 11 views against the first correction in Klamath and Vault City.
 Check: All 14 regular and Classic comparisons, 6,239 masks and nine street crops matched. Checked 37 sections on the two corrected walls. CTest 40/40 and exporter 222/222.
 Next: 494 lining rows lack a reliable source. Keep these and unsupported wall cuts separate from verified coverage. Continue with simple sprite-based tables and other furniture following the revised seating example.
+
+### 2026-12-16 gpt, tables and work surfaces
+
+Done: [Profiles, placement counts and matched views](../runs/338-tables/README.md). The survey found 1,002 tables across 82 maps from 1,209 source records. Joined complete parts, kept openings and corrected the metal support contrast after review.
+Check: Earlier comparisons covered 91 paired views and a 57-frame tour. Six metal comparisons, three normal views, the 1.24.1 cache upgrade and reuse check, CTest 40/40 and full exporter tests 227/227 cover the revised build.
+Next: Three unmatched pieces and the other families listed in the report remain separate. Continue with rectangular storage furniture when work resumes. Owner flight review stays open.

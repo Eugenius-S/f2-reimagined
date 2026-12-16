@@ -44,8 +44,9 @@ from shadow_sidecar import VERSION as SHADOW_SIDECAR_VERSION  # noqa: E402
 from shadow_sidecar import decode_shadow_sidecar, encode_shadow_sidecar  # noqa: E402
 
 import seating  # noqa: E402
+import table_models  # noqa: E402
 
-EXPORTER_VERSION = "1.24.0"
+EXPORTER_VERSION = "1.24.1"
 DONOR_REVISION = "0da1cd449f1dc7f2f6986ff7e8728a4b6ae20584"
 DEFAULT_MAP = "kladwtwn"
 # Map groups for --maps: every elevation each map has.
@@ -405,6 +406,7 @@ class SceneBuilder(DonorSceneBuilder):
         self.fly_walls = []
         self.restore_panels()
         self.build_seats()
+        self.tables = table_models.fit(self)
 
     def build_seats(self):
         # A fitted box still supplies the regular camera, lighting and collision.
@@ -679,7 +681,7 @@ def static_inputs(gf, game_root: Path):
     vendor_hashes = {p.relative_to(HERE / "vendor").as_posix(): sha256_file(p) for p in vendor_files}
     adapter_hashes = {name: sha256_file(HERE / name) for name in
                       ("export.py", "floor_sidecar.py", "roof_fringe.py", "wall_sidecar.py", "projection_sidecar.py", "baked_sidecar.py",
-                       "shadow_sidecar.py", "scene_check.py", "solids.py", "seating.py", "floor_receiver.py", "floor_receivers.json")}
+                       "shadow_sidecar.py", "scene_check.py", "solids.py", "seating.py", "table_models.py", "floor_receiver.py", "floor_receivers.json")}
     archives = [{"name": name, "path": source.path.relative_to(game_root).as_posix()
                  if source.path.is_relative_to(game_root) else str(source.path),
                  "size": source.path.stat().st_size, "sha256": sha256_file(source.path)}
@@ -841,13 +843,15 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
                                        wall_back_pages=wall_back_pages, water=builder.water,
                                        facade_art=builder.facade_art, art_name=gf.art.name, fly_walls=builder.fly_walls,
                                        tent_rows=tent_rows, tent_skins=tent_skins, seats=builder.seats,
-                                       seat_props=builder.seat_props)
+                                       seat_props=builder.seat_props, tables_fit=builder.tables)
     for index, page in enumerate(wall_back_pages, start=len(builder.atlas.pages)):
         Image.fromarray(page, "RGBA").save(out_dir / f"sprites{index}.png", optimize=True)
     (out_dir / "walls.bin").write_bytes(wall_payload)
     wall_data = decode_wall_sidecar(wall_payload)
+    locally_lit = builder.seats.keys() | builder.tables.meshes.keys()
     baked_payload = encode_baked_sidecar(baked_objects(scene, builder.map.objects[elevation], live_boards,
-                                                     FIXED_CARD_FRMS, gf.art.name, local_light=builder.seats))
+                                                     FIXED_CARD_FRMS, gf.art.name, local_light=locally_lit,
+                                                     flight_parts=builder.tables.members))
     (out_dir / "baked.bin").write_bytes(baked_payload)
     baked_count = len(decode_baked_sidecar(baked_payload))
     projection_payload = encode_projection_sidecar(scene)
