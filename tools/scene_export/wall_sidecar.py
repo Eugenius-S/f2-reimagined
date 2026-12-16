@@ -1882,8 +1882,44 @@ def _open_chain_link(row, map_objects, sprites, atlas):
     return alpha.size > 0 and np.count_nonzero(alpha) < 0.7 * alpha.size
 
 
+def _tent_skins(fly, proj, sprites, pages, skins):
+    """Use fp.tents' fitted near and far skins, including their door cuts.
+    Attach their top row to the shared eaves. Keep the real floor anchors
+    and sample at the original projected points, not the moved vertices."""
+    from roof_fringe import TENT_EDGES, TENT_LINTEL
+    back, front, left_edge, right_edge = TENT_EDGES
+    for a, b, near, far in skins:
+        # The outer faces of the two long walls and both gables use
+        # the near picture. The far picture supplies the inside lining.
+        top = np.array([p for dim, n, xyz, _ in near[3] if not dim and len(xyz) == 12
+                        for p in np.reshape(xyz, (-1, 3)) if p[2] > 0.5])
+        lo, hi = top[:, :2].min(axis=0), top[:, :2].max(axis=0)
+        for sprite, u, v, faces in (near, far):
+            page, x, y, w, h = sprites[sprite][:5]
+            left, upper = proj.ground_to_px(u, v)
+            for dim, normal, xyz, shows in faces:
+                # The gable is part of the liftable roof. Leave out the
+                # donor's horizontal dirt skirt and duplicate inner skin.
+                if len(xyz) != 12 or abs(normal[2]) > 0.9 or (dim and max(normal[:2]) > 0):
+                    continue
+                corners = []
+                for point, source in zip(np.reshape(xyz, (-1, 3)), np.reshape(shows or xyz, (-1, 3))):
+                    tx, ty = proj.ground_to_px(*source)
+                    # The donor pictures are separate images. Their
+                    # transparent margins must not sample the next sprite.
+                    tx = x + min(w - 0.5, max(0.5, tx - left))
+                    ty = y + min(h - 0.5, max(0.5, ty - upper))
+                    if point[2] > 0.5:
+                        s, t = (point[:2] - lo) / (hi - lo)
+                        point = (a + left_edge + (4 + right_edge - left_edge) * s,
+                                 b + back + (4 + front - back) * t, TENT_LINTEL / proj.hpx)
+                    corners.append((*point, tx, ty))
+                _polygon(fly, proj, page, pages[page], corners, np.dot(normal, proj.toward) < 0)
+
+
 def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), map_objects=None, atlas=None, tiles=None,
-                        wall_back_pages=None, water=None, facade_art=None, art_name=None, fly_walls=()):
+                        wall_back_pages=None, water=None, facade_art=None, art_name=None, fly_walls=(),
+                        tent_rows=(), tent_skins=()):
     """Build the donor game view's wall triangles for one scene: what the game's
     camera sees of walls (fronts and tops) and the sheets that have no
     thickness. Backs and slab ends (wallRest, trims) are first-person only in
@@ -2162,6 +2198,26 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
                     for index in range(1, len(wound) - 1):
                         _quad_triangle(fly, page, pages[page], (wound[0], wound[index], wound[index + 1]))
     fly.object = game.object = -1.0
+
+    if tent_skins:
+        # Keep the game's triangle order, including coplanar tent trim.
+        # Only the fly pass loses the original fitted sheets.
+        owners = {owner(walls[i][8]) for i in tent_rows}
+        if -1 in owners:
+            raise ValueError("tent sheets need their map objects")
+        size = 3 * FLOATS
+        for page, values in list(batches.items()):
+            if not owners.intersection(values[FLOATS - 1::size]):
+                continue
+            game[page] = batches.pop(page) + game.get(page, [])
+            fly[page] = values + fly.get(page, [])
+        for page, values in list(fly.items()):
+            fly[page] = [v for i in range(0, len(values), size) if values[i + FLOATS - 1] not in owners
+                         for v in values[i:i + size]]
+            if not fly[page]:
+                del fly[page]
+        fly.object = -1.0
+        _tent_skins(fly, proj, sprites, pages, tent_skins)
 
     groups = [(0, page, batches[page]) for page in sorted(batches)] + [(FLY_ONLY, page, fly[page]) for page in sorted(fly)] \
         + [(GAME_ONLY, page, game[page]) for page in sorted(game)]

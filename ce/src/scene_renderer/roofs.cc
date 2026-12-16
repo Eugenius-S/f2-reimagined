@@ -167,7 +167,7 @@ void pushCap(std::vector<FloorVertex>& vertices, const RoofSquare& square,
             float height = roofY * square.profile;
             if (square.profile >= 4) {
                 const int column = square.profile + c % 2;
-                const int rise = square.profile >= 14 ? 24 - 10 * std::abs(column - 16)
+                const int rise = square.profile >= 14 ? 4 - 10 * std::abs(column - 16)
                                                      : 71 - 21 * std::abs(column - 7);
                 height = roofY * (1.0f + rise / static_cast<float>(kRoofPixels));
             }

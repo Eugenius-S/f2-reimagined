@@ -1307,12 +1307,19 @@ def parapet_roofs(squares, names, wall_of, art_of):
             yield group, textures, sides, strips
 
 
-def tent_roofs(squares, comp, names, art_of, fitted):
+# Measured eaves relative to the four-square grid, shared with the
+# leaning hide walls in wall_sidecar. In edge order: back, front, left, right.
+TENT_EDGES = (-0.14, -0.16, 0.24, -0.30)
+TENT_LINTEL = 76
+
+
+def tent_roofs(squares, names, art_of, fitted):
     """Only rebuild complete hide tents already fitted to four walls by
     fp.tents. Its first-person faces are not drawn by the CE roof pass."""
     if not fitted or not names:
         return
     fitted = set(fitted)
+    comp = components_of(squares)
     for anchor, tile in squares.items():
         if anchor not in fitted or names[tile] not in ("arrf002.frm", "yrf1003.frm"):
             continue
@@ -1336,10 +1343,9 @@ def tent_roofs(squares, comp, names, art_of, fitted):
         for i in sorted(roof):
             x, z = i % 100 - a, i // 100 - b
             textures[i] = 14 + x, cloth[z * size:(z + 1) * size, x * size:(x + 1) * size]
-        # Continue the same hide down over the low rear walls. Both
-        # possible door faces stop at the lintel, never across a doorway.
-        strips = [cloth[:48, ::-1], cloth[:-25:-1, ::-1], cloth[:, :24].transpose(1, 0, 2),
-                  cloth[:, :-9:-1].transpose(1, 0, 2)]
+        # Fold the cloth over the gables and the two short eave lips.
+        strips = [cloth[:100, ::-1], cloth[-100:][::-1, ::-1], cloth[:, :24].transpose(1, 0, 2),
+                  cloth[:, -24:][:, ::-1].transpose(1, 0, 2)]
         sides = roof_sides(roof, boundary_edges(roof))
         yield group, textures, sides, strips
 
@@ -1398,7 +1404,15 @@ def low_parapets(squares, comp, names, wall_of, art_of):
             inside = outside = bay(i, 13)
         if not (inside[..., 3].all() and outside[..., 3].all()):
             continue
-        belt = np.vstack((outside, np.repeat(inside[:1], 8, axis=0), inside))
+        if brick:
+            i = labels["redbrk03.frm"]
+            u = i % 100 + 1 - (np.arange(48) + 0.5) / 48
+            coping = sample(u, i // 100 + 1, np.arange(31, 23, -1)[:, None] - 0.5)
+            if not coping[..., 3].all():
+                continue
+        else:
+            coping = inside[8:16]
+        belt = np.vstack((outside, coping, inside))
         strips = [belt[:, np.arange(len(members) * (48 if edge < 2 else 32)) % 48] for edge, _, _, members in sides]
         textures = {}
         for i, tile in roof.items():
@@ -1514,7 +1528,7 @@ FLAT_ART = re.compile(
 
 
 def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, default_top=1.88, diagnostics=None,
-                     tile_names=None, narrow_span=None, fitted_tents=()):
+                     tile_names=None, narrow_span=None, tent_shapes=()):
     """Write the unrolled strips of the roof's wall tops, and the flat squares cut around them, into one image, out_png.
 
     roof_squares: {square index (y * 100 + x): tile id} of the roof layer.
@@ -1544,7 +1558,7 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
     shaped = list(pitched_roofs(roof_squares, comp, tile_names, wall_of, art_of))
     shaped.extend(parapet_roofs(roof_squares, tile_names, wall_of, art_of))
     shaped.extend(low_parapets(roof_squares, comp, tile_names, wall_of, art_of))
-    shaped.extend(tent_roofs(roof_squares, comp, tile_names, art_of, fitted_tents))
+    shaped.extend(tent_shapes)
     replaced = set(caps) | set(narrow)
     for group, *_ in shaped:
         replaced.update(group)
@@ -1806,9 +1820,8 @@ def write_fringe_art(out_png, roof_squares, art_of, wall_of, belt_of=None, defau
             edge, plane, start, members = run
             if textures[members[0]][0] >= 14:
                 # Hide walls are sheets excluded from the solid slab list.
-                # The four measured offsets follow the two rows of posts.
-                face = plane + (-0.48, 0.20, 0.3, 0.2)[edge]
-                bottom = default_top * (65, 95, 73, 95)[edge] / 96
+                face = plane + TENT_EDGES[edge]
+                bottom = default_top * TENT_LINTEL / 96
             else:
                 body = wall_of(edge, plane, start, len(members))
                 face = body[edge % 2] + (0.02 if edge % 2 else -0.02)

@@ -23,7 +23,7 @@ sys.path.insert(0, str(HERE / "vendor"))
 from f2lib import Dat2, GameFiles, MapFile, ids  # noqa: E402
 from f2lib.gamefiles import norm  # noqa: E402
 from f2lib import map as mapfile  # noqa: E402
-from fp import boxes, proj, things, walls  # noqa: E402
+from fp import boxes, proj, tents, things, walls  # noqa: E402
 from fp.scene import SceneBuilder as DonorSceneBuilder  # noqa: E402
 from baked_sidecar import VERSION as BAKED_SIDECAR_VERSION  # noqa: E402
 FIXED_CARD_FRMS = frozenset(
@@ -33,7 +33,7 @@ from baked_sidecar import baked_objects, decode_baked_sidecar, encode_baked_side
 from floor_sidecar import VERSION as FLOOR_SIDECAR_VERSION  # noqa: E402
 from floor_sidecar import decode_floor_sidecar, encode_floor_sidecar  # noqa: E402
 from floor_receiver import FILENAME as FLOOR_RECEIVER_FILE, floor_receiver, write_floor_receiver  # noqa: E402
-from roof_fringe import belt_art, narrow_cap_span, wall_body, write_fringe_art  # noqa: E402
+from roof_fringe import belt_art, narrow_cap_span, tent_roofs, wall_body, write_fringe_art  # noqa: E402
 from projection_sidecar import VERSION as PROJECTION_SIDECAR_VERSION  # noqa: E402
 from projection_sidecar import decode_projection_sidecar, encode_projection_sidecar  # noqa: E402
 from wall_sidecar import VERSION as WALL_SIDECAR_VERSION  # noqa: E402
@@ -751,11 +751,36 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
     if scene.get("map") != map_name or scene.get("elevation") != elevation:
         raise RuntimeError("SceneBuilder returned an unexpected map/elevation")
     live_boards, skip_props, skip_rests = live_solids(builder, scene)
+    roof_squares = {index: int(tile) for index, (cell, tile) in
+                    enumerate(zip(builder.roof.ravel(), builder.roof_ids.ravel())) if cell}
+    tile_names = {t: builder.water_names[builder.tile_index_of[t] - 1] for t in set(roof_squares.values())}
+
+    def tile_art(tile):
+        return gf.art.load(ids.make_fid(ids.OBJ_TYPE_TILE, tile)).rgba(gf.palette.glow_tile)
+
+    tent_shapes = list(tent_roofs(roof_squares, tile_names, tile_art, builder.hidden_roof))
+    tent_rows, tent_skins = set(), []
+    if tent_shapes:
+        fitted = set(builder.hidden_roof)
+        origins = {frozenset(group): min(cells) for group, cells, *_ in tent_shapes}
+        # build_forms appends three pictures per fitted tent in find order.
+        forms = iter(scene["forms"][-3 * builder.shape_use["tent"]:])
+        for squares, far, near, _ in tents.find(builder.cuts, builder.roof.reshape(100, 100) != 0, builder.is_hide):
+            if not set(squares) <= fitted:
+                continue
+            _, outside, lining = next(forms), next(forms), next(forms)
+            origin = origins.get(frozenset(squares))
+            if origin is not None:
+                tent_rows.update(builder.sheet_rows[id(cut.face)] for cut in far + near)
+                tent_skins.append((origin % 100, origin // 100, outside, lining))
+        if len(tent_skins) != len(tent_shapes):
+            raise ValueError("tent roof and wall groups disagree")
     wall_back_pages = []
     wall_payload = encode_wall_sidecar(scene, skip_props, skip_rests, builder.map.objects[elevation],
                                        builder.atlas.pages, builder.tile_sheet[..., 3],
                                        wall_back_pages=wall_back_pages, water=builder.water,
-                                       facade_art=builder.facade_art, art_name=gf.art.name, fly_walls=builder.fly_walls)
+                                       facade_art=builder.facade_art, art_name=gf.art.name, fly_walls=builder.fly_walls,
+                                       tent_rows=tent_rows, tent_skins=tent_skins)
     for index, page in enumerate(wall_back_pages, start=len(builder.atlas.pages)):
         Image.fromarray(page, "RGBA").save(out_dir / f"sprites{index}.png", optimize=True)
     (out_dir / "walls.bin").write_bytes(wall_payload)
@@ -773,20 +798,18 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
 
     fingerprint, adapter_hashes, archives, source_priority = input_fingerprint(gf, game_root, map_name, elevation)
     # The roof's wall tops are unrolled into strips in an image of their own, to stand up as bands (roof_fringe.py).
-    roof_squares = {index: int(tile) for index, (cell, tile) in
-                    enumerate(zip(builder.roof.ravel(), builder.roof_ids.ravel())) if cell}
     slabs = wall_slabs(scene)
     fringe, patches = write_fringe_art(
         out_dir / "roof_fringe.png", roof_squares,
-        lambda tile: gf.art.load(ids.make_fid(ids.OBJ_TYPE_TILE, tile)).rgba(gf.palette.glow_tile),
+        tile_art,
         lambda *run: wall_body(slabs, scene.get("walls") or [], *run),
         lambda run, wall, inset=0: belt_art(wall[5], scene.get("walls") or [], scene["sprites"], builder.atlas.pages,
                                             scene["proj"]["hpx"], run, inset),
         scene["proj"]["roofPx"] / scene["proj"]["hpx"],
-        fitted_tents=scene.get("hiddenRoof", ()),
+        tent_shapes=tent_shapes,
         narrow_span=lambda wall: narrow_cap_span(wall, scene["walls"], scene["sprites"], builder.atlas.pages,
                                                    scene["proj"]["hpx"]),
-        tile_names={t: builder.water_names[builder.tile_index_of[t] - 1] for t in set(roof_squares.values())})
+        tile_names=tile_names)
     scene["_modCache"] = {
         "exporterVersion": EXPORTER_VERSION,
         "inputFingerprintSha256": fingerprint,
