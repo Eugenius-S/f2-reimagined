@@ -192,8 +192,12 @@ The maxima include capture stalls. Every CPU sample exceeds the
 
 Release built and the exporter suite passed 221/221. CTest passed
 40/40 on the first link before the roof-edge and belt corrections.
-The final build passed 39/40. The unchanged launcher_text_ui_tests
+The first run on the final build passed 39/40. The unchanged launcher_text_ui_tests
 saw an empty Russian voice list. Isolated reruns failed the saved
 Levy selection in Russian and English, including one at 34 percent CPU.
-The root cause is unconfirmed. Main owns independent review, full paired
-regression and handover. This evidence covers only exterior wall backs.
+The root cause is unconfirmed. Main repeated the full suite on the
+same final executable. All 40 tests passed, including the launcher UI
+test (3.07 seconds), in 103.84 seconds. The local log is
+`build/Main-648-163032-ctest.log`. Main owns independent review, full
+paired regression and handover. This evidence covers only exterior wall
+backs.
