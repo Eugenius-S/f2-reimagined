@@ -2254,12 +2254,22 @@ class WallSidecarTests(unittest.TestCase):
                     # Every corner is shared by three faces.
                     self.assertEqual(np.unique(box.reshape(-1, 3), axis=0, return_counts=True)[1].tolist(), [3] * 8)
 
+    def test_chair_cutouts_preserve_dark_rails_and_remove_detached_shadow_flecks(self):
+        rgba = np.zeros((12, 9, 4), np.uint8)
+        rgba[7:, 1] = rgba[8, 2:6] = rgba[9, 6] = [7, 6, 8, 255]
+        rgba[11, 7] = rgba[11, 4] = [8, 7, 6, 255]
+        expected = rgba.copy()
+        expected[11, 4] = 0
+        clean = seating.material(rgba, "slats", ((1, 11), (7, 11)))
+        np.testing.assert_array_equal(clean, expected)
+        self.assertEqual(rgba[11, 4, 3], 255)
+
     def test_seat_material_extends_only_original_colours_and_preserves_the_card(self):
         rgba = np.zeros((7, 8, 4), np.uint8)
         rgba[1, 2] = [30, 70, 20, 255]
         rgba[5, 6] = [15, 30, 80, 255]
         for kind in seating.CHAIRS:
-            np.testing.assert_array_equal(seating.material(rgba, kind), rgba)
+            np.testing.assert_array_equal(seating.material(rgba, kind, ((6, 5),)), rgba)
         opaque = seating.material(rgba, "couch")
         for kind in seating.POST_CHAIRS:
             material = seating.material(rgba, kind)

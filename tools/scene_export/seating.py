@@ -100,10 +100,27 @@ ARM_STRIPS = {
 }
 
 
-def material(rgba, kind):
+def material(rgba, kind, feet=()):
     """Leave the original cutouts and dark paint on the chair panels."""
     if kind in CHAIRS:
-        return rgba
+        # Detached pixels under the legs are flecks of the painted floor
+        # shadow. Keep paint connected to the chair or to a foot, including
+        # diagonal one-pixel rails. Never fill a gap in the original frame.
+        mask = rgba[..., 3] > 0
+        h, w = mask.shape
+        keep = mask.copy()
+        keep[h * 2 // 3:] = False
+        for x, y in feet:
+            keep[y, x] = mask[y, x]
+        while True:
+            pad = np.pad(keep, 1)
+            grown = mask & np.logical_or.reduce([pad[y:y+h, x:x+w] for y in range(3) for x in range(3)])
+            if np.array_equal(grown, keep):
+                break
+            keep = grown
+        clean = rgba.copy()
+        clean[mask & ~keep] = 0
+        return clean
     # Closed cushions and pedestal bases also need colour on unseen faces.
     mask = rgba[..., 3] > 0
     # First the closest column in each row, then the row at least total distance.

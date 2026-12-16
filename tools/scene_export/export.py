@@ -431,7 +431,7 @@ class SceneBuilder(DonorSceneBuilder):
                     rgba[shadow] = 0
                 if not rgba[..., 3].any():
                     return False
-                materials[name] = seating.material(rgba, profile.kind)
+                materials[name] = seating.material(rgba, profile.kind, profile.feet)
             sprite = self.sprite(materials[name], ox, oy)
             # A cutout can reuse a regular sprite. Never move it to the
             # flight page and repack all the ordinary camera's texels.
