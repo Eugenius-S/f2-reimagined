@@ -107,9 +107,9 @@ Vault City dome, individual BLD and MBRF facades, signs and standalone
 ornaments are outside this change. The EXTRA002 grate on BROKEN1 has
 census and unit coverage only.
 
-## First in-game pass
+## In-game results
 
-Code `1edd72ac5`, Windows Release, exporter 1.22.0. Baseline tools and
+Code `a782fdd86`, Windows Release, exporter 1.22.0. Baseline tools and
 scenes use `68d0dc11f` and the supplied #644 executable. Snapshot commit
 labels reflect the checkouts at build time (262e91640 and 21b855325).
 The binaries are identified by SHA256.
@@ -144,15 +144,15 @@ Classic pass both matched exactly at all 13 stops (26 pairs).
 | --- | ---: | ---: | ---: | ---: | ---: |
 | ARBRIDGE | 17695 | 10 | 141,990 | 206,899 | 377,046 |
 | COAST10 | 17307 | 10 | 125,850 | 120,731 | 170,643 |
-| SFDOCK | 17649 | 16 | 103,358 | 113,798 | 96,765 |
-| GECKJUNK | 25291 | 16 | 10,460 | 26,268 | 28,222 |
-| GECKJUNK | 22463 | 11 | 5,891 | 5,644 | 11,919 |
+| SFDOCK | 17649 | 16 | 112,659 | 125,268 | 99,564 |
+| GECKJUNK | 25291 | 16 | 10,460 | 26,904 | 28,486 |
+| GECKJUNK | 22463 | 11 | 5,891 | 5,644 | 12,038 |
 | NCR1 | 14095 | 17 | 477,650 | 648,953 | 132,592 |
 | NEWR4 | 24101 | 24 | 404,278 | 246,602 | 489,215 |
-| KLAMALL | 13671 | 14 | 95,892 | 130,290 | 75,757 |
+| KLAMALL | 13671 | 14 | 109,362 | 134,506 | 77,313 |
 | ENCTRP | 20075 | 15 | 1,695 | 2,835 | 3,391 |
 | DEPOLVB | 20481 | 16 | 1,155 | 1,168 | 1,308 |
-| NEWRST | 18477 | 25 | 201,729 | 232,072 | 166,229 |
+| NEWRST | 18477 | 25 | 210,752 | 235,917 | 169,661 |
 | DENBUS1 | 28521 | 13 | 41,343 | 47,060 | 34,744 |
 | ABBEY | 14485 | 18 | 8 | 23 | 84 |
 
@@ -185,15 +185,53 @@ lift 1.25 with frame_log enabled, no still freeze and an eight second
 hold. Take the last 240 positive frame times outside loading. One
 before and one after run gave mean 16.466 and 16.441 ms, nearest-rank
 p95 17.578 and 17.571 ms, maximum 18.280 and 18.168 ms. This is one
-matched view at the frame cap.
+matched view at the frame cap. Timing preceded the window fix.
+The executable and NEWR4 render assets have identical hashes after it.
 
-### Open issue in this pass
+## Warehouse window clearance
 
-The SFDOCK close view shows two breaks in the near warehouse rim.
-The WAREH01 window sheets at tiles 18458 and 19258 stand at x 29.043,
-in front of the rim at 29.033. WAREH02 at 19848 and 19854 stands at
-z 50.1198 against a rim at 50.110. Those are wall sheets, separate
-from the painted roof lights, ladder and sign. The rim mesh is
-continuous, but the upper parts of the sheets cover its face.
-This pass needs a clearance fix and a check of both facades before
-acceptance.
+[Warehouse comparisons](warehouse.jpg) start with the first pass
+(`1edd72ac5`) and the correction (`a782fdd86`) on the same SFDOCK
+views. The following six rows compare #644 with the correction.
+The first rim passed the edge continuity checks, but the windows
+overlapped its outer face. WAREH01 at 18458 and 19258 and WAREH02
+at 19848 and 19854 are wall sheets. They sit 0.03 square outside
+the slab. The painted skylights, ladder and sign are separate.
+
+The new WROOF lip sits 0.07 square outside the slab. This leaves
+0.04 for the sloped shoulder of the coping at the top of a window.
+The foot overlaps the wall vertically by 0.08 units. At the warehouse
+on SFDOCK the face moves from x 29.033 to 29.083 and z 50.110 to
+50.160. The windows stay at x 29.043 and z 50.1198. REDBRK and
+other profiles keep the previous clearance. The unit test checks
+both directions on both axes against a window 111 art pixels high.
+
+Compared the exported sheet vertices to the matching rim planes.
+At depth `d` behind the outer face the bevel height in art pixels
+is `108 + min(4, 4 * d / 0.05)`. All 19 WAREH01 and WAREH02
+sheets along the five fitted warehouses cleared it. The smallest
+margin was 0.38 art pixel on SFDOCK. Among 202 cache files outside
+scene and provenance JSON, only four floor binaries changed since
+the first pass. All changes were to the planes of 20 runs on SFDOCK,
+KLAMALL, NEWRST and GECKJUNK. The roof checker returned identical
+counts on their six elevations.
+
+Eight additional pairs used the same 1720 by 900 capture settings.
+For the low views use pitch 2 and lift 0.9. Angles and distances
+below are in degrees and world units.
+
+| Stop | Turn | Distance | Changed pixels | Observation |
+| --- | ---: | ---: | ---: | --- |
+| SFDOCK 17649 | -25 | 11 | 128,296 | Continuous lip above both WAREH01 windows. |
+| SFDOCK 17649 | +35 | 12 | 94,107 | Foreground posts obscure part of the end wall. |
+| SFDOCK 17649 | +35 | 9 | 333,222 | Clear WAREH02 top edge and ladder at close range. |
+| SFDOCK 17649 | +2 | 12 | 48,789 | Outside corner visible beside the sign. |
+| KLAMALL 13671 | -25 | 11 | 103 | Neighbouring interior blocks this line of sight. |
+| KLAMALL 13671 | +35 | 10 | 214,153 | Shutter and door below the metal return. |
+| KLAMALL 13671 | +155 | 10 | 43,885 | Closed rear corner from below. |
+| KLAMALL 13671 | -25 | 14 | 65 | Hero inside, pitch 40 and lift 1.2. Roof hidden. |
+
+The unobstructed views show no daylight between the rim and the
+wall or detached ends at the corners. The slight projection of
+the metal lip is intentional. These captures cover two locations.
+They do not establish the appearance of every warehouse.
