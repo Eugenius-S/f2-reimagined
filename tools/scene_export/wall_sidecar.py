@@ -1538,7 +1538,7 @@ def _same_house(cells, target, street, column):
         ((j, column) if axis else (column, j)) in cells for j in range(y, z + 1))
 
 
-def _facing_panels(group, pieces, slabs, walls, pixels_per_square):
+def _facing_panels(group, pieces, slabs, walls, pixels_per_square, fronts):
     """Project onto the built wall run, allowing openings between its ends."""
     if not group:
         return []
@@ -1563,7 +1563,6 @@ def _facing_panels(group, pieces, slabs, walls, pixels_per_square):
     # A roof can bridge two buildings. Stop at the first continuous
     # facade over each panel, including its windows and door cuts.
     # Treat offsets within half a roof cell as the same face.
-    fronts = {slabs[p[2]] for p in group}
     return [p for p, mid in projected if not any(
         f.plane < p[1] - 0.5 and f.lo <= mid <= f.hi for f in fronts)]
 
@@ -1578,16 +1577,21 @@ def _house_backs(scene, atlas, objects, art_name):
     sprites, projection = scene["sprites"], scene["proj"]
     slabs = {i: s for s in wall_slabs(scene) for i in s.rows}
     groups, targets = {}, {}
+    streets = ([], [])
     for i, row in enumerate(scene.get("walls") or []):
-        if i not in slabs or row[5] > FOOT_MAX or not 0 <= row[8] < len(objects):
-            continue
-        name = (art_name(objects[row[8]].fid) or "").lower()
-        if name not in _STREET and name not in _LINING:
+        if i not in slabs or row[5] > FOOT_MAX:
             continue
         side = _house_edge(roofs.cells, row)
         if not side:
             continue
         exterior, column, edge = side
+        # An all-window facade still blocks the house behind it. Thin
+        # siding reaches the roof, unlike counters and low rails.
+        if exterior and (slabs[i].thick >= CORE_THICK or row[6] >= roofs.height - ROOF_SLACK):
+            streets[edge[0]].append((edge, column, slabs[i]))
+        if not 0 <= row[8] < len(objects):
+            continue
+        name = (art_name(objects[row[8]].fid) or "").lower()
         kit = (_STREET if exterior else _LINING).get(name)
         if kit is None:
             continue
@@ -1613,10 +1617,12 @@ def _house_backs(scene, atlas, objects, art_name):
     px = abs(projection["squ"][0]), abs(projection["sqv"][0])
     for (kit, target), pieces in targets.items():
         axis = target[0]
+        fronts = {slab for edge, column, slab in streets[axis]
+                  if _same_house(roofs.cells, target, edge, column)}
         for direction in (axis, 1 - axis):
             group = sorted(p for edge, column, p in groups.get((kit, direction), ())
                            if _same_house(roofs.cells, target, edge, column))
-            group = _facing_panels(group, pieces, slabs, scene["walls"], px[axis])
+            group = _facing_panels(group, pieces, slabs, scene["walls"], px[axis], fronts)
             if group:
                 break
         if not group:

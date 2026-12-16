@@ -2151,6 +2151,26 @@ class WallSidecarTests(unittest.TestCase):
         backs = walls3d._house_backs(scene, [atlas], objects, lambda fid: fid)
         self.assertEqual(set(backs[0][0][0, :, 0]), {30, 52, 53})
 
+        # A continuous front with only windows exposed still blocks the
+        # second house, even when the covered part is all windows too.
+        scene["hiddenWalls"] = []
+        for covered in (52, 54):
+            with self.subTest(under_bridge=covered):
+                for i in range(bridge, bridge + 6):
+                    name = covered if i < bridge + 3 else 54
+                    objects[i].fid = f"nec{name:03}.frm"
+                    atlas[:, i * 48:(i + 1) * 48, 0] = name
+                backs = walls3d._house_backs(scene, [atlas], objects, lambda fid: fid)
+                self.assertEqual(set(backs[0][0][0, :, 0]), {60, 61, 62})
+
+        # Thin siding reaches the roof. A low rail leaves the view open.
+        for height, expected in ((walls3d._roof_grid(scene).height, {60, 61, 62}), (1, {30})):
+            for row in scene["walls"][bridge:bridge + 6]:
+                row[10] = 0.06
+                row[6] = row[9] = height
+            backs = walls3d._house_backs(scene, [atlas], objects, lambda fid: fid)
+            self.assertEqual(set(backs[0][0][0, :, 0]), expected)
+
     def test_house_backs_do_not_cross_an_alley_beneath_a_connected_roof(self):
         cells = {(x, y) for x in range(10, 20) for y in range(10, 20)
                  if x == 10 or y == 19 or (x != 15 and y not in (15, 16))}
