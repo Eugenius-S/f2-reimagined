@@ -79,7 +79,6 @@ void clearStaticLight();
 
 // Objects walls.bin already draws (baked.bin): the caller only picks them.
 bool staticObjectBaked(int tile, int fid);
-bool staticObjectFlyOnly(int tile, int fid);
 // The object's row in walls.bin, -1 when walls.bin has none (its casters
 // write row + 1 into the shadow map's id channel).
 int staticWallObjectRow(int tile, int fid);
@@ -109,8 +108,8 @@ bool staticSoloKeeps(int tile);
 // cuts them as the game does: begin, mark each, end (uploads on a change).
 void beginStaticWallSeeThrough();
 void markStaticWallSeeThrough(int tile, int fid);
-// A baked object the engine paints at full light (OBJECT_TRANS_WALL), this frame.
-void markStaticWallFullLight(int tile, int fid);
+// Full light for OBJECT_TRANS_WALL and legacy flight-only solids.
+void markStaticWallFullLight(int tile, int fid, bool transWall, bool flyCamera);
 // Known luminous sign: only its colored tubes shine, not the backing board.
 void markStaticWallEmissive(int tile, int fid);
 void endStaticWallSeeThrough();

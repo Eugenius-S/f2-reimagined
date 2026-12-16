@@ -25,7 +25,7 @@ import struct
 
 
 MAGIC = b"F2BK"
-VERSION = 8
+VERSION = 9
 HEADER = struct.Struct("<4sHHI")  # magic, version, header bytes, entries
 ENTRY = struct.Struct("<iIIfff")  # object tile, object fid, mode, du, dv, dz
 SKIP = 0
@@ -38,7 +38,8 @@ FIXED_CARD = 6  # a flat item's card (shapes/fixed_cards.json): it keeps its gam
 FLY_PLANE = 7
 MODES = (SKIP, LIFT, FLAT, PLANE, FLY_FLAT, FLY_SKIP, FIXED_CARD, FLY_PLANE)
 NOCAST = 0x80000000  # mode's high bit: the object's cards throw no shadow (a plant's crown)
-MODE_MASK = 0x7FFFFFFF
+LOCAL_LIGHT = 0x40000000  # flight mesh uses the local lights even when replacing a live card
+MODE_MASK = 0x3FFFFFFF
 GL_MAP_OFFSET = 50.0  # GL x, z = u, v less this (wall_sidecar.py)
 LOW_HEIGHT = 20  # px: a card this low (and wider than tall) lies flat
 FLAT_TYPES = (0, 2)  # items, scenery (fid >> 24)
@@ -56,7 +57,7 @@ def glass_sheet(row, obj):
     return len(row) >= 11 and row[10] == 0 and getattr(obj, "flags", 0) & 0xFC000 == 0x20000
 
 
-def baked_objects(scene, map_objects, live_boards=frozenset(), fixed_frms=frozenset(), art_name=None):
+def baked_objects(scene, map_objects, live_boards=frozenset(), fixed_frms=frozenset(), art_name=None, local_light=()):
     """Entries (tile, fid, mode, du, dv, dz). map_objects is the elevation's
     object list in map file order (the rows' serial numbers); live_boards are
     scene.boards rows the engine keeps drawing as cards (they animate); fixed_frms
@@ -154,6 +155,11 @@ def baked_objects(scene, map_objects, live_boards=frozenset(), fixed_frms=frozen
         key = (obj.tile, obj.fid)
         if key in entries:
             entries[key] = (entries[key][0] | NOCAST,) + entries[key][1:]
+    for serial in local_light:
+        obj = _object(map_objects, serial, "locally lit mesh")
+        key = (obj.tile, obj.fid)
+        mode, *offset = entries[key]
+        entries[key] = (mode | LOCAL_LIGHT, *offset)
     return sorted((tile, fid, *rest) for (tile, fid), rest in entries.items())
 
 

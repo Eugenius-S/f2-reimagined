@@ -23,7 +23,7 @@ sys.path.insert(0, str(HERE / "vendor"))
 from f2lib import Dat2, GameFiles, MapFile, ids  # noqa: E402
 from f2lib.gamefiles import norm  # noqa: E402
 from f2lib import map as mapfile  # noqa: E402
-from fp import boxes, proj, tents, things, walls  # noqa: E402
+from fp import boxes, light, proj, tents, things, walls  # noqa: E402
 from fp.scene import SceneBuilder as DonorSceneBuilder  # noqa: E402
 from baked_sidecar import VERSION as BAKED_SIDECAR_VERSION  # noqa: E402
 FIXED_CARD_FRMS = frozenset(
@@ -43,7 +43,9 @@ from wall_sidecar import VERTEX as WALL_VERTEX  # noqa: E402
 from shadow_sidecar import VERSION as SHADOW_SIDECAR_VERSION  # noqa: E402
 from shadow_sidecar import decode_shadow_sidecar, encode_shadow_sidecar  # noqa: E402
 
-EXPORTER_VERSION = "1.22.0"
+import seating  # noqa: E402
+
+EXPORTER_VERSION = "1.23.2"
 DONOR_REVISION = "0da1cd449f1dc7f2f6986ff7e8728a4b6ae20584"
 DEFAULT_MAP = "kladwtwn"
 # Map groups for --maps: every elevation each map has.
@@ -402,6 +404,64 @@ class SceneBuilder(DonorSceneBuilder):
         super().build_objects()
         self.fly_walls = []
         self.restore_panels()
+        self.build_seats()
+
+    def build_seats(self):
+        # A fitted box still supplies the regular camera, lighting and collision.
+        # A card with no box gets the existing flight-only skip in baked.bin.
+        self.seats = {}
+        hidden = set(self.hidden)
+        fitted = {row[3] for row in self.props}
+        lifted = {row[0] for row in self.lifts}
+        materials = {}
+        first_new_sprite = len(self.sprites)
+
+        def fit(obj, frm):
+            if obj.obj_type != ids.OBJ_TYPE_SCENERY or frm.frame_count != 1 or frm.direction_count != 1:
+                return False
+            name = (self.gf.art.name(obj.fid) or "").lower()
+            profile = seating.SEATS.get(name.removesuffix(".frm"))
+            if not profile or frm.size() != profile.size:
+                return False
+            ox, oy = frm.placement(obj.rotation, 0, obj.x, obj.y)[:2]
+            if name not in materials:
+                rgba = frm.rgba(self.gf.palette.glow_sprite)
+                shadow = light.painted_shadow(frm.frame().array(), frm.placement()[1])
+                if shadow is not None:
+                    rgba[shadow] = 0
+                if not rgba[..., 3].any():
+                    return False
+                materials[name] = seating.material(rgba, profile.kind, profile.feet)
+            sprite = self.sprite(materials[name], ox, oy)
+            # A cutout can reuse a regular sprite. Never move it to the
+            # flight page and repack all the ordinary camera's texels.
+            if sprite >= first_new_sprite:
+                self.fly_sprites.add(sprite)
+            self.seats[self.serial[id(obj)]] = (profile, sprite, *self.anchor(obj))
+            return True
+
+        for board, (obj, frm, _) in enumerate(self.card_info):
+            if board in lifted or board in self.set_boards or (board in hidden and board not in fitted):
+                continue
+            if fit(obj, frm) and board not in hidden:
+                self.forced_boards.add(board)
+        # Some pews are fitted from thin panels. Keep the exact link to their
+        # old anonymous box, including copies cut back by keep_apart.
+        for face, frm, _ in self.panels:
+            wall = self.sheet_rows.get(id(face))
+            if wall is not None and self.walls[wall][10] == 0 and wall not in self.hidden_walls:
+                fit(face.obj, frm)
+        self.seat_props = {i for i, wall in self.prop_sheets.items() if self.walls[wall][8] in self.seats}
+        # A low seat can be laid flat by the paint-order fit, without a
+        # map FLAT flag. Leave its baked mode alone for the regular camera.
+        decals = {row[4] for row in self.decals}
+        for obj, frm, _, _ in self.things:
+            if self.serial[id(obj)] in decals:
+                fit(obj, frm)
+        for obj, frm, _, decal in self.decal_info:
+            # CE's own FLAT flag still controls these in the regular camera.
+            if decal not in self.fly_decals and fit(obj, frm):
+                self.fly_decals.add(decal)
 
     def restore_panels(self):
         """FLAT also controls Classic's paint order. Stand full-height sections
@@ -619,7 +679,7 @@ def static_inputs(gf, game_root: Path):
     vendor_hashes = {p.relative_to(HERE / "vendor").as_posix(): sha256_file(p) for p in vendor_files}
     adapter_hashes = {name: sha256_file(HERE / name) for name in
                       ("export.py", "floor_sidecar.py", "roof_fringe.py", "wall_sidecar.py", "projection_sidecar.py", "baked_sidecar.py",
-                       "shadow_sidecar.py", "scene_check.py", "solids.py", "floor_receiver.py", "floor_receivers.json")}
+                       "shadow_sidecar.py", "scene_check.py", "solids.py", "seating.py", "floor_receiver.py", "floor_receivers.json")}
     archives = [{"name": name, "path": source.path.relative_to(game_root).as_posix()
                  if source.path.is_relative_to(game_root) else str(source.path),
                  "size": source.path.stat().st_size, "sha256": sha256_file(source.path)}
@@ -780,13 +840,14 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
                                        builder.atlas.pages, builder.tile_sheet[..., 3],
                                        wall_back_pages=wall_back_pages, water=builder.water,
                                        facade_art=builder.facade_art, art_name=gf.art.name, fly_walls=builder.fly_walls,
-                                       tent_rows=tent_rows, tent_skins=tent_skins)
+                                       tent_rows=tent_rows, tent_skins=tent_skins, seats=builder.seats,
+                                       seat_props=builder.seat_props)
     for index, page in enumerate(wall_back_pages, start=len(builder.atlas.pages)):
         Image.fromarray(page, "RGBA").save(out_dir / f"sprites{index}.png", optimize=True)
     (out_dir / "walls.bin").write_bytes(wall_payload)
     wall_data = decode_wall_sidecar(wall_payload)
     baked_payload = encode_baked_sidecar(baked_objects(scene, builder.map.objects[elevation], live_boards,
-                                                     FIXED_CARD_FRMS, gf.art.name))
+                                                     FIXED_CARD_FRMS, gf.art.name, local_light=builder.seats))
     (out_dir / "baked.bin").write_bytes(baked_payload)
     baked_count = len(decode_baked_sidecar(baked_payload))
     projection_payload = encode_projection_sidecar(scene)
