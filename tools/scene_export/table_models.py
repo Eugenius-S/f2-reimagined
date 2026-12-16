@@ -381,11 +381,12 @@ def faces(proj, profile, sprite, u, v):
                     yield from box(bounds(start, start+.04, -b+.02, b-.02), 0, low,
                                    (4, 31, 13, 42) if across else (39, 39, 59, 54))
         elif kind == "plinth":
-            patch = (35, 58, 44, 62) if across else (28, 60, 34, 65)
+            # The narrow bright foot, clear of the dark floor paint beside it.
+            patch = (35, 58, 44, 62) if across else (61, 60, 65, 62)
             yield from box(bounds(-a*.78, a*.78, -b*.78, b*.78), 0, 3, patch)
             yield from box(bounds(-a*.6, a*.6, -b*.4, b*.4), 3, low, patch)
         elif kind == "trestle":
-            patch = (34, 61, 39, 64) if across else (26, 51, 31, 56)
+            patch = (34, 61, 39, 64) if across else (77, 63, 81, 66)
             for foot in (-a*.65, a*.65):
                 yield from box(bounds(foot-.035, foot+.035, -b*.85, b*.85), 0, 3, patch)
                 yield from box(bounds(foot-.035, foot+.035, -.04, .04), 3, low, patch)
