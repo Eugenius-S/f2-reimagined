@@ -1498,16 +1498,53 @@ def _panel_start(group, width, span):
     return min([0, *ends[:-1]], key=error)
 
 
+def _house_edge(cells, row):
+    """The continuous outside edge at this wall, past a one-square eave."""
+    axis = int(row[2] != row[4])
+    plane = row[2 - axis]
+    column = math.floor((row[1 + axis] + row[3 + axis]) / 2)
+
+    def roof(x, depth):
+        y = math.floor(plane + depth)
+        return ((y, x) if axis else (x, y)) in cells
+
+    front, back = roof(column, 1.25), roof(column, -1.25)
+    if front == back:
+        return None
+    inside = 1 if front else -1
+
+    def edge(x):
+        return roof(x, inside * 0.5) and roof(x, inside * 1.25) and not roof(x, -inside * 1.25)
+
+    if not edge(column):
+        return None
+    lo = hi = column
+    while edge(lo - 1):
+        lo -= 1
+    while edge(hi + 1):
+        hi += 1
+    return back, column, (axis, lo, hi, math.floor(plane + inside * 0.5))
+
+
+def _same_house(cells, target, street, column):
+    """Touch at a corner or face one another across uninterrupted roof.
+    A connected roof alone can join separate houses across an alley.
+    """
+    axis, lo, hi, y = target
+    other, first, last, z = street
+    if axis != other:
+        return lo <= z <= hi and first <= y <= last
+    return lo <= column <= hi and z > y and all(
+        ((j, column) if axis else (column, j)) in cells for j in range(y, z + 1))
+
+
 def _house_backs(scene, atlas, objects, art_name):
     """Lay each outside run in facade order, preserving repeated panels and their widths."""
     if objects is None or art_name is None:
         return {}
-    from roof_fringe import components_of
-
     roofs = _roof_grid(scene)
     if not roofs:
         return {}
-    labels = components_of({v * 100 + u for u, v in roofs.cells})
     sprites, projection = scene["sprites"], scene["proj"]
     hidden = set(scene.get("hiddenWalls", ()))
     groups, targets = {}, {}
@@ -1517,33 +1554,19 @@ def _house_backs(scene, atlas, objects, art_name):
         name = (art_name(objects[row[8]].fid) or "").lower()
         if name not in _STREET and name not in _LINING:
             continue
-        axis = int(row[2] != row[4])
-        mid = [(row[1] + row[3]) / 2, (row[2] + row[4]) / 2]
-
-        def house(depth):
-            u, v = mid
-            if axis:
-                u += depth
-            else:
-                v += depth
-            if 0 <= u < 100 and 0 <= v < 100:
-                return labels.get(int(v) * 100 + int(u))
-
-        # Look past a one-square eave. Only one side may face a room.
-        front, back = house(1.25), house(-1.25)
-        if (front is None) == (back is None):
+        side = _house_edge(roofs.cells, row)
+        if not side:
             continue
-        exterior = front is None
+        exterior, column, edge = side
         kit = (_STREET if exterior else _LINING).get(name)
-        building = back if exterior else front
-        if kit is None or house(-0.5 if exterior else 0.5) != building:
+        if kit is None:
             continue
-        key = building, kit, axis
+        axis = edge[0]
         along = round(row[1 + axis] * projection["sqv" if axis else "squ"][0])
-        plane = mid[1 - axis]
+        plane = row[2 - axis]
         page, x, y, w, h = sprites[row[0]][:5]
         if not exterior:
-            targets.setdefault(key, []).append((plane, along, i, w))
+            targets.setdefault((kit, edge), []).append((plane, along, i, w))
             continue
         cap = round((row[6] - row[9]) * projection["hpx"])
         panel = atlas[page][y + cap:y + h, x:x + w]
@@ -1551,23 +1574,25 @@ def _house_backs(scene, atlas, objects, art_name):
         panel = panel[:-3]
         solid = np.flatnonzero((panel[..., 3] >= 128).all(axis=0))
         if len(panel) and len(solid) >= max(6, w / 2) and solid[-1] - solid[0] + 1 == len(solid):
-            groups.setdefault(key, []).append((plane, along, i, name, panel[:, solid]))
+            groups.setdefault((kit, axis), []).append((edge, column, (along, plane, i, name, panel[:, solid])))
 
     result = {}
     px = abs(projection["squ"][0]), abs(projection["sqv"][0])
-    for key, pieces in targets.items():
-        building, kit, axis = key
-        other = 1 - axis
-        group = groups.get(key) or groups.get((building, kit, other))
+    for (kit, target), pieces in targets.items():
+        axis = target[0]
+        for direction in (axis, 1 - axis):
+            group = sorted(p for edge, column, p in groups.get((kit, direction), ())
+                           if _same_house(roofs.cells, target, edge, column))
+            if group:
+                break
         if not group:
             continue
-        group = sorted(group)
         height = max(len(p) for *_, p in group)
         t = (np.arange(height) + 0.5) / height
         strip = np.hstack([p[(t * len(p)).astype(int)] for *_, p in group])
-        if key not in groups:
+        if direction != axis:
             # Keep world scale when the only facade runs the other way.
-            width = max(1, round(strip.shape[1] * px[axis] / px[other]))
+            width = max(1, round(strip.shape[1] * px[axis] / px[direction]))
             strip = strip[:, ((np.arange(width) + 0.5) * strip.shape[1] / width).astype(int)]
         # Walk the solid spans once. Openings consume no source panels and
         # overlapping cuts share the same texels instead of restarting a tile.

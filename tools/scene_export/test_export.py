@@ -2109,6 +2109,20 @@ class WallSidecarTests(unittest.TestCase):
         scene["hiddenWalls"] = [1, 2]
         self.assertFalse(walls3d._house_backs(scene, [atlas], objects, lambda fid: fid))
 
+    def test_house_backs_do_not_cross_an_alley_beneath_a_connected_roof(self):
+        cells = {(x, y) for x in range(10, 20) for y in range(10, 20)
+                 if x == 10 or y == 19 or (x != 15 and y not in (15, 16))}
+        # The wings share a roof at the left and bottom. Even collinear
+        # street fronts belong to separate facades across the vertical lane.
+        def edge(x, y):
+            return walls3d._house_edge(cells, [0, x + .5, y, x, y])
+
+        _, _, target = edge(13, 10)
+        for x, y, expected in ((13, 15, True), (17, 15, False), (13, 20, False)):
+            exterior, column, street = edge(x, y)
+            self.assertTrue(exterior)
+            self.assertEqual(walls3d._same_house(cells, target, street, column), expected)
+
     def test_back_alpha_mirrors_front_below_cap_and_darkens_only_newly_opaque_texels(self):
         import numpy as np
         import wall_sidecar
