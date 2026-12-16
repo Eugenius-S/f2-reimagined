@@ -44,7 +44,43 @@ has an isolated ltable4. In SFSHENG e0 the original exporter groups
 ltable5 and ltable6 at 20086 and 20486 with box03 at 19885. Replacing
 only part of that group would risk losing or duplicating the crate.
 
-## Builds and exports
+## Metal revision and cache update
+
+Commit bf4d97b23c59d73691af924f6ac7df2648e02fc0 changes both exporter
+version constants to 1.24.1. The new Release executable has SHA-256
+01b2ed28c0809920b505a23f2fc5c1eaa2f6604b7539b12e1c5841bd59f77f95.
+Its embedded CE stamp still reads c804c547a. Use the hash to identify
+this build. CTest passed 40/40, test_export.py passed 205/205 and the
+version sync tests passed 4/4.
+
+An isolated copy of the DEPOLVA e0 cache from 1820c32fb (1.24.0)
+failed the new exporter's --check as expected. Running --maps depolva
+rebuilt e0, changed walls.bin and created e1 and e2. The next check
+passed. A second export reported all three elevations current. All 36
+file hashes and modification times stayed unchanged. The original copy
+also stayed intact. This verified the exporter CLI. Automatic launcher
+recovery was not exercised. Fresh exports covered 13 scenes on 11 maps.
+
+[Metal comparisons](metal.jpg) show 1820c32fb on the left and bf4d97b23
+on the right. The upright takes dark metal from inside the tabletop.
+The bright foot stays separate. The original tblmetl4 has a solid
+bottom plate. The earlier V supports came from the old flight model.
+All four source patches excluded the painted shadow. Average RGB
+intensity on the upright was 42 to 52 versus 67 to 113 on the foot.
+
+| e0 map | Tile | Art | Changed pixels at 48 / 138 degrees |
+| --- | ---: | --- | ---: |
+| DEPOLVA | 25886 | tblmetl4 | 7113 / 15303 |
+| NCR1 | 27054 | tblmetl2 | 29384 / 17762 |
+| NEWR1 | 23688 | tblrust4 | 7160 / 15192 |
+
+Matched engine captures used radius 0, distance 4, plus a wide 40 degree
+view for each location. All three normal frames matched pixel for pixel.
+The fourth type, tblrust2, had a source check only. At the requested stop,
+the broader tour, Classic checks and frame samples below remained evidence
+for the earlier build only.
+
+## Earlier builds and exports
 
 | Check | Main | Revised |
 | --- | --- | --- |
@@ -94,10 +130,10 @@ apart from scene cache metadata.
 
 The new views show open desk fronts, divided legs, a single standing
 bottle on BROKEN1, a console on DEPOLVA 24113 and joined game tables.
-One detail needs visual review. At DEPOLVA 25886 the new tblmetl4 base
+The first review found a defect. At DEPOLVA 25886 the new tblmetl4 base
 looks like a flat gray panel at 138 degrees. The source has a solid
 bottom plate. The previous flight rendering has open V supports.
-The new version loses that opening. No interaction or scripted sequence
+See the metal revision above for the correction. No interaction or scripted sequence
 was played. This change only affects export and leaves game code intact.
 
 ## KLADWTWN tour
