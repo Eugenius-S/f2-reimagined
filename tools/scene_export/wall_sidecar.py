@@ -2210,10 +2210,10 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
                         _quad_triangle(fly, page, pages[page], (wound[0], wound[index], wound[index + 1]))
     fly.object = game.object = -1.0
 
-    for serial, (profile, sprite, u, v) in seats.items():
+    for serial, profile, sprite, u, v, width in seating.layout(proj, seats, sprites):
         fly.object = owner(serial)
         page = sprites[sprite][0]
-        for quad in seating.faces(proj, profile, sprites[sprite], u, v):
+        for quad in seating.faces(proj, profile, sprites[sprite], u, v, width):
             _quad(fly, page, pages[page], quad)
     fly.object = -1.0
 

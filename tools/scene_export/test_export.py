@@ -19,7 +19,7 @@ import numpy as np
 from PIL import Image
 
 from baked_sidecar import (ENTRY as BAKED_ENTRY, GL_MAP_OFFSET, HEADER as BAKED_HEADER, LIFT as BAKED_LIFT,
-                           MAGIC as BAKED_MAGIC,
+                           MAGIC as BAKED_MAGIC, LOCAL_LIGHT,
                            NOCAST as BAKED_NOCAST, SKIP as BAKED_SKIP, FLAT as BAKED_FLAT, FLY_FLAT as BAKED_FLY_FLAT,
                            FIXED_CARD as BAKED_FIXED_CARD, FLY_SKIP as BAKED_FLY_SKIP, PLANE as BAKED_PLANE,
                            FLY_PLANE as BAKED_FLY_PLANE,
@@ -2123,7 +2123,13 @@ class WallSidecarTests(unittest.TestCase):
         scene = self.sample_scene()
         scene.update(walls=[], doors=[], hidden=[1], flyBoards=list(builder.forced_boards), decals=builder.decals,
                      boards=[[0, 10, 10, 0, 0, n] for n in range(len(cards))])
-        self.assertEqual([r[2] for r in baked_objects(scene, objects)], [BAKED_FLY_SKIP, BAKED_SKIP, BAKED_FLAT])
+        original = baked_objects(scene, objects)
+        self.assertEqual([r[2] for r in original], [BAKED_FLY_SKIP, BAKED_SKIP, BAKED_FLAT])
+        lit = baked_objects(scene, objects, local_light=builder.seats)
+        self.assertEqual(decode_baked_sidecar(encode_baked_sidecar(lit)),
+                         [(tile, fid, mode | LOCAL_LIGHT, *pos) for tile, fid, mode, *pos in original])
+        partial = baked_objects(scene, objects, local_light=[0])
+        self.assertEqual(partial[1:], original[1:])
 
     def test_seat_replaces_only_the_flight_box_and_keeps_its_object(self):
         scene = self.sample_scene()
@@ -2159,6 +2165,42 @@ class WallSidecarTests(unittest.TestCase):
         self.assertEqual(game, vertices()[0])
         self.assertEqual(len(flight), 36 * len(list(seating.parts("pew"))))
         self.assertTrue(all(v[8] == 0 and v[3] < .57 for v in flight))
+
+    def test_seat_rows_fit_the_nearest_neighbour_on_both_axes(self):
+        proj = Projection(self.sample_scene()["proj"])
+        for name, spacing in (("char05", 32), ("char06", 32), ("pue01", 64),
+                              ("necpew1", 64), ("tempsf04", 64)):
+            with self.subTest(art=name):
+                profile = seating.SEATS[name]
+                x, y = profile.floor
+                sprite = (0, 0, 0, *profile.size, -x, -y)
+                across = 1 if profile.front.endswith("u") else 0
+                seats = {}
+                for i, at in enumerate((0, spacing, 2 * spacing + 4, 256)):
+                    centre = [10, 10]
+                    centre[across] += at / 64
+                    seats[i] = (profile, 0, *centre)
+                layout = list(seating.layout(proj, seats, [sprite]))
+                self.assertEqual([r[-1] for r in layout],
+                                 [spacing - .5, spacing - .5, spacing + 3.5, seating.SIZES[profile.kind][0]])
+                for i, _, _, u, v, width in layout:
+                    self.assertEqual((u, v), seats[i][2:])
+                    mesh = np.asarray(list(seating.faces(proj, profile, sprite, u, v, width)))
+                    self.assertAlmostEqual(np.ptp(mesh[..., across]) * 64, width)
+                    self.assertEqual(mesh[..., 2].min(), 0)
+
+    def test_coincident_seats_keep_their_ids_and_clear_each_other(self):
+        proj = Projection(self.sample_scene()["proj"])
+        seats, sprites = {}, []
+        for i, name in enumerate(("ss112", "ss118")):
+            profile = seating.SEATS[name]
+            x, y = profile.floor
+            sprites.append((0, 0, 0, *profile.size, -x, -y))
+            seats[i] = (profile, i, 10, 10)
+        layout = list(seating.layout(proj, seats, sprites))
+        self.assertEqual([r[:3] for r in layout], [(i, *seats[i][:2]) for i in seats])
+        self.assertAlmostEqual((layout[0][3] + layout[1][3]) / 2, 10)
+        self.assertGreater(abs(layout[0][3] - layout[1][3]) * 64, 21)
 
     def test_all_seat_components_are_closed_outward_and_grounded(self):
         proj = Projection(self.sample_scene()["proj"])

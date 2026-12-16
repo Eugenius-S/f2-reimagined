@@ -45,7 +45,7 @@ from shadow_sidecar import decode_shadow_sidecar, encode_shadow_sidecar  # noqa:
 
 import seating  # noqa: E402
 
-EXPORTER_VERSION = "1.23.0"
+EXPORTER_VERSION = "1.23.1"
 DONOR_REVISION = "0da1cd449f1dc7f2f6986ff7e8728a4b6ae20584"
 DEFAULT_MAP = "kladwtwn"
 # Map groups for --maps: every elevation each map has.
@@ -843,7 +843,7 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
     (out_dir / "walls.bin").write_bytes(wall_payload)
     wall_data = decode_wall_sidecar(wall_payload)
     baked_payload = encode_baked_sidecar(baked_objects(scene, builder.map.objects[elevation], live_boards,
-                                                     FIXED_CARD_FRMS, gf.art.name))
+                                                     FIXED_CARD_FRMS, gf.art.name, local_light=builder.seats))
     (out_dir / "baked.bin").write_bytes(baked_payload)
     baked_count = len(decode_baked_sidecar(baked_payload))
     projection_payload = encode_projection_sidecar(scene)

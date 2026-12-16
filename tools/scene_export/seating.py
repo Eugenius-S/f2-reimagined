@@ -1,5 +1,6 @@
 """Flight furniture fitted to the original static FRM views, in every map."""
 
+from itertools import combinations
 from typing import NamedTuple
 
 import numpy as np
@@ -112,10 +113,10 @@ SIZES = {
 }
 
 
-def parts(kind):
+def parts(kind, width=None):
     """Closed components in seat-local axes, +y towards the sitter's feet."""
-    width, depth, seat, top = SIZES[kind]
-    x, y = width / 2, depth / 2
+    normal, depth, seat, top = SIZES[kind]
+    x, y = (normal if width is None else width) / 2, depth / 2
     if kind in ("slats", "padded", "wood", "metal"):
         yield -x, x, -y, y, seat - 3, seat
         for a in (-x, x - 2):
@@ -174,15 +175,55 @@ def parts(kind):
                 yield a, a + 5, -y + 6, y - 2, seat, seat + 9
 
 
-def faces(proj, profile, sprite, u, v):
+def layout(proj, seats, sprites):
+    """Fit adjacent sections in 64ths of a square, after the art offsets."""
+    centres, spans, widths = {}, {}, {}
+    for serial, (profile, sprite, u, v) in seats.items():
+        ox, oy = sprites[sprite][5:7]
+        du, dv = proj.delta_to_ground(ox + profile.floor[0], oy + profile.floor[1])
+        centres[serial] = [64 * (u + du), 64 * (v + dv)]
+        width, depth = SIZES[profile.kind][:2]
+        widths[serial] = width
+        if profile.kind in ("office", "swivel"):
+            width = depth = 24  # the four feet reach beyond the cushion
+        spans[serial] = (depth, width) if profile.front.endswith("u") else (width, depth)
+
+    for i, j in combinations(sorted(seats), 2):
+        delta = [b - a for a, b in zip(centres[i], centres[j])]
+        overlap = [(a + b) / 2 - abs(d) for a, b, d in zip(spans[i], spans[j], delta)]
+        if min(overlap) <= 0:
+            continue
+        profile = seats[i][0]
+        across = 1 if profile.front.endswith("u") else 0
+        spacing = abs(delta[across])
+        if profile == seats[j][0] and profile.kind in ("couch", "stone", "pew", "broken") and spacing >= 16:
+            # Each section keeps its centre. Fit to the nearer neighbour so a
+            # middle section cannot grow back into the previous one.
+            for k in (i, j):
+                widths[k] = min(widths[k], spacing - .5)
+        else:
+            # Different chairs can even share one hex. Separate the models by
+            # the shortest translation without changing either logical tile.
+            axis = overlap.index(min(overlap))
+            shift = (overlap[axis] + .5) / 2
+            if delta[axis] > 0:
+                shift = -shift
+            centres[i][axis] += shift
+            centres[j][axis] -= shift
+
+    for serial, (profile, sprite, _, _) in seats.items():
+        u, v = centres[serial]
+        yield serial, profile, sprite, u / 64, v / 64, widths[serial]
+
+
+def faces(proj, profile, sprite, u, v, width=None):
     """Outward quads. The far sides reuse the opposing visible face's art."""
-    _, sx, sy, w, h, ox, oy = sprite
+    _, sx, sy, w, h, _, _ = sprite
     cx, cy = profile.floor
-    du, dv = proj.delta_to_ground(ox + cx, oy + cy)
     fu, fv = {"u": (1, 0), "v": (0, 1), "-u": (-1, 0), "-v": (0, -1)}[profile.front]
     _, _, seat, top = SIZES[profile.kind]
     lean = {"lounger": 6, "pedestal": 3, "swivel": 4, "armchair": 2}.get(profile.kind, 0)
-    for x0, x1, y0, y1, z0, z1 in parts(profile.kind):
+    for x0, x1, y0, y1, z0, z1 in parts(profile.kind, width):
         points = []
         for z in (z0, z1):
             for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
@@ -191,7 +232,7 @@ def faces(proj, profile, sprite, u, v):
                 a, b = (fv * x + fu * y) / 64, (fv * y - fu * x) / 64
                 tx = cx + proj.squ[0] * a + proj.sqv[0] * b
                 ty = cy + proj.squ[1] * a + proj.sqv[1] * b - z
-                points.append((u + du + a, v + dv + b, z / proj.hpx,
+                points.append((u + a, v + b, z / proj.hpx,
                                sx + min(max(tx, .5), w - .5), sy + min(max(ty, .5), h - .5)))
         yield points[4:]
         yield [points[i][:3] + points[i + 4][3:] for i in (3, 2, 1, 0)]
