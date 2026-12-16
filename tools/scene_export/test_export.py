@@ -19,12 +19,13 @@ import numpy as np
 from PIL import Image
 
 from baked_sidecar import (ENTRY as BAKED_ENTRY, GL_MAP_OFFSET, HEADER as BAKED_HEADER, LIFT as BAKED_LIFT,
-                           MAGIC as BAKED_MAGIC,
+                           MAGIC as BAKED_MAGIC, LOCAL_LIGHT,
                            NOCAST as BAKED_NOCAST, SKIP as BAKED_SKIP, FLAT as BAKED_FLAT, FLY_FLAT as BAKED_FLY_FLAT,
                            FIXED_CARD as BAKED_FIXED_CARD, FLY_SKIP as BAKED_FLY_SKIP, PLANE as BAKED_PLANE,
                            FLY_PLANE as BAKED_FLY_PLANE,
                            baked_objects, decode_baked_sidecar, encode_baked_sidecar)
 import export
+import seating
 from export import MAP_GROUPS, RP_MAPS, MapFile, ReadOnlyGameFiles, choose_source, main, parse_args, patch_paths, scene_directory, stale_reason, validate_output_contents
 from floor_sidecar import HEADER, MAGIC, VERSION, cell_content_rect, decode_floor_sidecar, encode_floor_sidecar
 from roof_fringe import (tent_roofs, _upper_footprint, boundary_edges, components_of, donor_tiles, inner_edge, cut_to_walls, own_strip, donate, foot_cover, lay_donor, roof_sides, whole_sides, BELT_LAP, BELT_ROWS, EDGE_ROWS, STRIP_ROWS, belt_art, compose_band, is_fringe, outward, resolve_runs, runs_of,
@@ -2099,6 +2100,135 @@ class WallSidecarTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside scene.pages"):
             encode_wall_sidecar(scene)
 
+    def test_seat_cards_keep_the_game_view_and_skip_unmatched_frames(self):
+        objects = [SimpleNamespace(fid=(2 << 24) + i, tile=1000 + i, obj_type=2,
+                                   x=0, y=0, rotation=0) for i in range(6)]
+        frame = SimpleNamespace(frame_count=1, direction_count=1, size=lambda: (29, 51),
+                                placement=lambda *args: (-13, -45, 29, 51),
+                                rgba=lambda palette: np.full((51, 29, 4), 255, np.uint8),
+                                frame=lambda: SimpleNamespace(array=lambda: np.ones((51, 29), np.uint8)))
+        cards = [(obj, frame, i) for i, obj in enumerate(objects[:5])]
+        cards[2] = objects[2], SimpleNamespace(frame_count=2), 2
+        cards[3] = objects[3], SimpleNamespace(frame_count=1, direction_count=1, size=lambda: (28, 51)), 3
+        gf = SimpleNamespace(art=SimpleNamespace(name=lambda fid: "SS108.FRM"),
+                             palette=SimpleNamespace(glow_sprite=None))
+        builder = SimpleNamespace(gf=gf, hidden=[1], props=[[0, 0, 0, 1]], lifts=[[4, 0, 0, .4]],
+                                  serial={id(obj): n for n, obj in enumerate(objects)},
+                                  card_info=cards, set_boards=set(), decal_info=[], panels=[], prop_sheets={},
+                                  things=[(objects[5], frame, 5, [])], decals=[[0, 10, 10, 0, 5]],
+                                  sprite=lambda *args: 0, anchor=lambda obj: (10, 10),
+                                  forced_boards=set(), fly_sprites=set())
+        export.SceneBuilder.build_seats(builder)
+        self.assertEqual(set(builder.seats), {0, 1, 5})
+        scene = self.sample_scene()
+        scene.update(walls=[], doors=[], hidden=[1], flyBoards=list(builder.forced_boards), decals=builder.decals,
+                     boards=[[0, 10, 10, 0, 0, n] for n in range(len(cards))])
+        original = baked_objects(scene, objects)
+        self.assertEqual([r[2] for r in original], [BAKED_FLY_SKIP, BAKED_SKIP, BAKED_FLAT])
+        lit = baked_objects(scene, objects, local_light=builder.seats)
+        self.assertEqual(decode_baked_sidecar(encode_baked_sidecar(lit)),
+                         [(tile, fid, mode | LOCAL_LIGHT, *pos) for tile, fid, mode, *pos in original])
+        partial = baked_objects(scene, objects, local_light=[0])
+        self.assertEqual(partial[1:], original[1:])
+
+    def test_seat_replaces_only_the_flight_box_and_keeps_its_object(self):
+        scene = self.sample_scene()
+        scene.update(walls=[], boards=[[0, 10, 10, 1, 0, 0]], hidden=[0],
+                     props=[[0, 10, 10, 0, 0, 10, 10, .4, .4, 0, .35, 0, .7]],
+                     sprites=[[0, 1, 1, 29, 51, -13, -45], [0, 40, 1, 29, 51, -13, -45]])
+        obj = SimpleNamespace(tile=1234, fid=2 << 24)
+        def batches(seats):
+            return decode_wall_sidecar(encode_wall_sidecar(scene, map_objects=[obj], seats=seats))["batches"]
+
+        old = batches({})
+        new = batches({0: (seating.SEATS["ss108"], 1, 10, 10)})
+        self.assertEqual([v for b in old if not b["fly_only"] for v in b["vertices"]],
+                         [v for b in new if not b["fly_only"] for v in b["vertices"]])
+        flight = [v for b in new if not b["game_only"] for v in b["vertices"]]
+        self.assertTrue(flight)
+        self.assertTrue(all(v[8] == 0 and v[3] >= .40 for v in flight))
+        self.assertEqual(min(v[1] for v in flight), 0)
+        self.assertGreater(max(v[1] for v in flight), .7)
+
+    def test_pew_stands_in_for_both_the_thin_panel_and_its_original_box(self):
+        scene = self.sample_scene()
+        scene.update(doors=[], hiddenWalls=[0], sprites=[[0, 0, 0, 57, 57, -18, -31],
+                                                       [0, 60, 0, 30, 30, -15, -30]],
+                     props=[[1, 2, 2, -1, 0, 2, 2, .5, .5, 0, .3, .5, .3]])
+        scene["walls"][0][10] = 0
+        obj = SimpleNamespace(tile=1234, fid=2 << 24)
+        def vertices(**options):
+            result = decode_wall_sidecar(encode_wall_sidecar(scene, map_objects=[None, obj], **options))
+            return ([v for b in result["batches"] if not b["fly_only"] for v in b["vertices"]],
+                    [v for b in result["batches"] if not b["game_only"] for v in b["vertices"]])
+        game, flight = vertices(seats={1: (seating.SEATS["bspew"], 0, 2, 2)}, seat_props={0})
+        self.assertEqual(game, vertices()[0])
+        self.assertEqual(len(flight), 36 * len(list(seating.parts("pew"))))
+        self.assertTrue(all(v[8] == 0 and v[3] < .57 for v in flight))
+
+    def test_seat_rows_fit_the_nearest_neighbour_on_both_axes(self):
+        proj = Projection(self.sample_scene()["proj"])
+        for name, spacing in (("char05", 32), ("char06", 32), ("pue01", 64),
+                              ("necpew1", 64), ("tempsf04", 64)):
+            with self.subTest(art=name):
+                profile = seating.SEATS[name]
+                x, y = profile.floor
+                sprite = (0, 0, 0, *profile.size, -x, -y)
+                across = 1 if profile.front.endswith("u") else 0
+                seats = {}
+                for i, at in enumerate((0, spacing, 2 * spacing + 4, 256)):
+                    centre = [10, 10]
+                    centre[across] += at / 64
+                    seats[i] = (profile, 0, *centre)
+                layout = list(seating.layout(proj, seats, [sprite]))
+                self.assertEqual([r[-1] for r in layout],
+                                 [spacing - .5, spacing - .5, spacing + 3.5, seating.SIZES[profile.kind][0]])
+                for i, _, _, u, v, width in layout:
+                    self.assertEqual((u, v), seats[i][2:])
+                    mesh = np.asarray(list(seating.faces(proj, profile, sprite, u, v, width)))
+                    self.assertAlmostEqual(np.ptp(mesh[..., across]) * 64, width)
+                    self.assertEqual(mesh[..., 2].min(), 0)
+
+    def test_coincident_seats_keep_their_ids_and_clear_each_other(self):
+        proj = Projection(self.sample_scene()["proj"])
+        seats, sprites = {}, []
+        for i, name in enumerate(("ss112", "ss118")):
+            profile = seating.SEATS[name]
+            x, y = profile.floor
+            sprites.append((0, 0, 0, *profile.size, -x, -y))
+            seats[i] = (profile, i, 10, 10)
+        layout = list(seating.layout(proj, seats, sprites))
+        self.assertEqual([r[:3] for r in layout], [(i, *seats[i][:2]) for i in seats])
+        self.assertAlmostEqual((layout[0][3] + layout[1][3]) / 2, 10)
+        self.assertGreater(abs(layout[0][3] - layout[1][3]) * 64, 21)
+
+    def test_all_seat_components_are_closed_outward_and_grounded(self):
+        proj = Projection(self.sample_scene()["proj"])
+        for name, profile in seating.SEATS.items():
+            with self.subTest(art=name):
+                w, h = profile.size
+                faces = list(seating.faces(proj, profile, (0, 0, 0, w, h, 0, 0), 10, 10))
+                self.assertTrue(faces)
+                self.assertTrue(all(0 < tx < w and 0 < ty < h for q in faces for *_, tx, ty in q))
+                boxes = np.asarray(faces).reshape(-1, 6, 4, 5)[..., :3]
+                self.assertEqual(boxes[..., 2].min(), 0)
+                centres = boxes.mean(axis=(1, 2))
+                normals = np.cross(boxes[:, :, 1] - boxes[:, :, 0], boxes[:, :, 2] - boxes[:, :, 0])
+                self.assertTrue(((normals * (boxes.mean(axis=2) - centres[:, None])).sum(axis=2) > 0).all())
+                for box in boxes:
+                    # Every corner is shared by three faces.
+                    self.assertEqual(np.unique(box.reshape(-1, 3), axis=0, return_counts=True)[1].tolist(), [3] * 8)
+
+    def test_seat_material_extends_only_original_colours_and_preserves_the_card(self):
+        rgba = np.zeros((7, 8, 4), np.uint8)
+        rgba[1, 2] = [30, 70, 20, 255]
+        rgba[5, 6] = [15, 30, 80, 255]
+        opaque = seating.material(rgba, "wood")
+        self.assertTrue((opaque[..., 3] == 255).all())
+        np.testing.assert_array_equal(opaque[0, 0], rgba[1, 2])
+        np.testing.assert_array_equal(opaque[-1, -1], rgba[5, 6])
+        self.assertEqual(np.count_nonzero(rgba[..., 3]), 2)
+
     def test_furniture_solid_shows_its_sprite_from_the_game_camera(self):
         scene = self.sample_scene()
         scene["walls"] = []
@@ -2978,7 +3108,7 @@ class ThingShapeTests(unittest.TestCase):
 
     def scene(self, rows, boxes=()):
         from types import SimpleNamespace
-        return SimpleNamespace(props=[list(row) for row in rows], boxes=list(boxes))
+        return SimpleNamespace(props=[list(row) for row in rows], boxes=list(boxes), prop_sheets={})
 
     @staticmethod
     def row(round_, cu, cv, a, b, u=None, v=None, z1=0.5):
@@ -2987,7 +3117,9 @@ class ThingShapeTests(unittest.TestCase):
     def test_two_things_that_overlap_in_plan_are_cut_back_by_half_each(self):
         from vendor.fp import scene
         fake = self.scene([self.row(0, 0.0, 0.0, 1.0, 1.0), self.row(0, 0.8, 0.1, 1.0, 1.0)])
+        fake.prop_sheets[0] = 21
         scene.SceneBuilder.keep_apart(fake, [0, 1])
+        self.assertEqual(fake.prop_sheets, {0: 21, 2: 21})
         game, cut = fake.props[:2], fake.props[2:]
         self.assertEqual([2, 2, 1, 1], [row[15] for row in fake.props])  # the game's camera keeps them as made
         self.assertEqual(1.0, game[0][7])

@@ -84,3 +84,9 @@ Next: Continue the survey of repeating roof profiles, then furniture and mounted
 Done: [Roof census, paired views and remaining exceptions](../runs/338-roof-survey/README.md). The new rules reached 207 of 698 components on 69 maps. Restored 2,501 flat squares and built 83 tent assemblies and 16 warehouse or brick rims. These are counts of affected components. They do not measure visual acceptance.
 Check: All 26 regular and Classic comparisons matched. The first pass showed warehouse window sheets over the rim. Checked the revised bevel at 19 attachments and on low and high views of SFDOCK and KLAMALL. The standard tour covered 36 pairs.
 Next: Repeating furniture and props under 338 and 191. Retain mixed unsupported roofs and partial components as exceptions. Leave unique art, signs and the owner check separate.
+
+### 2026-12-16 gpt, recurring seating
+
+Done: [Seating geometry, matched views and placements](../runs/338-seating/README.md). The profiles cover 63 recurring variants with 2,854 placements across 97 maps. The loader resolves flight-only replacements for inferred flat seating.
+Check: Geometry inspected at 405 placements. Ten regular and Classic pairs matched. The 62 flight and 36 tour comparisons include control views. CTest 39/39 and exporter 213/213. The walk control failed on both builds. Timing was noisy on both.
+Next: Continue recurring furniture and props. The estimates for unseen sides and the owner's visual review stay separate.
