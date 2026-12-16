@@ -2049,6 +2049,66 @@ class WallSidecarTests(unittest.TestCase):
             self.assertTrue(np.array_equal(back[..., 3], original[:12, i * 8:i * 8 + 8, 3]))
             self.assertTrue(np.all(back[back[..., 3] > 0, 0] == expected))
 
+    def test_house_backs_follow_panel_order_across_openings_and_keep_the_mix(self):
+        scene = self.sample_scene()
+        roof = np.zeros((100, 100), "<u2")
+        roof[20:24, 20:25] = 1
+        scene.update(roof=base64.b64encode(roof).decode(), walls=[], sprites=[])
+        atlas = np.zeros((100, 100, 4), np.uint8)
+        objects = []
+
+        def panel(name, offset, v, colour):
+            i = len(objects)
+            objects.append(SimpleNamespace(fid=name + ".frm"))
+            x = 24 - offset / 48
+            scene["sprites"].append([0, i * 8, 0, 8, 12, 0, 0])
+            scene["walls"].append([i, x, v, x - 8 / 48, v, 0, 1, 0, i, 1, 0.2, -1])
+            atlas[:12, i * 8:i * 8 + 8] = (colour, 0, 0, 255)
+
+        # Three A panels then two B panels. A two-panel return starts
+        # at the last A to keep both kinds in their original order.
+        for offset in (32, 0, 8, 24, 16):
+            panel("nec008" if offset < 24 else "nec011", offset, 24, 1 if offset < 24 else 2)
+        panel("nec098", 32, 20, 3)
+        panel("nec150", 8, 20, 4)  # existing window
+        panel("nec096", 0, 20, 5)
+        panel("nec055", 40, 24, 6)  # emblem
+        panel("nec050", 48, 24, 7)  # corner
+        panel("nec145", 56, 24, 8)  # painted window
+        panel("nec098", 64, 24, 9)  # room lining
+        pages, lookup, sprites = walls3d._mirror_back_atlases(scene, [atlas], objects, lambda fid: fid)
+        for i, colour in ((7, 1), (6, 4), (5, 2)):
+            page, x, y, w, h, *_ = sprites[lookup[i]]
+            self.assertTrue(np.all(pages[page - 1][y:y + h, x:x + w, 0] == colour))
+
+    def test_house_backs_prefer_the_same_axis_then_scale_the_other_facade(self):
+        scene = self.sample_scene()
+        roof = np.zeros((100, 100), "<u2")
+        roof[20:24, 20:25] = 1
+        scene.update(roof=base64.b64encode(roof).decode(), walls=[], sprites=[])
+        atlas = np.zeros((100, 100, 4), np.uint8)
+        names = ["ware005", "ware006", "ware009", "ware010", "ware013", "adb0989", "nec096", "ware011"]
+        objects = [SimpleNamespace(fid=n + ".frm") for n in names]
+        for i, (u, v, vertical) in enumerate([(24, 20, False), (25, 21, True), (24, 24, False),
+                                               (23, 24, False), (22, 24, False), (21, 24, False), (21, 20, False),
+                                               (20.5, 24, False)]):
+            b = (u, v + 8 / 32) if vertical else (u - 8 / 48, v)
+            scene["sprites"].append([0, i * 8, 0, 8, 12, 0, 0])
+            scene["walls"].append([i, u, v, *b, 0, 1, 0, i, 1, 0.2, -1])
+            atlas[:12, i * 8:i * 8 + 8] = (i, 0, 0, 255)
+        atlas[:12, 8:16, 1] = np.arange(8)
+        atlas[4, 7 * 8 + 4] = 0  # opening within an otherwise intact panel
+        scene["walls"][3][5] = 0.8  # fragment on a higher support
+        backs = walls3d._house_backs(scene, [atlas], objects, lambda fid: fid)
+        self.assertEqual(set(backs), {0})
+        self.assertEqual(backs[0][0][0, :, 0].tolist(), [2] * 8)
+        scene["hiddenWalls"] = [2]
+        strip, start = walls3d._house_backs(scene, [atlas], objects, lambda fid: fid)[0]
+        self.assertEqual(start, 0)
+        self.assertEqual(strip[0, :, 1].tolist(), [0, 1, 1, 2, 3, 3, 4, 5, 5, 6, 7, 7])
+        scene["hiddenWalls"] = [1, 2]
+        self.assertFalse(walls3d._house_backs(scene, [atlas], objects, lambda fid: fid))
+
     def test_back_alpha_mirrors_front_below_cap_and_darkens_only_newly_opaque_texels(self):
         import numpy as np
         import wall_sidecar

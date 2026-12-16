@@ -1458,31 +1458,66 @@ def _moved_strip(trim, moved):
     return False
 
 
-def _sheet_backs(scene, atlas, objects, art_name):
-    """Unroll the exterior sheet-metal panels of each house along its unseen sides."""
+# A painted window, poster or corner can be just as opaque as a plain panel.
+# Stock wall kits, by art stem: street panels and room faces to clad. A kit
+# without separate linings uses the same art on both sides of the building.
+_PANEL_KITS = (
+    ("nec", "003 008 009 011 013 014 015 017 024 025 030 031 032 035 036 051 052 053 058 059 060 061 062",
+     "074 075 076 077 078 079 080 081 082 083 084 085 086 094 095 096 097 098 099 100 101 102 103 104 105 106 109 117 118 119 120 121 122 123 124"),
+    ("adb", "0989 0990 0991 1005 1006 1007 1008", "1019 1020 1021 1022 1023 1024 1025 1026 1027 1028 1029 1030 1031 1032"),
+    ("j", "cs1000 cs1001 cs2000 cs2001 cs3000 cs3001 cs3002 cs3003 ds1000 ds1001 ds2000 ds2001 ds3000 ds3001 ds3002 ds3003",
+     "as1000 as1001 as2000 as2001 as2002 as2003 bs1000 bs1001 bs1002 bs2000 bs2001 bs2002 bs2003 bs3002"),
+    ("ware", "005 006 007 008 009 010 011 012", None),
+    ("mmb", "1002 1003 1016 1020 1022 1025 1032 1033 1049 1050 1051", None),
+    ("dv", "1000 1003 1004 1019 1020 1021 1032 1033 1049 1053", None),
+    ("enclav", "01 02 03 04 05 06 07 08 09 10 11 12", None),
+    ("v", "a1000 a5000 a5001 b4000 b4001 b4003 b5000", None),
+    ("st", "02000 04000 05000 09000 11000 15000 16000 17000 18000 19000 20000 21000 23000 33000", None),
+    ("ship", "01 02 03 04 05 06 07 08 09 10 11 13", None),
+)
+_STREET = {kit + n + ".frm": kit for kit, panels, _ in _PANEL_KITS for n in panels.split()}
+_LINING = {kit + n + ".frm": kit for kit, panels, lining in _PANEL_KITS for n in (lining or panels).split()}
+
+
+def _panel_start(group, width, span):
+    """Pick a panel boundary that keeps a partial repeat closest to the facade mix."""
+    tail = span % width
+    if not tail or len(group) < 2:
+        return 0
+    _, kinds = np.unique([name for *_, name, panel in group], return_inverse=True)
+    ends = np.cumsum([panel.shape[1] for *_, panel in group])
+    ends = np.searchsorted((np.arange(width) + 0.5) * ends[-1] / width, ends)
+    columns = np.repeat(kinds, np.diff(ends, prepend=0))
+    expected = np.bincount(columns) * tail
+    twice = np.tile(columns, 2)
+
+    def error(start):
+        actual = np.bincount(twice[start:start + tail], minlength=len(expected))
+        return np.abs(actual * width - expected).sum()
+
+    return min([0, *ends[:-1]], key=error)
+
+
+def _house_backs(scene, atlas, objects, art_name):
+    """Lay each outside run in facade order, preserving repeated panels and their widths."""
     if objects is None or art_name is None:
         return {}
     from roof_fringe import components_of
 
-    walls, sprites = scene["walls"], scene["sprites"]
+    roofs = _roof_grid(scene)
+    if not roofs:
+        return {}
+    labels = components_of({v * 100 + u for u, v in roofs.cells})
+    sprites, projection = scene["sprites"], scene["proj"]
     hidden = set(scene.get("hiddenWalls", ()))
     groups, targets = {}, {}
-    labels = None
-    for i, row in enumerate(walls):
-        if i in hidden or row[10] <= 0 or not 0 <= row[8] < len(objects):
+    for i, row in enumerate(scene.get("walls") or []):
+        if i in hidden or row[10] <= 0 or row[5] > FOOT_MAX or not 0 <= row[8] < len(objects):
             continue
         name = (art_name(objects[row[8]].fid) or "").lower()
-        # S panels only. A/B are room linings (including pasted posters),
-        # C/D are the corresponding street faces. D and W openings stay put.
-        if name[:3] not in ("jas", "jbs", "jcs", "jds") or not name[3:7].isdigit() or name[7:] != ".frm":
+        if name not in _STREET and name not in _LINING:
             continue
-        if labels is None:
-            roofs = _roof_grid(scene)
-            if not roofs:
-                return {}
-            labels = components_of({v * 100 + u for u, v in roofs.cells})
-        axis = 0 if row[2] == row[4] else 1
-        exterior = name[1] in "cd"
+        axis = int(row[2] != row[4])
         mid = [(row[1] + row[3]) / 2, (row[2] + row[4]) / 2]
 
         def house(depth):
@@ -1493,33 +1528,61 @@ def _sheet_backs(scene, atlas, objects, art_name):
                 v += depth
             if 0 <= u < 100 and 0 <= v < 100:
                 return labels.get(int(v) * 100 + int(u))
-        # Look past a one-tile eave and reject internal partitions.
-        inside = -1 if exterior else 1
-        building = house(inside * 0.5)
-        if building is None or house(inside * 1.25) != building or house(-inside * 1.25) is not None:
+
+        # Look past a one-square eave. Only one side may face a room.
+        front, back = house(1.25), house(-1.25)
+        if (front is None) == (back is None):
             continue
-        key = building, axis
-        along = round(row[1 + axis] * scene["proj"]["sqv" if axis else "squ"][0])
-        if not exterior:
-            targets[i] = key, along
+        exterior = front is None
+        kit = (_STREET if exterior else _LINING).get(name)
+        building = back if exterior else front
+        if kit is None or house(-0.5 if exterior else 0.5) != building:
             continue
+        key = building, kit, axis
+        along = round(row[1 + axis] * projection["sqv" if axis else "squ"][0])
+        plane = mid[1 - axis]
         page, x, y, w, h = sprites[row[0]][:5]
-        cap = round((row[6] - row[9]) * scene["proj"]["hpx"])
+        if not exterior:
+            targets.setdefault(key, []).append((plane, along, i, w))
+            continue
+        cap = round((row[6] - row[9]) * projection["hpx"])
         panel = atlas[page][y + cap:y + h, x:x + w]
         # Keep intact columns only, ignoring the bottom pixel stairs.
         panel = panel[:-3]
-        panel = panel[:, (panel[..., 3] >= 128).all(axis=0)]
-        if panel.shape[0] and panel.shape[1] >= w / 2:
-            groups.setdefault(key, []).append((mid[1 - axis], along, i, panel))
+        solid = np.flatnonzero((panel[..., 3] >= 128).all(axis=0))
+        if len(panel) and len(solid) >= max(6, w / 2) and solid[-1] - solid[0] + 1 == len(solid):
+            groups.setdefault(key, []).append((plane, along, i, name, panel[:, solid]))
 
-    strips = {}
-    for key, group in groups.items():
-        # Panel heights differ where the art meets the ground. Fit each
-        # to the storey before joining the panels, without a smeared foot.
+    result = {}
+    px = abs(projection["squ"][0]), abs(projection["sqv"][0])
+    for key, pieces in targets.items():
+        building, kit, axis = key
+        other = 1 - axis
+        group = groups.get(key) or groups.get((building, kit, other))
+        if not group:
+            continue
+        group = sorted(group)
         height = max(len(p) for *_, p in group)
         t = (np.arange(height) + 0.5) / height
-        strips[key] = np.hstack([p[(t * len(p)).astype(int)] for *_, p in sorted(group)])
-    return {i: (strips[key], along) for i, (key, along) in targets.items() if key in strips}
+        strip = np.hstack([p[(t * len(p)).astype(int)] for *_, p in group])
+        if key not in groups:
+            # Keep world scale when the only facade runs the other way.
+            width = max(1, round(strip.shape[1] * px[axis] / px[other]))
+            strip = strip[:, ((np.arange(width) + 0.5) * strip.shape[1] / width).astype(int)]
+        # Walk the solid spans once. Openings consume no source panels and
+        # overlapping cuts share the same texels instead of restarting a tile.
+        offsets = {}
+        last_plane, end, cursor = None, 0, 0
+        for plane, along, i, w in sorted(pieces):
+            if plane != last_plane or along > end:
+                end = along
+            offsets[i] = cursor + along - end
+            cursor += max(0, along + w - end)
+            end, last_plane = max(end, along + w), plane
+        start = _panel_start(group, strip.shape[1], cursor)
+        for i, offset in offsets.items():
+            result[i] = strip, start + offset
+    return result
 
 
 def _mirror_back_atlases(scene, atlas, objects=None, art_name=None):
@@ -1532,7 +1595,7 @@ def _mirror_back_atlases(scene, atlas, objects=None, art_name=None):
     if any(image.ndim != 3 or image.shape[2] != 4 for image in page_arrays):
         raise ValueError("wall alpha atlas pages must be RGBA")
     hpx = _finite(scene["proj"].get("hpx"), "scene projection hpx")
-    sheets = _sheet_backs(scene, page_arrays, objects, art_name)
+    house_backs = _house_backs(scene, page_arrays, objects, art_name)
     unique = {}
     row_keys = {}
     for index, row in enumerate(scene.get("walls") or []):
@@ -1574,8 +1637,8 @@ def _mirror_back_atlases(scene, atlas, objects=None, art_name=None):
             dest_page = fpage
         if source.shape[:2] != mask.shape:
             raise ValueError(f"wall {index} back texture does not match its mirrored front alpha")
-        if index in sheets and len(mask):
-            strip, start = sheets[index]
+        if index in house_backs and len(mask):
+            strip, start = house_backs[index]
             rows = ((np.arange(len(mask)) + 0.5) * len(strip) / len(mask)).astype(int)
             source = strip[rows[:, None], (start + np.arange(fw)) % strip.shape[1]]
         fill = mask & (source[..., 3] == 0)
