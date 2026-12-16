@@ -1,0 +1,196 @@
+"""Flight furniture fitted to the original static FRM views, in every map."""
+
+from typing import NamedTuple
+
+import numpy as np
+
+
+class Seat(NamedTuple):
+    size: tuple[int, int]  # Refuse differently sized replacement art.
+    kind: str
+    front: str
+    floor: tuple[int, int]  # Pixel at the centre of the feet in this view.
+
+
+# A view is a separate FRM, not the map object's rotation. Directions are
+# ground axes. The long sides of benches and backs run across the front.
+SEATS = {
+    "ss104": Seat((29, 50), "padded", "-u", (14, 44)),
+    "ss105": Seat((29, 48), "slats", "-u", (13, 42)),
+    "ss106": Seat((33, 45), "wood", "-u", (14, 39)),
+    "ss107": Seat((24, 47), "metal", "-u", (12, 41)),
+    "ss108": Seat((29, 51), "slats", "v", (13, 45)),
+    "ss109": Seat((30, 54), "padded", "v", (14, 48)),
+    "ss110": Seat((33, 49), "wood", "v", (14, 43)),
+    "ss111": Seat((26, 51), "metal", "v", (13, 45)),
+    "ss112": Seat((32, 51), "slats", "u", (14, 45)),
+    "ss113": Seat((30, 50), "metal", "u", (13, 44)),
+    "ss114": Seat((31, 54), "padded", "u", (14, 48)),
+    "ss115": Seat((33, 48), "wood", "u", (15, 42)),
+    "ss116": Seat((34, 42), "wood", "-v", (14, 36)),
+    "ss117": Seat((29, 45), "metal", "-v", (13, 39)),
+    "ss118": Seat((32, 45), "slats", "-v", (14, 39)),
+    "ss119": Seat((31, 48), "padded", "-v", (15, 42)),
+    "chr1000": Seat((51, 60), "lounger", "v", (26, 47)),
+    "chr2000": Seat((51, 60), "lounger", "-u", (25, 46)),
+    "chr3000": Seat((51, 60), "lounger", "-v", (26, 46)),
+    "chr4000": Seat((51, 60), "lounger", "u", (26, 47)),
+    "chr5000": Seat((28, 47), "swivel", "u", (13, 41)),
+    "chr6000": Seat((28, 50), "swivel", "v", (14, 44)),
+    "chr7000": Seat((28, 41), "swivel", "-v", (13, 35)),
+    "chr8000": Seat((30, 43), "swivel", "-u", (16, 37)),
+    "chr9000": Seat((25, 39), "pedestal", "-v", (13, 36)),
+    "chra000": Seat((27, 44), "pedestal", "u", (16, 41)),
+    "chrb000": Seat((28, 41), "pedestal", "-u", (10, 38)),
+    "chrc000": Seat((25, 44), "pedestal", "v", (10, 41)),
+    "bvs01": Seat((27, 49), "swivel", "v", (14, 43)),
+    "bvs02": Seat((28, 47), "swivel", "u", (13, 41)),
+    "bvs03": Seat((27, 40), "swivel", "-v", (13, 34)),
+    "bvs04": Seat((30, 40), "swivel", "-u", (16, 34)),
+    "bvs05": Seat((25, 39), "pedestal", "-v", (13, 36)),
+    "bvs06": Seat((28, 40), "pedestal", "-u", (10, 37)),
+    "bvs07": Seat((25, 43), "pedestal", "v", (10, 40)),
+    "bvs08": Seat((24, 44), "pedestal", "u", (13, 41)),
+    "bvs36": Seat((45, 53), "lounger", "v", (23, 44)),
+    "bvs37": Seat((44, 45), "lounger", "-u", (21, 37)),
+    "bvs38": Seat((45, 43), "lounger", "-v", (22, 35)),
+    "bvs39": Seat((44, 52), "lounger", "u", (22, 44)),
+    "chair1": Seat((38, 45), "armchair", "v", (18, 36)),
+    "chair2": Seat((38, 45), "armchair", "v", (18, 36)),
+    "chair3": Seat((36, 45), "armchair", "u", (17, 37)),
+    "chair4": Seat((39, 47), "armchair", "u", (17, 37)),
+    "chair5": Seat((40, 54), "armchair", "u", (20, 43)),
+    "chair6": Seat((26, 40), "office", "u", (10, 35)),
+    "chair7": Seat((19, 36), "office", "v", (9, 32)),
+    "chair9": Seat((25, 39), "office", "v", (11, 34)),
+    "char01": Seat((36, 40), "booth", "u", (16, 29)),
+    "char02": Seat((35, 39), "booth", "v", (18, 30)),
+    "char03": Seat((32, 33), "booth", "-u", (18, 25)),
+    "char04": Seat((35, 29), "booth", "-v", (17, 23)),
+    "char05": Seat((42, 47), "couch", "u", (21, 34)),
+    "char06": Seat((51, 43), "couch", "v", (25, 34)),
+    "sub1st34": Seat((50, 69), "high", "-u", (24, 56)),
+    "sub1st35": Seat((50, 70), "high", "u", (26, 57)),
+    "tempsf04": Seat((74, 48), "stone", "v", (37, 36)),
+    "tempsf05": Seat((57, 55), "stone", "u", (28, 35)),
+    "pue01": Seat((74, 46), "pew", "-v", (37, 32)),
+    "necpew1": Seat((63, 62), "pew", "-u", (31, 42)),
+    "necpew2": Seat((66, 58), "pew", "-u", (33, 39)),
+    "necpew3": Seat((75, 55), "broken", "u", (37, 34)),
+}
+
+
+def material(rgba):
+    """Nearest painted texel. Gaps between slats and legs belong in the
+    geometry, never in the texture of the far side."""
+    mask = rgba[..., 3] > 0
+    # First the closest column in each row, then the row at least total distance.
+    y, x = np.indices(mask.shape)
+    far = sum(mask.shape)
+    left = np.maximum.accumulate(np.where(mask, x, -far), axis=1)
+    right = np.minimum.accumulate(np.where(mask, x, far * 2)[:, ::-1], axis=1)[:, ::-1]
+    col = np.where(x - left <= right - x, left, right)
+    row = ((y[:, None] - y) ** 2 + (col - x) ** 2).argmin(axis=1)
+    return rgba[row, col[row, x]]
+
+
+# Width, depth in 64ths of a floor square. Heights in vertical screen pixels.
+# Heights are measured at the top of the cushion and the top of the back.
+SIZES = {
+    "padded": (21, 21, 19, 42), "slats": (21, 21, 19, 39),
+    "wood": (22, 22, 19, 37), "metal": (19, 19, 19, 39),
+    "swivel": (19, 18, 19, 39), "pedestal": (19, 18, 15, 37), "office": (17, 16, 17, 32),
+    "lounger": (32, 34, 12, 38), "armchair": (30, 27, 15, 30),
+    "booth": (26, 24, 15, 25), "couch": (54, 22, 15, 26), "high": (36, 39, 22, 51),
+    "stone": (82, 24, 21, 0), "pew": (79, 22, 14, 29), "broken": (80, 29, 6, 20),
+}
+
+
+def parts(kind):
+    """Closed components in seat-local axes, +y towards the sitter's feet."""
+    width, depth, seat, top = SIZES[kind]
+    x, y = width / 2, depth / 2
+    if kind in ("slats", "padded", "wood", "metal"):
+        yield -x, x, -y, y, seat - 3, seat
+        for a in (-x, x - 2):
+            yield a, a + 2, y - 3, y - 1, 0, seat - 3
+            yield a, a + 2, -y, -y + 2, 0, seat - 3
+            yield a, a + 2, -y, -y + 2, seat, top
+            if kind in ("wood", "metal"):
+                yield a, a + 2, -y + 2, y, seat + 8, seat + 10
+                yield a, a + 2, y - 2, y, seat, seat + 8
+            if kind in ("wood", "slats"):
+                yield a, a + 2, -y + 2, y - 3, 6, 8
+        if kind == "slats":
+            for z in (seat + 4, seat + 11, top - 3):
+                yield -x + 2, x - 2, -y, -y + 2, z, z + 3
+        else:
+            yield -x + 2, x - 2, -y, -y + 2, seat if kind == "padded" else top - 10, top
+    elif kind in ("swivel", "pedestal", "office"):
+        yield -x, x, -y, y, seat - 3, seat
+        yield -2, 2, -2, 2, 2, seat - 3
+        if kind == "pedestal":
+            yield -6, 6, -6, 6, 0, 2
+            yield -x, x, -y, -y + 3, seat, top
+        else:
+            # A four-foot base, not a filled rectangle on the floor.
+            yield -12, 12, -1.5, 1.5, 0, 2
+            for a, b in ((-12, -1.5), (1.5, 12)):
+                yield -1.5, 1.5, a, b, 0, 2
+            yield -1.5, 1.5, -y, -y + 2, seat, top
+            for z in ([seat + 4, seat + 10, top - 4] if kind == "swivel" else [top - 8]):
+                yield -x, x, -y + 2, -y + 4, z, z + (4 if kind == "swivel" else 8)
+            for a in (-x, x - 2):
+                yield a, a + 2, -2, 0, seat, seat + 6
+                yield a, a + 2, -y + 4, y - 2, seat + 6, seat + 8
+    elif kind == "stone":
+        yield -x, x, -y, y, seat - 6, seat
+        for a in (-x + 2, x - 7):
+            for b in (-y + 2, y - 7):
+                yield a, a + 5, b, b + 5, 0, seat - 6
+    elif kind in ("pew", "broken"):
+        yield -x, x, -y, y, seat - 4, seat
+        yield -x, x, -y, -y + 4, seat, top
+        for a in (-x, -2, x - 4):
+            yield a, a + 4, -y, y, 0, seat - 4
+    else:
+        # Deep cushions. A recessed plinth leaves a lip under the front edge.
+        low = seat - 6
+        yield -x + 3, x - 3, -y + 2, y - 3, 0, low
+        yield -x, x, -y, y, low, seat
+        if kind == "lounger":
+            yield -x + 5, x - 5, -y, -y + 6, seat, top - 6
+            yield -7, 7, -y - 2, -y + 7, top - 6, top
+        else:
+            yield -x, x, -y, -y + 6, seat, top
+        if kind in ("armchair", "lounger"):
+            for a in (-x, x - 5):
+                yield a, a + 5, -y + 6, y - 2, seat, seat + 9
+
+
+def faces(proj, profile, sprite, u, v):
+    """Outward quads. The far sides reuse the opposing visible face's art."""
+    _, sx, sy, w, h, ox, oy = sprite
+    cx, cy = profile.floor
+    du, dv = proj.delta_to_ground(ox + cx, oy + cy)
+    fu, fv = {"u": (1, 0), "v": (0, 1), "-u": (-1, 0), "-v": (0, -1)}[profile.front]
+    _, _, seat, top = SIZES[profile.kind]
+    lean = {"lounger": 6, "pedestal": 3, "swivel": 4, "armchair": 2}.get(profile.kind, 0)
+    for x0, x1, y0, y1, z0, z1 in parts(profile.kind):
+        points = []
+        for z in (z0, z1):
+            for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+                if lean and z > seat:
+                    y -= lean * (z - seat) / (top - seat)
+                a, b = (fv * x + fu * y) / 64, (fv * y - fu * x) / 64
+                tx = cx + proj.squ[0] * a + proj.sqv[0] * b
+                ty = cy + proj.squ[1] * a + proj.sqv[1] * b - z
+                points.append((u + du + a, v + dv + b, z / proj.hpx,
+                               sx + min(max(tx, .5), w - .5), sy + min(max(ty, .5), h - .5)))
+        yield points[4:]
+        yield [points[i][:3] + points[i + 4][3:] for i in (3, 2, 1, 0)]
+        for i, near in enumerate((-fu - fv, fv - fu, fu + fv, fu - fv)):
+            j = (i + 1) % 4
+            a, b = (i, j) if near > 0 else ((j + 2) % 4, (i + 2) % 4)
+            yield [points[p][:3] + points[q][3:] for p, q in
+                   ((i, a), (j, b), (j + 4, b + 4), (i + 4, a + 4))]
