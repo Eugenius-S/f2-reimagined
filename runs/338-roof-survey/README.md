@@ -109,7 +109,7 @@ census and unit coverage only.
 
 ## In-game results
 
-Code `a782fdd86`, Windows Release, exporter 1.22.0. Baseline tools and
+Code `ca6e85b6c`, Windows Release, exporter 1.22.0. Baseline tools and
 scenes use `68d0dc11f` and the supplied #644 executable. Snapshot commit
 labels reflect the checkouts at build time (262e91640 and 21b855325).
 The binaries are identified by SHA256.
@@ -117,7 +117,7 @@ The binaries are identified by SHA256.
 - Before `91be08bc8cdd845c9be848b69c8bd26915c26ea062f551717d626a57891089bf`
 - After `f9b95bf397c68a791128bb119a9bb387d57c9c913b0dcaca90a663a07ee462f4`
 
-CTest passed 39/39, scene export tests 207/207, regression tool tests
+CTest passed 39/39, scene export tests 208/208, regression tool tests
 12/12. Exported 12 maps, 20 elevations in isolated caches. The roof
 checker found 96 pitched and 1,130 parapet cells with no bad edges,
 bad corners, clear joins or missing strip texels. No flat slab, lane
@@ -142,8 +142,8 @@ Classic pass both matched exactly at all 13 stops (26 pairs).
 
 | Stop | Tile | Distance | -25 | +35 | +155 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| ARBRIDGE | 17695 | 10 | 141,990 | 206,899 | 377,046 |
-| COAST10 | 17307 | 10 | 125,850 | 120,731 | 170,643 |
+| ARBRIDGE | 17695 | 10 | 142,429 | 207,013 | 377,046 |
+| COAST10 | 17307 | 10 | 125,866 | 120,731 | 170,643 |
 | SFDOCK | 17649 | 16 | 112,659 | 125,268 | 99,564 |
 | GECKJUNK | 25291 | 16 | 10,460 | 26,904 | 28,486 |
 | GECKJUNK | 22463 | 11 | 5,891 | 5,644 | 12,038 |
@@ -169,7 +169,7 @@ in those three views, with no new Gothic profile.
 Repeat with the hero on the view tile, turn -25 and pitch 40. The
 roof disappears on ARBRIDGE (distance 10, lift 1.1), COAST10 (10, 1.1),
 SFDOCK (16, 1.2) and NCR1 (17, 1.3). The fitted tent walls remain
-visible with 125,312 and 102,809 changed pixels respectively. SFDOCK
+visible with 128,798 and 107,087 changed pixels respectively. SFDOCK
 matches exactly. NCR1 has 23 changed pixels outside the central room.
 
 The stock tour used `tools/tour/tour.py --before build/base --maps
@@ -185,8 +185,8 @@ lift 1.25 with frame_log enabled, no still freeze and an eight second
 hold. Take the last 240 positive frame times outside loading. One
 before and one after run gave mean 16.466 and 16.441 ms, nearest-rank
 p95 17.578 and 17.571 ms, maximum 18.280 and 18.168 ms. This is one
-matched view at the frame cap. Timing preceded the window fix.
-The executable and NEWR4 render assets have identical hashes after it.
+matched view at the frame cap. Timing preceded the window and lining fixes.
+The executable and NEWR4 render assets kept identical hashes.
 
 ## Warehouse window clearance
 
@@ -235,3 +235,68 @@ The unobstructed views show no daylight between the rim and the
 wall or detached ends at the corners. The slight projection of
 the metal lip is intentional. These captures cover two locations.
 They do not establish the appearance of every warehouse.
+
+## Tent lining
+
+The first export discarded the inward hide on the two far walls.
+An inset picture sits in front of it, but the picture is transparent
+along the ends and below the eaves. With back-face culling, the outside
+could not cover those holes. The fix keeps the inward triangles of the
+fitted hide beneath the original picture. It changes neither the two
+near faces with their entrances nor the horizontal skirt or roof.
+
+[Interior details](lining.jpg) compare `a782fdd86` and `ca6e85b6c`
+with the same executable and isolated exports. ARBRIDGE shows the
+lighter hide at the former gap. The renderer uses the
+existing hide pixels there, so a visible colour boundary remains.
+The new regression test samples the wall at 74.5 art pixels, checks
+the winding and sprite of the two inward layers and the outward face,
+and requires the overlay to stand in front. It failed on the first
+export and passed after the change.
+
+Of 202 render assets in 20 elevations, only the three e0 wall binaries
+changed. The new export adds four fly-only triangles per tent, 24
+total, with none removed. The game-view triangles and
+object tables matched. Measured along the wall axes, the two inward
+layers are 0.0090 to 0.0109 world units apart at their feet and tops.
+A separate geometry check ran the same mesh builder on the stored
+fitted forms of all 83 qualifying tents across 30 map elevations.
+Both far walls had two inward triangles per layer with the same
+range of separation at all 332 measured ends. Only the six tents
+below had the full in-game and texture checks.
+
+For each wall, project the triangles visible in flight onto the
+horizontal wall axis and height, separating the two windings. Interpolate UVs at
+100 columns and 76 row centres and count alpha at least 128. For the
+low-X wall at anchor `100*b+a`, column `j` samples
+`z=b-0.14+(j+0.5)*3.98/100`. For low Z use
+`x=a+0.24+(j+0.5)*3.46/100`. Height is `(k+0.5)/51.06858`.
+The table gives low-X inside coverage before and after, then the
+changed RGB pixel counts in the three matched views with the hero
+standing on the view tile.
+
+| Map | Anchor | Tile | Row 74.5 / 100 | Top ten / 1,000 | -25 | +35 | +155 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ARBRIDGE | 4038 | 16881 | 19 to 100 | 516 to 1,000 | 6,370 | 3,017 | 0 |
+| ARBRIDGE | 4245 | 17695 | 20 to 100 | 516 to 1,000 | 6,914 | 2,917 | 0 |
+| COAST10 | 4151 | 17307 | 11 to 100 | 485 to 1,000 | 7,449 | 4,011 | 0 |
+| COAST10 | 5148 | 21301 | 19 to 100 | 516 to 1,000 | 6,464 | 3,186 | 0 |
+| COAST10 | 6551 | 26907 | 11 to 100 | 485 to 1,000 | 7,592 | 4,441 | 0 |
+| SFDOCK | 7046 | 28897 | 15 to 100 | 528 to 1,000 | 7,390 | 2,548 | 0 |
+
+The first shot uses pitch 32, distance 8 and lift 1.4. The other
+two are tour stops on the same tile at distance 9 with the default
+tour pitch. All 18 pairs use 1720 by 900 still frames. All rear
+views at +155 matched exactly. The low-X exterior kept 1,000 of
+1,000 samples in the top strip. Low Z now matches its exterior
+there, 1,000 except for SFDOCK at 999. Both faces on high X and
+high Z retained their masks, including the door cuts.
+
+ARBRIDGE 4038 previously had 12 columns on low X missing at least
+50 of the 76 interior samples within the projected faces. None
+remain. Across the 12 far walls the worst remaining column misses
+six samples. Of 648 uncovered samples inside the projected triangles,
+644 are in the lowest eight rows. The other four are isolated points.
+Shifting the donor away from its foot reduced bottom gaps in a local
+probe but moved some holes higher up, so the export keeps the donor
+coordinates.
