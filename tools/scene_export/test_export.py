@@ -2289,6 +2289,22 @@ class WallSidecarTests(unittest.TestCase):
                         self.assertTrue(tex[y, x, 3])
                     self.assertFalse(tex[h-2, w//2, 3])
 
+    def test_table_plinth_uses_dark_metal_above_a_separate_bright_foot(self):
+        proj = Projection(self.sample_scene()["proj"])
+        for name in ("tblmetl2", "tblmetl4", "tblrust2", "tblrust4"):
+            with self.subTest(name=name):
+                profile = table_models.TABLES[name]
+                w, h = profile.size
+                sprite = (0, 0, 0, 2*w, h, 0, 0)
+                mesh = np.asarray(list(table_models.faces(proj, profile, sprite, 0, 0)))
+                # All four frames have dark metal inside the top, black
+                # shadow below it and a bright strip near the floor.
+                uv = mesh[..., 3:].astype(int) - (w, 0)
+                foot, upright = uv[6:12], uv[12:]
+                self.assertGreaterEqual(foot[..., 1].min(), 54)
+                self.assertTrue(np.all(upright.min(axis=(0, 1)) >= (34, 13)))
+                self.assertTrue(np.all(upright.max(axis=(0, 1)) <= (65, 27)))
+
     def test_table_halves_require_their_exact_seam_and_static_paint(self):
         from fp import props
         objects = [SimpleNamespace(tile=1200+i, fid=i, obj_type=2, flags=0) for i in range(4)]
