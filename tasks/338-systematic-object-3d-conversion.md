@@ -97,3 +97,9 @@ Next: Continue recurring furniture and props. The estimates for unseen sides and
 
 Open: Follow the original sprite on simple chair and table planes. The first seating pass was too detailed. Check floor shadows against Classic in a separate pass.
 Open: Apply the same-building exterior rule to all house families. PR #642 handled compatible sheet walls on 35 elevations. Check the remaining families and ambiguous building boundaries, including solid and mixed facades.
+
+### 2026-12-16 gpt, floor contact under seats
+
+Done: [Contact patches under open and solid seats](../runs/338-seat-shadows/README.md). The floor follows fitted supports in flight and uses the stronger of the two shadows where they overlap.
+Check: Verified 467 objects in 18 scenes. Regular and Classic matched on 24 pairs. Reviewed 66 flight and 36 tour pairs. CTest 40/40, exporter 218/218. Timing was noisy.
+Next: Apply the same-building rule to mixed and uniform exterior walls. Continue using original art on simple furniture shapes.

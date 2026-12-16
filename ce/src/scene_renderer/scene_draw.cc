@@ -198,6 +198,16 @@ void drawStaticPreview(bool withWalls, bool withHero)
     glUniform1i(gSceneTextureLocation, 0);
     glBindVertexArray(gFloorVao);
     glBindTexture(kTexture2D, gFloorTexture);
+    const unsigned int contactTexture = flying && lit ? gFloorContactTexture : 0;
+    if (contactTexture != 0) {
+        constexpr int kFloorContactUnit = 12; // Unit 11 holds composite shadow verdicts through the object pass.
+        glActiveTexture(kTexture0 + kFloorContactUnit);
+        glBindTexture(kTexture2D, contactTexture);
+        glUniform1i(gSceneFloorContactMaskLocation, kFloorContactUnit);
+        glUniform4f(gSceneFloorContactRectLocation, gFloorContactRect[0], gFloorContactRect[1],
+            gFloorContactRect[2], gFloorContactRect[3]);
+        glActiveTexture(kTexture0);
+    }
 
     // 157: the ground's light and sun shadow bake at a quarter of the pixel
     // work; the tiles below sample it (uGroundBakeMode 2) instead of running
@@ -217,6 +227,7 @@ void drawStaticPreview(bool withWalls, bool withHero)
             float mvp[16];
             int width, height;
             int floorTexture;
+            unsigned int contactTexture;
             int receiverGroup;
             bool cloudShadows;
             float shadowDensity;
@@ -233,6 +244,7 @@ void drawStaticPreview(bool withWalls, bool withHero)
         key.width = gGroundBakeWidth;
         key.height = gGroundBakeHeight;
         key.floorTexture = static_cast<int>(gFloorTexture);
+        key.contactTexture = contactTexture;
         // The bake renders before the floor draw binds the receiver, so it
         // reads the group the previous frame set (the same one at a standstill).
         key.receiverGroup = boundFloorReceiverGroup();
@@ -266,6 +278,7 @@ void drawStaticPreview(bool withWalls, bool withHero)
             && std::equal(key.mvp, key.mvp + 16, bakedKey.mvp)
             && key.width == bakedKey.width && key.height == bakedKey.height
             && key.floorTexture == bakedKey.floorTexture && key.receiverGroup == bakedKey.receiverGroup
+            && key.contactTexture == bakedKey.contactTexture
             && key.cloudShadows == bakedKey.cloudShadows && key.shadowDensity == bakedKey.shadowDensity
             && key.shadowPixelSize == bakedKey.shadowPixelSize
             && std::equal(key.sunDirection, key.sunDirection + 3, bakedKey.sunDirection)
@@ -334,6 +347,7 @@ void drawStaticPreview(bool withWalls, bool withHero)
     glDrawArrays(kTriangles, 6,
         (gFloorExtensionFirst > 0 ? gFloorExtensionFirst : gFloorVertexCount) - 6);
     bindFloorReceiver(false);
+    if (contactTexture != 0) glUniform4f(gSceneFloorContactRectLocation, 0, 0, 0, 0);
     if (bakeGround) {
         glUniform1i(gSceneGroundBakeModeLocation, 0);
         glActiveTexture(kTexture0 + 7);
