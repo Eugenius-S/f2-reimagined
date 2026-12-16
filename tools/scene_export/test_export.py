@@ -2114,7 +2114,7 @@ class WallSidecarTests(unittest.TestCase):
                              palette=SimpleNamespace(glow_sprite=None))
         builder = SimpleNamespace(gf=gf, hidden=[1], props=[[0, 0, 0, 1]], lifts=[[4, 0, 0, .4]],
                                   serial={id(obj): n for n, obj in enumerate(objects)},
-                                  card_info=cards, set_boards=set(), decal_info=[],
+                                  card_info=cards, set_boards=set(), decal_info=[], panels=[], prop_sheets={},
                                   sprite=lambda *args: 0, anchor=lambda obj: (10, 10),
                                   forced_boards=set(), fly_sprites=set())
         export.SceneBuilder.build_seats(builder)
@@ -2143,6 +2143,22 @@ class WallSidecarTests(unittest.TestCase):
         self.assertEqual(min(v[1] for v in flight), 0)
         self.assertGreater(max(v[1] for v in flight), .7)
 
+    def test_pew_stands_in_for_both_the_thin_panel_and_its_original_box(self):
+        scene = self.sample_scene()
+        scene.update(doors=[], hiddenWalls=[0], sprites=[[0, 0, 0, 57, 57, -18, -31],
+                                                       [0, 60, 0, 30, 30, -15, -30]],
+                     props=[[1, 2, 2, -1, 0, 2, 2, .5, .5, 0, .3, .5, .3]])
+        scene["walls"][0][10] = 0
+        obj = SimpleNamespace(tile=1234, fid=2 << 24)
+        def vertices(**options):
+            result = decode_wall_sidecar(encode_wall_sidecar(scene, map_objects=[None, obj], **options))
+            return ([v for b in result["batches"] if not b["fly_only"] for v in b["vertices"]],
+                    [v for b in result["batches"] if not b["game_only"] for v in b["vertices"]])
+        game, flight = vertices(seats={1: (seating.SEATS["bspew"], 0, 2, 2)}, seat_props={0})
+        self.assertEqual(game, vertices()[0])
+        self.assertEqual(len(flight), 36 * len(list(seating.parts("pew"))))
+        self.assertTrue(all(v[8] == 0 and v[3] < .57 for v in flight))
+
     def test_all_seat_components_are_closed_outward_and_grounded(self):
         proj = Projection(self.sample_scene()["proj"])
         for name, profile in seating.SEATS.items():
@@ -2164,7 +2180,7 @@ class WallSidecarTests(unittest.TestCase):
         rgba = np.zeros((7, 8, 4), np.uint8)
         rgba[1, 2] = [30, 70, 20, 255]
         rgba[5, 6] = [15, 30, 80, 255]
-        opaque = seating.material(rgba)
+        opaque = seating.material(rgba, "wood")
         self.assertTrue((opaque[..., 3] == 255).all())
         np.testing.assert_array_equal(opaque[0, 0], rgba[1, 2])
         np.testing.assert_array_equal(opaque[-1, -1], rgba[5, 6])

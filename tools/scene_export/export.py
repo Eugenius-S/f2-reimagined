@@ -430,7 +430,7 @@ class SceneBuilder(DonorSceneBuilder):
                     rgba[shadow] = 0
                 if not rgba[..., 3].any():
                     return False
-                materials[name] = seating.material(rgba)
+                materials[name] = seating.material(rgba, profile.kind)
             sprite = self.sprite(materials[name], ox, oy)
             self.fly_sprites.add(sprite)
             self.seats[self.serial[id(obj)]] = (profile, sprite, *self.anchor(obj))
@@ -441,6 +441,13 @@ class SceneBuilder(DonorSceneBuilder):
                 continue
             if fit(obj, frm) and board not in hidden:
                 self.forced_boards.add(board)
+        # Some pews are fitted from thin panels. Keep the exact link to their
+        # old anonymous box, including copies cut back by keep_apart.
+        for face, frm, _ in self.panels:
+            wall = self.sheet_rows.get(id(face))
+            if wall is not None and self.walls[wall][10] == 0 and wall not in self.hidden_walls:
+                fit(face.obj, frm)
+        self.seat_props = {i for i, wall in self.prop_sheets.items() if self.walls[wall][8] in self.seats}
         for obj, frm, _, decal in self.decal_info:
             # CE's own FLAT flag still controls these in the regular camera.
             if decal not in self.fly_decals and fit(obj, frm):
@@ -823,7 +830,8 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
                                        builder.atlas.pages, builder.tile_sheet[..., 3],
                                        wall_back_pages=wall_back_pages, water=builder.water,
                                        facade_art=builder.facade_art, art_name=gf.art.name, fly_walls=builder.fly_walls,
-                                       tent_rows=tent_rows, tent_skins=tent_skins, seats=builder.seats)
+                                       tent_rows=tent_rows, tent_skins=tent_skins, seats=builder.seats,
+                                       seat_props=builder.seat_props)
     for index, page in enumerate(wall_back_pages, start=len(builder.atlas.pages)):
         Image.fromarray(page, "RGBA").save(out_dir / f"sprites{index}.png", optimize=True)
     (out_dir / "walls.bin").write_bytes(wall_payload)

@@ -709,6 +709,8 @@ class SceneBuilder:
                 self.props[n] = cut
             elif cut != row:
                 row[15], cut[15] = 2, 1
+                if n in self.prop_sheets:
+                    self.prop_sheets[len(self.props)] = self.prop_sheets[n]
                 self.props.append(cut)
 
     def solid_of(self, index, left, top, force=False, allow_lid=False):
@@ -812,6 +814,7 @@ class SceneBuilder:
         views keep the cards: there a solid is only drawn over its own card.
         """
         self.props, self.rests, self.lifts, self.casts = [], [], [], []
+        self.prop_sheets = {}  # A single panel has no board. Retain its wall row for flight replacements.
         self.fly_decals = set()
         self.hidden, self.hidden_sheets = [], []        # boards / walls that first person does not draw
         self.blocks, self.posts, self.prop_blobs = [], [], []
@@ -998,6 +1001,8 @@ class SceneBuilder:
                     self.fly_sprites.add(back)      # (125) only the away faces sample it, and the
                                                     # game's camera culls away faces - so the sprite
                                                     # pins to the fly page whatever the row's seen
+                if len(group) == 1 and first.sheet is not None:
+                    self.prop_sheets[len(self.props)] = first.sheet
                 self.props.append(row)
                 things.append(thing)
                 half = (radius, radius) if round_ else (a / 2, b / 2)

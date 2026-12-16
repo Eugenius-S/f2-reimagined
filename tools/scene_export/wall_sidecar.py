@@ -1920,7 +1920,7 @@ def _tent_skins(fly, proj, sprites, pages, skins):
 
 def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), map_objects=None, atlas=None, tiles=None,
                         wall_back_pages=None, water=None, facade_art=None, art_name=None, fly_walls=(),
-                        tent_rows=(), tent_skins=(), seats=None):
+                        tent_rows=(), tent_skins=(), seats=None, seat_props=()):
     """Build the donor game view's wall triangles for one scene: what the game's
     camera sees of walls (fronts and tops) and the sheets that have no
     thickness. Backs and slab ends (wallRest, trims) are first-person only in
@@ -1997,6 +1997,7 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
         for value in row[1:5]:
             _finite(value, f"wall {index} position")
         _finite(row[10], f"wall {index} thickness")
+    seats = seats or {}
     continuations = _continuations(walls)
     hidden_walls = set(scene.get("hiddenWalls") or [])
     px = (abs(squ[0]), abs(sqv[0]))  # picture columns per unit of wall along u, along v
@@ -2058,7 +2059,7 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
             sprite = _int(row[0], "thin wall sprite index")
             if not 0 <= sprite < len(sprites):
                 raise ValueError(f"thin wall sprite index {index} is outside scene.sprites")
-            _upright(fly if extra else game if row[8] in attachments else batches, sprites, pages, sprite, *row[1:7],
+            _upright(fly if extra else game if row[8] in attachments or row[8] in seats else batches, sprites, pages, sprite, *row[1:7],
                      *sprites[sprite][1:5])
         if planar:
             # The painted top is wire, not a broad flat slab. Keep the whole
@@ -2141,9 +2142,8 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
     # show what the solid does not (a pot's mouth, a table's stem), so they
     # take its card's depth plane, stack and all, a hair nearer than the solid
     # (067: at their own pixel's depth the solid hid a pot's mouth).
-    seats = seats or {}
     seat_boards = {i for i, board in enumerate(boards) if board[5] in seats}
-    seat_axes = {(p[5], p[6]) for p in scene.get("props") or [] if p[3] in seat_boards}
+    seat_axes = set()
     axis_owner = {}
     axis_plane = {}
     drum_tops = {}
@@ -2160,7 +2160,8 @@ def encode_wall_sidecar(scene, skip_props=frozenset(), skip_rests=frozenset(), m
         batches.object = fly.object = game.object = board_owner(row[3])
         by_camera = {"both": batches, "fly": fly, "game": game}
         for page, corners, away, camera in solid_faces(proj, sprites, scene.get("boards") or [], row):
-            if row[3] in seat_boards:
+            if row[3] in seat_boards or index in seat_props:
+                seat_axes.add((row[5], row[6]))
                 if camera == "fly":
                     continue
                 camera = "game"

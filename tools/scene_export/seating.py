@@ -73,6 +73,7 @@ SEATS = {
     "sub1st35": Seat((50, 70), "high", "u", (26, 57)),
     "tempsf04": Seat((74, 48), "stone", "v", (37, 36)),
     "tempsf05": Seat((57, 55), "stone", "u", (28, 35)),
+    "bspew": Seat((57, 57), "pew", "-u", (28, 38)),
     "pue01": Seat((74, 46), "pew", "-v", (37, 32)),
     "necpew1": Seat((63, 62), "pew", "-u", (31, 42)),
     "necpew2": Seat((66, 58), "pew", "-u", (33, 39)),
@@ -80,10 +81,15 @@ SEATS = {
 }
 
 
-def material(rgba):
+def material(rgba, kind):
     """Nearest painted texel. Gaps between slats and legs belong in the
     geometry, never in the texture of the far side."""
     mask = rgba[..., 3] > 0
+    if kind == "slats":
+        # The blue-black ink outlining the open slots would stripe the boards.
+        wood = mask & (rgba[..., 0] > rgba[..., 2]) & (rgba[..., 0] >= 35)
+        if wood.any():
+            mask = wood
     # First the closest column in each row, then the row at least total distance.
     y, x = np.indices(mask.shape)
     far = sum(mask.shape)
@@ -122,8 +128,8 @@ def parts(kind):
             if kind in ("wood", "slats"):
                 yield a, a + 2, -y + 2, y - 3, 6, 8
         if kind == "slats":
-            for z in (seat + 4, seat + 11, top - 3):
-                yield -x + 2, x - 2, -y, -y + 2, z, z + 3
+            for z in (seat + 3, top - 7):
+                yield -x + 2, x - 2, -y, -y + 2, z, z + 7
         else:
             yield -x + 2, x - 2, -y, -y + 2, seat if kind == "padded" else top - 10, top
     elif kind in ("swivel", "pedestal", "office"):
