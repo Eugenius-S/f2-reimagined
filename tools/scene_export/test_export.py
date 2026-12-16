@@ -3065,7 +3065,7 @@ class ThingShapeTests(unittest.TestCase):
 
     def scene(self, rows, boxes=()):
         from types import SimpleNamespace
-        return SimpleNamespace(props=[list(row) for row in rows], boxes=list(boxes))
+        return SimpleNamespace(props=[list(row) for row in rows], boxes=list(boxes), prop_sheets={})
 
     @staticmethod
     def row(round_, cu, cv, a, b, u=None, v=None, z1=0.5):
@@ -3074,7 +3074,9 @@ class ThingShapeTests(unittest.TestCase):
     def test_two_things_that_overlap_in_plan_are_cut_back_by_half_each(self):
         from vendor.fp import scene
         fake = self.scene([self.row(0, 0.0, 0.0, 1.0, 1.0), self.row(0, 0.8, 0.1, 1.0, 1.0)])
+        fake.prop_sheets[0] = 21
         scene.SceneBuilder.keep_apart(fake, [0, 1])
+        self.assertEqual(fake.prop_sheets, {0: 21, 2: 21})
         game, cut = fake.props[:2], fake.props[2:]
         self.assertEqual([2, 2, 1, 1], [row[15] for row in fake.props])  # the game's camera keeps them as made
         self.assertEqual(1.0, game[0][7])
