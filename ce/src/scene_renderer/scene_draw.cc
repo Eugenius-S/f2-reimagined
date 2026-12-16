@@ -200,9 +200,10 @@ void drawStaticPreview(bool withWalls, bool withHero)
     glBindTexture(kTexture2D, gFloorTexture);
     const unsigned int contactTexture = flying && lit ? gFloorContactTexture : 0;
     if (contactTexture != 0) {
-        glActiveTexture(kTexture0 + 11);
+        constexpr int kFloorContactUnit = 12; // Unit 11 holds composite shadow verdicts through the object pass.
+        glActiveTexture(kTexture0 + kFloorContactUnit);
         glBindTexture(kTexture2D, contactTexture);
-        glUniform1i(gSceneFloorContactMaskLocation, 11);
+        glUniform1i(gSceneFloorContactMaskLocation, kFloorContactUnit);
         glUniform4f(gSceneFloorContactRectLocation, gFloorContactRect[0], gFloorContactRect[1],
             gFloorContactRect[2], gFloorContactRect[3]);
         glActiveTexture(kTexture0);
