@@ -27,7 +27,7 @@ from baked_sidecar import (ENTRY as BAKED_ENTRY, GL_MAP_OFFSET, HEADER as BAKED_
 import export
 from export import MAP_GROUPS, RP_MAPS, MapFile, ReadOnlyGameFiles, choose_source, main, parse_args, patch_paths, scene_directory, stale_reason, validate_output_contents
 from floor_sidecar import HEADER, MAGIC, VERSION, cell_content_rect, decode_floor_sidecar, encode_floor_sidecar
-from roof_fringe import (_upper_footprint, boundary_edges, components_of, donor_tiles, inner_edge, cut_to_walls, own_strip, donate, foot_cover, lay_donor, roof_sides, whole_sides, BELT_LAP, BELT_ROWS, EDGE_ROWS, STRIP_ROWS, belt_art, compose_band, is_fringe, outward, resolve_runs, runs_of,
+from roof_fringe import (tent_roofs, _upper_footprint, boundary_edges, components_of, donor_tiles, inner_edge, cut_to_walls, own_strip, donate, foot_cover, lay_donor, roof_sides, whole_sides, BELT_LAP, BELT_ROWS, EDGE_ROWS, STRIP_ROWS, belt_art, compose_band, is_fringe, outward, resolve_runs, runs_of,
                          split_tile, tidy_cell, unproject_cell, unroll, wall_under, write_fringe_art)
 import roof_edge_check
 from projection_sidecar import (HEADER as PROJECTION_HEADER, MAGIC as PROJECTION_MAGIC,
@@ -689,13 +689,13 @@ class FloorSidecarTests(unittest.TestCase):
 
     def test_raised_roofs_use_the_patch_profile_without_growing_the_record(self):
         flat = encode_floor_sidecar(self.sample_scene(), patches=[(2, 1, 40)])
-        for profile in range(1, 13):
+        for profile in range(1, 18):
             patches = [(2, 1, 40, profile)]
             raised = encode_floor_sidecar(self.sample_scene(), patches=patches)
             self.assertEqual(flat[:-2], raised[:-2])
             self.assertEqual(decode_floor_sidecar(raised)["patches"], patches)
         with self.assertRaisesRegex(ValueError, "profile"):
-            decode_floor_sidecar(flat[:-2] + b"\x0d\x00")
+            decode_floor_sidecar(flat[:-2] + b"\x12\x00")
 
     def test_water_flags_round_trip_and_stay_version_6_without_them(self):
         scene = self.sample_scene()
@@ -1301,6 +1301,81 @@ class RoofEdgeTests(unittest.TestCase):
             rgba[(u >= u0) & (u < u1) & (v >= v0) & (v < v1)] = (*rgb, 255)
         return rgba
 
+    def test_only_fitted_tents_get_a_ridge_and_four_edges(self):
+        tiles = {z * 100 + x: 1 for z in range(10, 16) for x in range(10, 15)}
+        tiles[1113] = 2
+        art = np.full((36, 80, 4), (91, 70, 54, 255), np.uint8)
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "rim.png"
+            for names in ({1: "arrf005.frm", 2: "arrf002.frm"}, {1: "yrf1006.frm", 2: "yrf1003.frm"}):
+                runs, patches = write_fringe_art(path, tiles, lambda _: art, lambda *a: None,
+                                                  tile_names=names, tent_shapes=tent_roofs(tiles, names, lambda _: art, set(tiles)))
+                cells = {i: (x, y) for i, x, y, *p in patches if p}
+                self.assertEqual({i: p[0] for i, _, _, *p in patches if p},
+                                 {z * 100 + x: x + 4 for z in range(11, 15) for x in range(10, 14)})
+                self.assertEqual(len(patches), len(tiles))
+                self.assertEqual([run[0] for run in runs], list(range(4)))
+                self.assertTrue(all(runs[e][9] > 1.4 for e in (1, 3)))
+                with Image.open(path) as image:
+                    stats = roof_edge_check.bevel_stats(runs, cells, np.asarray(image))
+                    self.assertEqual(stats["bevel_bad_edges"] + stats["bevel_bad_corners"] + stats["bevel_clear_texels"], 0)
+            for missing in (1113, 1212):
+                _, patches = write_fringe_art(path, tiles, lambda _: art, lambda *a: None,
+                                               tile_names=names, tent_shapes=tent_roofs(tiles, names, lambda _: art, set(tiles) - {missing}))
+                self.assertFalse(any(len(p) == 4 for p in patches))
+
+    def test_low_parapets_require_a_complete_rim_and_support(self):
+        def wall(edge, plane, start, count):
+            return plane - .1, plane + .1, 1.88, start, start + count, []
+
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "rim.png"
+            for family, labels in [
+                    ("wroof", ("15 02 02 01", "05 06 06 04", "05 06 06 04", "12 11 11 10")),
+                    ("redbrk", ("04 03 02 01", "05 tp153 tp153 12", "07 tp153 tp153 13", "08 09 10 11"))]:
+                roof, names = {}, {}
+                for v, row in enumerate(labels):
+                    for u, label in enumerate(row.split()):
+                        i = 100 * (10 + v) + 10 + u
+                        roof[i] = i
+                        names[i] = (family + label if label.isdigit() else label) + ".frm"
+                art = self.tile([(0, 1, 0, 1, (100, 75, 50))])
+                runs, patches = write_fringe_art(path, roof, lambda _: art, wall, tile_names=names)
+                self.assertEqual([run[7] for run in runs], [40] * 4)
+                for run in runs:
+                    edge, plane = run[:2]
+                    lip = (run[8] - plane) * (1 if edge % 2 else -1) - 0.1
+                    if family == "wroof":
+                        # At 111 px, the bevel must clear the attached window.
+                        self.assertGreater(lip - 0.05 * 3 / 4, 0.03)
+                        self.assertLess(lip, 0.08)
+                    else:
+                        self.assertAlmostEqual(lip, 0.02)
+                    self.assertLess(run[9], min(1.88, 96 / 51.06858))
+                self.assertEqual({i for i, _, _, *p in patches if p == [13]},
+                                 {100 * z + x for z in range(11, 14) for x in range(11, 14)})
+                for support, tiles in ((lambda *a: None, roof), (wall, {i: t for i, t in roof.items() if i != 1313})):
+                    _, patches = write_fringe_art(path, tiles, lambda _: art, support, tile_names=names)
+                    self.assertFalse(any(len(p) == 4 for p in patches))
+
+    def test_flat_eaves_and_grates_keep_their_original_cutouts(self):
+        grey = self.tile([(0, 1, 0.65, 1, (15, 15, 15))])
+        names = dict(enumerate(("ruf3001.frm", "plk5000.frm", "jrt2002.frm", "wroof11.frm",
+                                "rofbk035.frm", "vrof001.frm", "epagh100.frm", "extra002.frm")))
+        tiles = {101 + k: k for k in names}
+
+        def wall(edge, plane, start, count):
+            return plane - .1, plane + .1, 1.88, start, start + count, []
+
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "rim.png"
+            # No patch means the renderer uses the unmodified tile atlas.
+            self.assertEqual(write_fringe_art(path, tiles, lambda t: grey, wall, tile_names=names), ([], []))
+            names[1] = "plk5999.frm"
+            entries, patches = write_fringe_art(path, tiles, lambda t: grey, wall, tile_names=names)
+            self.assertEqual([(start, count) for _, _, start, count, *_ in entries], [(2, 1)])
+            self.assertTrue(all(index == 102 for index, *_ in patches))
+
     def test_shingles_leave_the_rebar_on_the_four_supports_including_overhangs(self):
         grey = (20, 20, 20)
         field = (100, 75, 50)
@@ -1553,6 +1628,58 @@ class WallSidecarTests(unittest.TestCase):
             "trims": [],
             "doors": [[0, 5.0, 6.0, 7.0, 6.0, 0.0, 1.0, 46, 400]],
         }
+
+    def test_tent_skins_only_replace_fitted_sheets_in_flight(self):
+        scene = self.sample_scene()
+        scene.update(doors=[], hiddenWalls=[0])
+        # A genuine opening separates the two front strips. The back
+        # supplies the second extent needed to fit the eaves.
+        def side(x, end, y):
+            return [0, [0, 1, 0], [x, y, 0.0, end, y, 0.0, end, y, 1.0, x, y, 1.0], 0]
+
+        near = [0, 0, 0, [side(1, 2, 5), side(3, 4, 5), side(1, 4, 1)]]
+        far = [0, 0, 0, []]
+        objects = [None, SimpleNamespace(tile=1, fid=3 << 24)]
+        raw = decode_wall_sidecar(encode_wall_sidecar(scene, map_objects=objects))["batches"]
+        fitted = decode_wall_sidecar(encode_wall_sidecar(
+            scene, map_objects=objects, tent_rows={0}, tent_skins=[(10, 10, near, far)]))["batches"]
+        self.assertEqual([v for b in raw if not b["fly_only"] for v in b["vertices"]],
+                         [v for b in fitted if not b["fly_only"] for v in b["vertices"]])
+        skin = [v for b in fitted if b["fly_only"] for v in b["vertices"]]
+        self.assertEqual(len(skin), 18)
+        self.assertAlmostEqual(max(v[1] for v in skin), 76 / scene["proj"]["hpx"], places=5)
+        top = {(round(v[0] + 50, 2), round(v[2] + 50, 2)) for v in skin if v[1] > 0}
+        self.assertIn((10.24, 9.86), top)
+        self.assertIn((13.7, 13.84), top)
+
+    def test_tent_far_wall_has_lining_behind_the_inside_picture(self):
+        scene = self.sample_scene()
+        proj = walls3d.Projection(scene["proj"])
+
+        def panel(z, direction, dim=0):
+            return [dim, [0, direction, 0], [1, z, 0.0, 4, z, 0, 4, z, 1, 1, z, 1], 0]
+
+        # fp.tents puts a second picture just inside the far wall.
+        # Its transparent areas must reveal the reversed hide underneath.
+        near = [0, 0, 0, [panel(1, -1), panel(1, 1, 0.55), panel(5, 1)]]
+        far = [1, 0, 0, [panel(1.01, 1)]]
+        fly = walls3d._Batches()
+        walls3d._tent_skins(fly, proj, scene["sprites"], [(100, 100)], [(1, 1, near, far)])
+
+        # At the top of the wall, sample through the two sprites. Only
+        # sprite zero (the opaque hide) has atlas u below 0.2.
+        hits = []
+        for tri in np.reshape(fly[0], (-1, 3, walls3d.FLOATS)):
+            xyz = tri[:, :3] + [50, 0, 50]
+            if xyz[0, 2] > 2:
+                continue
+            weights = np.linalg.solve(np.vstack((xyz[:, :2].T, np.ones(3))), [2.5, 74.5 / proj.hpx, 1])
+            if min(weights) >= 0:
+                inward = np.cross(xyz[1] - xyz[0], xyz[2] - xyz[0])[2] < 0
+                hits.append((inward, weights @ tri[:, 3] < 0.2, weights @ xyz[:, 2]))
+        self.assertCountEqual([(inside, hide) for inside, hide, _ in hits],
+                              [(False, True), (True, True), (True, False)])
+        self.assertGreater(next(z for _, hide, z in hits if not hide), max(z for _, hide, z in hits if hide))
 
     def test_flat_wall_needs_a_matching_end_and_must_leave_doors_open(self):
         builder = export.SceneBuilder.__new__(export.SceneBuilder)

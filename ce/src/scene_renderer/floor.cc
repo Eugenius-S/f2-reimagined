@@ -450,7 +450,7 @@ bool loadStaticFloor(const std::filesystem::path& cacheDirectory, bool withRoof,
         const unsigned char* data = sidecar.data() + patchesAt + 2 + entry * kPatchEntryBytes;
         const int index = readU16(data), x = readU16(data + 2), y = readU16(data + 4);
         const int profile = readU16(data + 6);
-        if (index >= 100 * 100 || profile > 12 || fringeRgba.empty()
+        if (index >= 100 * 100 || profile > 17 || fringeRgba.empty()
             || x + cellSize + 2 * cellMargin > static_cast<int>(fringeWidth)
             || y + cellSize + 2 * cellMargin > static_cast<int>(fringeHeight)) {
             return fail("floor.bin contains a bad roof patch entry");
@@ -484,7 +484,10 @@ bool loadStaticFloor(const std::filesystem::path& cacheDirectory, bool withRoof,
         for (const RoofSquare::FringePiece& piece : fringeOf[index]) {
             // Only a one-square wall cap has both long sides and an end.
             if (square.pieceCount == 2 && patchCell[index] != 1 + 11) break;
-            if (patchCell[index] == 1 + 10 && piece.rows != 136) return fail("floor.bin contains a bad parapet strip");
+            if ((patchCell[index] == 1 + 10 && piece.rows != 136)
+                || (patchCell[index] == 1 + 13 && piece.rows != 40)) {
+                return fail("floor.bin contains a bad parapet strip");
+            }
             square.pieces[square.pieceCount++] = piece;
             square.fringe = true;
         }

@@ -324,8 +324,8 @@ def measure(directory):
     patches = {index: (x, y) for index, x, y, *_ in sidecar.get("patches", [])}
     bevels = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] == 1}
     upper = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] in (2, 3)}
-    pitched = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and 4 <= p[3] <= 9}
-    parapets = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] == 10}
+    pitched = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and (4 <= p[3] <= 9 or 14 <= p[3] <= 17)}
+    parapets = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] in (10, 13)}
     narrow = {p[0]: patches[p[0]] for p in sidecar["patches"] if len(p) == 4 and p[3] == 11}
     bands, profiles, facades, gables, rims, caps = [], [], [], [], [], []
     runs = {i: bucket for cells_of_type, bucket in ((upper, facades), (bevels, profiles), (pitched, gables),
@@ -408,9 +408,9 @@ def measure(directory):
             if i not in pitched:
                 continue
             alpha = fringe[y:y + CELL_OUTER_SIZE, x:x + CELL_OUTER_SIZE, 3]
-            if profile[0] in (4, 7):
+            if profile[0] in (4, 7, 14, 16):
                 pitch["pitch_clear_joins"] += int((alpha[:, 0] == 0).sum())
-            if profile[0] in (6, 9):
+            if profile[0] in (6, 9, 15, 17):
                 pitch["pitch_clear_joins"] += int((alpha[:, -1] == 0).sum())
             for step, row in ((-100, 0), (100, -1)):
                 if i + step not in pitched:

@@ -78,3 +78,9 @@ Next: Confirm which full-height wall art the source maps flagged as flat, and co
 Done: [Original game, regular and flight views](../runs/338-openings/README.md) cover recovered straight wall sections, matching grilles and fans and the glass blend on thin panes. Recovered 16 wall sections in ENCFITE, 17 in SFELRONB and seven in ENCDET.
 Check: ENCFITE matched the original regular view. The three regular glass views now show the rooms beyond. The report covers the five outlying source pixels in ENCDET. CTest passed 39/39 and the exporter passed 203 tests.
 Next: Continue the survey of repeating roof profiles, then furniture and mounted fixtures. Isolated panels without supporting geometry stay on the original path.
+
+### 2026-12-16 gpt, roof survey and shared profiles
+
+Done: [Roof census, paired views and remaining exceptions](../runs/338-roof-survey/README.md). The new rules reached 207 of 698 components on 69 maps. Restored 2,501 flat squares and built 83 tent assemblies and 16 warehouse or brick rims. These are counts of affected components. They do not measure visual acceptance.
+Check: All 26 regular and Classic comparisons matched. The first pass showed warehouse window sheets over the rim. Checked the revised bevel at 19 attachments and on low and high views of SFDOCK and KLAMALL. The standard tour covered 36 pairs.
+Next: Repeating furniture and props under 338 and 191. Retain mixed unsupported roofs and partial components as exceptions. Leave unique art, signs and the owner check separate.
