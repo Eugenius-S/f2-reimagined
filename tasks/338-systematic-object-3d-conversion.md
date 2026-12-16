@@ -26,6 +26,8 @@ The owner is supplying screenshots and expected behavior. Initial examples inclu
 - After intake, agree what counts as an object and define the coverage denominator before reporting a percentage. Record how variants, repeated instances and unclassified objects are counted.
 - Count placed instances across maps, rank families by frequency and start with the most common. Use shared conversion rules first. When geometry cannot be inferred reliably, define one explicit shape or placement override for the recurring asset and reuse it at every instance.
 - Owner examples: give tables real tops and sides, keep tabletop clutter attached, fix fences and doors to their own planes, and seat portholes, corner trim and exposed rebar on the supporting wall. Keep multipart sprites joined until modeled; use the shuttle and Poseidon facade as examples. Compare Poseidon in Classic as its 2D presentation was also reported incorrect. Vary inferred back walls using compatible sections of the same original exterior without repeating unique signage.
+- For every building, use the visible exterior of that same building to reconstruct unseen outer walls. Continue mixed panel runs with their own mix and order. Keep uniform walls uniform. Respect corners, material changes and storeys. Preserve actual openings. Do not duplicate signs, doors, windows, posters or interior decoration. Check both mixed and uniform examples across families beyond the Gecko sheet set. List ambiguous or unsupported cases separately.
+- Keep the original sprite appearance with simple geometry. For chairs and tables with open legs, map the drawn legs and rails to the sides of a box, put a slightly wider plane on top and use a two-sided back where applicable. Fit cabinets and shelves to rectangles. Compare against the original silhouette, palette and contrast. Keep successful benches. Restore original-style shadows on the floor under the fitted seats without darkening the floor twice.
 - Group repeatable failures by asset family. Compare original assets and matched Classic/3D views, then validate each shared conversion rule on other examples, including a map not used to derive it.
 - Report verified coverage, open exceptions and performance impact. Preserve the original view and the movement performance priority.
 
@@ -90,3 +92,8 @@ Next: Repeating furniture and props under 338 and 191. Retain mixed unsupported 
 Done: [Seating geometry, matched views and placements](../runs/338-seating/README.md). The profiles cover 63 recurring variants with 2,854 placements across 97 maps. The loader resolves flight-only replacements for inferred flat seating.
 Check: Geometry inspected at 405 placements. Ten regular and Classic pairs matched. The 62 flight and 36 tour comparisons include control views. CTest 39/39 and exporter 213/213. The walk control failed on both builds. Timing was noisy on both.
 Next: Continue recurring furniture and props. The estimates for unseen sides and the owner's visual review stay separate.
+
+### 2026-12-16 owner direction, repeated geometry
+
+Open: Follow the original sprite on simple chair and table planes. The first seating pass was too detailed. Check floor shadows against Classic in a separate pass.
+Open: Apply the same-building exterior rule to all house families. PR #642 handled compatible sheet walls on 35 elevations. Check the remaining families and ambiguous building boundaries, including solid and mixed facades.

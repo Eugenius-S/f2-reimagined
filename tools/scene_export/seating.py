@@ -11,27 +11,30 @@ class Seat(NamedTuple):
     kind: str
     front: str
     floor: tuple[int, int]  # Pixel at the centre of the feet in this view.
+    # Painted foot pixels from left to nearest to right. Both visible sides
+    # end on the nearest leg. Reuse their art on the opposite sides.
+    feet: tuple[tuple[int, int], ...] = ()
 
 
 # A view is a separate FRM, not the map object's rotation. Directions are
 # ground axes. The long sides of benches and backs run across the front.
 SEATS = {
-    "ss104": Seat((29, 50), "padded", "-u", (14, 44)),
-    "ss105": Seat((29, 48), "slats", "-u", (13, 42)),
-    "ss106": Seat((33, 45), "wood", "-u", (14, 39)),
-    "ss107": Seat((24, 47), "metal", "-u", (12, 41)),
-    "ss108": Seat((29, 51), "slats", "v", (13, 45)),
-    "ss109": Seat((30, 54), "padded", "v", (14, 48)),
-    "ss110": Seat((33, 49), "wood", "v", (14, 43)),
-    "ss111": Seat((26, 51), "metal", "v", (13, 45)),
-    "ss112": Seat((32, 51), "slats", "u", (14, 45)),
-    "ss113": Seat((30, 50), "metal", "u", (13, 44)),
-    "ss114": Seat((31, 54), "padded", "u", (14, 48)),
-    "ss115": Seat((33, 48), "wood", "u", (15, 42)),
-    "ss116": Seat((34, 42), "wood", "-v", (14, 36)),
-    "ss117": Seat((29, 45), "metal", "-v", (13, 39)),
-    "ss118": Seat((32, 45), "slats", "-v", (14, 39)),
-    "ss119": Seat((31, 48), "padded", "-v", (15, 42)),
+    "ss104": Seat((29, 50), "padded", "-u", (14, 44), ((1, 41), (11, 49), (27, 45))),
+    "ss105": Seat((29, 48), "slats", "-u", (13, 42), ((1, 40), (10, 47), (24, 43))),
+    "ss106": Seat((33, 45), "wood", "-u", (14, 39), ((2, 37), (12, 43), (27, 41))),
+    "ss107": Seat((24, 47), "metal", "-u", (12, 41), ((1, 40), (9, 44), (22, 41))),
+    "ss108": Seat((29, 51), "slats", "v", (13, 45), ((1, 44), (9, 50), (24, 47))),
+    "ss109": Seat((30, 54), "padded", "v", (14, 48), ((1, 45), (10, 53), (27, 49))),
+    "ss110": Seat((33, 49), "wood", "v", (14, 43), ((1, 41), (9, 47), (27, 42))),
+    "ss111": Seat((26, 51), "metal", "v", (13, 45), ((1, 44), (10, 50), (24, 46))),
+    "ss112": Seat((32, 51), "slats", "u", (14, 45), ((2, 42), (12, 50), (26, 45))),
+    "ss113": Seat((30, 50), "metal", "u", (13, 44), ((1, 43), (10, 49), (23, 44))),
+    "ss114": Seat((31, 54), "padded", "u", (14, 48), ((1, 45), (12, 53), (27, 49))),
+    "ss115": Seat((33, 48), "wood", "u", (15, 42), ((2, 39), (13, 47), (27, 44))),
+    "ss116": Seat((34, 42), "wood", "-v", (14, 36), ((2, 35), (10, 41), (28, 37))),
+    "ss117": Seat((29, 45), "metal", "-v", (13, 39), ((1, 37), (9, 44), (23, 38))),
+    "ss118": Seat((32, 45), "slats", "-v", (14, 39), ((2, 38), (10, 44), (26, 40))),
+    "ss119": Seat((31, 48), "padded", "-v", (15, 42), ((1, 39), (9, 46), (27, 43))),
     "chr1000": Seat((51, 60), "lounger", "v", (26, 47)),
     "chr2000": Seat((51, 60), "lounger", "-u", (25, 46)),
     "chr3000": Seat((51, 60), "lounger", "-v", (26, 46)),
@@ -63,7 +66,7 @@ SEATS = {
     "chair5": Seat((40, 54), "armchair", "u", (20, 43)),
     "chair6": Seat((26, 40), "office", "u", (10, 35)),
     "chair7": Seat((19, 36), "office", "v", (9, 32)),
-    "chair9": Seat((25, 39), "office", "v", (11, 34)),
+    "chair9": Seat((25, 39), "office", "-v", (11, 34)),
     "char01": Seat((36, 40), "booth", "u", (16, 29)),
     "char02": Seat((35, 39), "booth", "v", (18, 30)),
     "char03": Seat((32, 33), "booth", "-u", (18, 25)),
@@ -82,15 +85,44 @@ SEATS = {
 }
 
 
-def material(rgba, kind):
-    """Nearest painted texel. Gaps between slats and legs belong in the
-    geometry, never in the texture of the far side."""
+CHAIRS = {"slats", "wood", "metal", "padded"}
+POST_CHAIRS = {"office", "pedestal", "swivel"}
+
+# Rear and front pixels along the painted arm rest and the visible support
+# height. Sample a single strip for both sides without repeating the back.
+ARM_STRIPS = {
+    ("wood", "-u"): (11, 15, 27, 12, 8), ("wood", "v"): (19, 11, 28, 17, 7),
+    ("wood", "u"): (16, 9, 2, 12, 8), ("wood", "-v"): (10, 13, 1, 8, 6),
+    ("metal", "-u"): (10, 18, 21, 15, 6), ("metal", "v"): (15, 12, 22, 17, 7),
+    ("metal", "u"): (15, 12, 4, 15, 7), ("metal", "-v"): (9, 15, 2, 11, 7),
+    ("swivel", "u"): (13, 13, 3, 15, 7), ("swivel", "v"): (21, 16, 26, 20, 7),
+    ("swivel", "-u"): (16, 18, 25, 16, 7), ("swivel", "-v"): (6, 15, 0, 11, 7),
+}
+
+
+def material(rgba, kind, feet=()):
+    """Leave the original cutouts and dark paint on the chair panels."""
+    if kind in CHAIRS:
+        # Detached pixels under the legs are flecks of the painted floor
+        # shadow. Keep paint connected to the chair or to a foot, including
+        # diagonal one-pixel rails. Never fill a gap in the original frame.
+        mask = rgba[..., 3] > 0
+        h, w = mask.shape
+        keep = mask.copy()
+        keep[h * 2 // 3:] = False
+        for x, y in feet:
+            keep[y, x] = mask[y, x]
+        while True:
+            pad = np.pad(keep, 1)
+            grown = mask & np.logical_or.reduce([pad[y:y+h, x:x+w] for y in range(3) for x in range(3)])
+            if np.array_equal(grown, keep):
+                break
+            keep = grown
+        clean = rgba.copy()
+        clean[mask & ~keep] = 0
+        return clean
+    # Closed cushions and pedestal bases also need colour on unseen faces.
     mask = rgba[..., 3] > 0
-    if kind == "slats":
-        # The blue-black ink outlining the open slots would stripe the boards.
-        wood = mask & (rgba[..., 0] > rgba[..., 2]) & (rgba[..., 0] >= 35)
-        if wood.any():
-            mask = wood
     # First the closest column in each row, then the row at least total distance.
     y, x = np.indices(mask.shape)
     far = sum(mask.shape)
@@ -98,7 +130,9 @@ def material(rgba, kind):
     right = np.minimum.accumulate(np.where(mask, x, far * 2)[:, ::-1], axis=1)[:, ::-1]
     col = np.where(x - left <= right - x, left, right)
     row = ((y[:, None] - y) ** 2 + (col - x) ** 2).argmin(axis=1)
-    return rgba[row, col[row, x]]
+    filled = rgba[row, col[row, x]]
+    # The same sprite supplies the cutout top and the solid base.
+    return np.concatenate((rgba, filled), axis=1) if kind in POST_CHAIRS else filled
 
 
 # Width, depth in 64ths of a floor square. Heights in vertical screen pixels.
@@ -117,39 +151,16 @@ def parts(kind, width=None):
     """Closed components in seat-local axes, +y towards the sitter's feet."""
     normal, depth, seat, top = SIZES[kind]
     x, y = (normal if width is None else width) / 2, depth / 2
-    if kind in ("slats", "padded", "wood", "metal"):
-        yield -x, x, -y, y, seat - 3, seat
-        for a in (-x, x - 2):
-            yield a, a + 2, y - 3, y - 1, 0, seat - 3
-            yield a, a + 2, -y, -y + 2, 0, seat - 3
-            yield a, a + 2, -y, -y + 2, seat, top
-            if kind in ("wood", "metal"):
-                yield a, a + 2, -y + 2, y, seat + 8, seat + 10
-                yield a, a + 2, y - 2, y, seat, seat + 8
-            if kind in ("wood", "slats"):
-                yield a, a + 2, -y + 2, y - 3, 6, 8
-        if kind == "slats":
-            for z in (seat + 3, top - 7):
-                yield -x + 2, x - 2, -y, -y + 2, z, z + 7
-        else:
-            yield -x + 2, x - 2, -y, -y + 2, seat if kind == "padded" else top - 10, top
-    elif kind in ("swivel", "pedestal", "office"):
-        yield -x, x, -y, y, seat - 3, seat
-        yield -2, 2, -2, 2, 2, seat - 3
+    if kind in CHAIRS:
+        return
+    if kind in POST_CHAIRS:
+        yield -2, 2, -2, 2, 2, seat
         if kind == "pedestal":
             yield -6, 6, -6, 6, 0, 2
-            yield -x, x, -y, -y + 3, seat, top
         else:
-            # A four-foot base, not a filled rectangle on the floor.
             yield -12, 12, -1.5, 1.5, 0, 2
             for a, b in ((-12, -1.5), (1.5, 12)):
                 yield -1.5, 1.5, a, b, 0, 2
-            yield -1.5, 1.5, -y, -y + 2, seat, top
-            for z in ([seat + 4, seat + 10, top - 4] if kind == "swivel" else [top - 8]):
-                yield -x, x, -y + 2, -y + 4, z, z + (4 if kind == "swivel" else 8)
-            for a in (-x, x - 2):
-                yield a, a + 2, -2, 0, seat, seat + 6
-                yield a, a + 2, -y + 4, y - 2, seat + 6, seat + 8
     elif kind == "stone":
         yield -x, x, -y, y, seat - 6, seat
         for a in (-x + 2, x - 7):
@@ -218,26 +229,79 @@ def layout(proj, seats, sprites):
 
 def faces(proj, profile, sprite, u, v, width=None):
     """Outward quads. The far sides reuse the opposing visible face's art."""
-    _, sx, sy, w, h, _, _ = sprite
+    _, sx, sy, _, _, _, _ = sprite
+    w, h = profile.size
     cx, cy = profile.floor
     fu, fv = {"u": (1, 0), "v": (0, 1), "-u": (-1, 0), "-v": (0, -1)}[profile.front]
-    _, _, seat, top = SIZES[profile.kind]
+    normal, depth, seat, top = SIZES[profile.kind]
     lean = {"lounger": 6, "pedestal": 3, "swivel": 4, "armchair": 2}.get(profile.kind, 0)
-    for x0, x1, y0, y1, z0, z1 in parts(profile.kind, width):
-        points = []
-        for z in (z0, z1):
-            for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
-                if lean and z > seat:
-                    y -= lean * (z - seat) / (top - seat)
-                a, b = (fv * x + fu * y) / 64, (fv * y - fu * x) / 64
-                tx = cx + proj.squ[0] * a + proj.sqv[0] * b
-                ty = cy + proj.squ[1] * a + proj.sqv[1] * b - z
-                points.append((u + a, v + b, z / proj.hpx,
-                               sx + min(max(tx, .5), w - .5), sy + min(max(ty, .5), h - .5)))
-        yield points[4:]
-        yield [points[i][:3] + points[i + 4][3:] for i in (3, 2, 1, 0)]
-        for i, near in enumerate((-fu - fv, fv - fu, fu + fv, fu - fv)):
+    near = (-fu - fv, fv - fu, fu + fv, fu - fv)
+
+    def point(x, y, z):
+        if lean and z > seat:
+            y -= lean * (z - seat) / (top - seat)
+        a, b = (fv * x + fu * y) / 64, (fv * y - fu * x) / 64
+        tx = cx + proj.squ[0] * a + proj.sqv[0] * b
+        ty = cy + proj.squ[1] * a + proj.sqv[1] * b - z
+        return (u + a, v + b, z / proj.hpx,
+                sx + min(max(tx, .5), w - .5), sy + min(max(ty, .5), h - .5))
+
+    def sides(base, rim):
+        for i in range(4):
             j = (i + 1) % 4
-            a, b = (i, j) if near > 0 else ((j + 2) % 4, (i + 2) % 4)
-            yield [points[p][:3] + points[q][3:] for p, q in
-                   ((i, a), (j, b), (j + 4, b + 4), (i + 4, a + 4))]
+            a, b = (i, j) if near[i] > 0 else ((j + 2) % 4, (i + 2) % 4)
+            yield [base[i][:3] + base[a][3:], base[j][:3] + base[b][3:],
+                   rim[j][:3] + rim[b][3:], rim[i][:3] + rim[a][3:]]
+
+    if profile.kind in CHAIRS or profile.kind in POST_CHAIRS:
+        x, y = (normal if width is None else width) / 2, depth / 2
+        corners = [(-x, -y), (x, -y), (x, y), (-x, y)]
+        cushion = [point(a, b, seat) for a, b in corners]
+        if profile.feet:
+            # Four sides of a single open box. The corner shared by the two
+            # visible sides is the low point of the original isometric view.
+            dx, dy = x - 1, y - 1
+            base = [point(a, b, 0) for a, b in ((-dx, -dy), (dx, -dy), (dx, dy), (-dx, dy))]
+            first = next(i for i in range(4) if near[i] > 0 and near[i - 1] < 0)
+            for k, (tx, ty) in enumerate(profile.feet):
+                i = (first + k) % 4
+                base[i] = base[i][:3] + (sx + tx + .5, sy + ty + .5)
+            rim = [(a, b, seat / proj.hpx, tx, ty - seat + 1) for a, b, _, tx, ty in base]
+            yield from sides(base, rim)
+        # Rear views hide part of the cushion behind the back. Sample the
+        # exposed patch so a turn never prints the back onto the sitting area.
+        mx, my, scale = cx, cy - seat + 1, .78
+        if profile.front == "-u":
+            mx, my, scale = (17, 26, .28) if profile.kind == "metal" else (cx + 5, cy - seat, .37)
+        elif profile.front == "-v":
+            mx, my, scale = (6, 21.5, .25) if profile.kind == "metal" else (cx - 7, cy - seat, .32)
+        yield [p[:3] + (sx + mx + scale * (p[3] - sx - cx),
+                        sy + my + scale * (p[4] - sy - cy + seat)) for p in cushion]
+        # A single back, with the same painted cutouts from either side.
+        back = [cushion[0], cushion[1], point(x, -y, top), point(-x, -y, top)]
+        if profile.kind == "pedestal" and profile.front == "-u":
+            # The rounded back curves inside the projected seam in both FRMs.
+            back[:2] = [p[:3] + (p[3] + 2, p[4] - 2) for p in back[:2]]
+        yield back
+        yield back[::-1]
+        arm = ARM_STRIPS.get((profile.kind, profile.front))
+        if arm:
+            u0, v0, u1, v1, rise = arm
+            reach, high = (6, seat + 8) if profile.kind == "swivel" else (y, seat + 10)
+            for a in (-x, x):
+                side = [point(a, b, z)[:3] + (sx + tx + .5, sy + ty + .5)
+                        for b, z, tx, ty in ((-reach, seat, u0, v0 + rise), (reach, seat, u1, v1 + rise),
+                                             (reach, high, u1, v1), (-reach, high, u0, v0))]
+                yield side
+                yield side[::-1]
+        if profile.feet:
+            return
+        sx += w  # The opaque base uses the second half of the material.
+
+    for x0, x1, y0, y1, z0, z1 in parts(profile.kind, width):
+        corners = ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+        base = [point(x, y, z0) for x, y in corners]
+        rim = [point(x, y, z1) for x, y in corners]
+        yield rim
+        yield [base[i][:3] + rim[i][3:] for i in (3, 2, 1, 0)]
+        yield from sides(base, rim)

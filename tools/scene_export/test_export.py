@@ -2117,8 +2117,9 @@ class WallSidecarTests(unittest.TestCase):
                                   card_info=cards, set_boards=set(), decal_info=[], panels=[], prop_sheets={},
                                   things=[(objects[5], frame, 5, [])], decals=[[0, 10, 10, 0, 5]],
                                   sprite=lambda *args: 0, anchor=lambda obj: (10, 10),
-                                  forced_boards=set(), fly_sprites=set())
+                                  forced_boards=set(), sprites=[object()], fly_sprites=set())
         export.SceneBuilder.build_seats(builder)
+        self.assertFalse(builder.fly_sprites)  # An existing game sprite stays in the same atlas.
         self.assertEqual(set(builder.seats), {0, 1, 5})
         scene = self.sample_scene()
         scene.update(walls=[], doors=[], hidden=[1], flyBoards=list(builder.forced_boards), decals=builder.decals,
@@ -2202,16 +2203,70 @@ class WallSidecarTests(unittest.TestCase):
         self.assertAlmostEqual((layout[0][3] + layout[1][3]) / 2, 10)
         self.assertGreater(abs(layout[0][3] - layout[1][3]) * 64, 21)
 
-    def test_all_seat_components_are_closed_outward_and_grounded(self):
+    def test_chair_panels_sample_the_original_feet_and_keep_one_back(self):
+        proj = Projection(self.sample_scene()["proj"])
+        for name, profile in seating.SEATS.items():
+            if profile.kind not in seating.CHAIRS:
+                continue
+            with self.subTest(art=name):
+                w, h = profile.size
+                faces = list(seating.faces(proj, profile, (0, 9, 10, w, h, 0, 0), 10, 10))
+                sides, top, back = faces[:4], faces[4], faces[5]
+                self.assertEqual(len(faces), 11 if profile.kind in ("wood", "metal") else 7)
+                self.assertEqual(back, faces[6][::-1])
+                self.assertEqual(back[0][:3], top[0][:3])
+                self.assertEqual(back[1][:3], top[1][:3])
+                self.assertGreater(top[0][2], 0)
+                self.assertTrue(all(p[2] == top[0][2] for p in top))
+                bottom = []
+                for i, side in enumerate(sides):
+                    self.assertEqual(side[1][:3], sides[(i + 1) % 4][0][:3])
+                    self.assertTrue(all(p[2] == 0 for p in side[:2]))
+                    self.assertTrue(all(p[2] == top[0][2] for p in side[2:]))
+                    bottom.extend((x - 9.5, y - 10.5) for *_, x, y in side[:2])
+                self.assertEqual(set(bottom), set(profile.feet))
+                base = np.asarray(sides)[:, 0, :2]
+                self.assertTrue((np.ptp(base, axis=0) < np.ptp(np.asarray(top)[:, :2], axis=0)).all())
+
+    def test_rear_pedestal_back_meets_seat_after_alpha_cutout(self):
+        proj = Projection(self.sample_scene()["proj"])
+        # Opaque spans of both FRMs from 19 to 10 pixels above the floor anchor.
+        spans = [(2, 26), (2, 26), (3, 27), (4, 26), (4, 25),
+                 (5, 23), (6, 19), (7, 17), (8, 15), (8, 12)]
+        for name in ("chrb000", "bvs06"):
+            with self.subTest(art=name):
+                profile = seating.SEATS[name]
+                w, h = profile.size
+                alpha = np.zeros((h, w), bool)
+                for y, (left, right) in enumerate(spans, profile.floor[1] - 19):
+                    alpha[y, left:right + 1] = True
+                faces = seating.faces(proj, profile, (0, 9, 10, w * 2, h, 0, 0), 10, 10)
+                seat, back = np.asarray(next(faces)), np.asarray(next(faces))
+                np.testing.assert_array_equal(seat[:2, :3], back[:2, :3])
+                for face in (seat, back):
+                    uv = np.linspace(face[0, 3:], face[1, 3:], 500)
+                    x, y = (uv - (9, 10)).astype(int).T
+                    self.assertTrue(alpha[y, x].all())
+
+    def test_all_seats_are_grounded_and_solid_components_are_closed(self):
         proj = Projection(self.sample_scene()["proj"])
         for name, profile in seating.SEATS.items():
             with self.subTest(art=name):
                 w, h = profile.size
+                if profile.kind in seating.POST_CHAIRS:
+                    w *= 2
                 faces = list(seating.faces(proj, profile, (0, 0, 0, w, h, 0, 0), 10, 10))
-                self.assertTrue(faces)
                 self.assertTrue(all(0 < tx < w and 0 < ty < h for q in faces for *_, tx, ty in q))
+                self.assertEqual(np.asarray(faces)[..., 2].min(), 0)
+                if profile.kind in seating.CHAIRS:
+                    continue
+                if profile.kind in seating.POST_CHAIRS:
+                    start = 7 if profile.kind == "swivel" else 3
+                    self.assertEqual(faces[1], faces[2][::-1])
+                    self.assertTrue(all(tx < w / 2 for q in faces[:start] for *_, tx, _ in q))
+                    faces = faces[start:]
+                    self.assertTrue(all(tx > w / 2 for q in faces for *_, tx, _ in q))
                 boxes = np.asarray(faces).reshape(-1, 6, 4, 5)[..., :3]
-                self.assertEqual(boxes[..., 2].min(), 0)
                 centres = boxes.mean(axis=(1, 2))
                 normals = np.cross(boxes[:, :, 1] - boxes[:, :, 0], boxes[:, :, 2] - boxes[:, :, 0])
                 self.assertTrue(((normals * (boxes.mean(axis=2) - centres[:, None])).sum(axis=2) > 0).all())
@@ -2219,11 +2274,27 @@ class WallSidecarTests(unittest.TestCase):
                     # Every corner is shared by three faces.
                     self.assertEqual(np.unique(box.reshape(-1, 3), axis=0, return_counts=True)[1].tolist(), [3] * 8)
 
+    def test_chair_cutouts_preserve_dark_rails_and_remove_detached_shadow_flecks(self):
+        rgba = np.zeros((12, 9, 4), np.uint8)
+        rgba[7:, 1] = rgba[8, 2:6] = rgba[9, 6] = [7, 6, 8, 255]
+        rgba[11, 7] = rgba[11, 4] = [8, 7, 6, 255]
+        expected = rgba.copy()
+        expected[11, 4] = 0
+        clean = seating.material(rgba, "slats", ((1, 11), (7, 11)))
+        np.testing.assert_array_equal(clean, expected)
+        self.assertEqual(rgba[11, 4, 3], 255)
+
     def test_seat_material_extends_only_original_colours_and_preserves_the_card(self):
         rgba = np.zeros((7, 8, 4), np.uint8)
         rgba[1, 2] = [30, 70, 20, 255]
         rgba[5, 6] = [15, 30, 80, 255]
-        opaque = seating.material(rgba, "wood")
+        for kind in seating.CHAIRS:
+            np.testing.assert_array_equal(seating.material(rgba, kind, ((6, 5),)), rgba)
+        opaque = seating.material(rgba, "couch")
+        for kind in seating.POST_CHAIRS:
+            material = seating.material(rgba, kind)
+            np.testing.assert_array_equal(material[:, :8], rgba)
+            np.testing.assert_array_equal(material[:, 8:], opaque)
         self.assertTrue((opaque[..., 3] == 255).all())
         np.testing.assert_array_equal(opaque[0, 0], rgba[1, 2])
         np.testing.assert_array_equal(opaque[-1, -1], rgba[5, 6])
