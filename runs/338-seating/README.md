@@ -1,7 +1,171 @@
 # 338. Recurring seating
 
-## Review corrections on 90f2d223a
+## Painted chairs on e1b7339ab
 
+[SS112 in ABBEY](chairs.jpg) compares the ordinary view and the
+same flight cameras on main, the previous PR and the new chairs.
+[Eight other examples](profiles.jpg) cover different shapes, materials
+and light. The columns use identical views and crops. The regular view
+is enlarged with nearest sampling. [Flight tour vs main](changed.jpg).
+
+| Chair type | Previous triangles | Revised triangles |
+| --- | ---: | ---: |
+| Slatted, including ss112 | 132 | 14 |
+| Padded | 96 | 14 |
+| Wood with arms | 168 | 22 |
+| Metal with arms | 144 | 22 |
+| Swivel | 156 | 62 |
+| Pedestal | 48 | 30 |
+| Office | 132 | 54 |
+
+The counts cover each flight mesh including reverse winding for a
+two-sided surface. The change applies to 35 FRMs at 1,889 placements.
+The [placement list](placements.csv) and the generated faces of all
+63 variants give 286,224 triangles before and 101,026 after across
+2,854 sites. This is a count from the profiles, separate from the
+loaded scene sample below.
+
+### How the panels use the FRM
+
+For the 16 ss104 through ss119 views, sample the two visible sides
+between the painted left, near and right feet. Mirror those sides
+onto the other two walls of the same open box. The four vertical
+walls start at floor height. A slightly wider flat seat covers
+them. One sheet forms the two-sided back. A chair with arm rests
+has one narrow two-sided strip on each side. A swivel, pedestal
+or office chair keeps its solid base, with the upper seat and
+back made from the original picture.
+
+The original cutouts and dark rails stay in the material. The
+ss119 test exposed detached specks of old floor paint floating
+between the legs. Keep the pixels in the lower third that connect
+to the upper picture or a measured foot, including diagonal rails.
+Checked against the installed frames after the original painted
+shadow pass. This removed 66 disconnected pixels across 12 views,
+including eight on ss119 and two on ss112. Every retained panel
+pixel matched the original RGBA value. All four sides of all 16
+frames use painted pixels at their floor endpoints. Furniture
+shadows and tables are outside this change.
+
+The 28 other profiles keep their geometry, including the padded
+armchairs, loungers, couches and pews. The existing row fit, local
+lighting and picking rules remain in place. The appearance of the
+far side is an estimate from one drawing. Corners and thin edges
+can look faceted close up. From edge-on, a flat back narrows to
+a line. The cutouts and the shape of the cushion can differ from
+the original outline, particularly on metal and swivel chairs.
+
+### Build and scene checks
+
+- Main 5c65b3770235c041e87c7b718c424b4c0da041e0, exporter 1.22.0.
+  Release SHA-256
+  f9b95bf397c68a791128bb119a9bb387d57c9c913b0dcaca90a663a07ee462f4.
+- Previous PR 90f2d223a3348ac0c25ec31080d254da601992e5, exporter 1.23.1.
+  Release SHA-256
+  51f97869ce2d20cca4edcb7b981ada9660360368413df9faea0bc25d3602cd3c.
+- Revised e1b7339ab9f061cf5d64ff0b3b10d56bd8557873, exporter 1.23.2.
+  Release SHA-256
+  b7cce722b7507abfc8881db0e42f92500c628b2175207cf2db0222de58a1f1e9.
+  The last correction changed the exporter only. Rechecking the
+  Release build required no relink. Re-exported all 38 scenes
+  after the correction. Exporter tests 217/217. Final CTest 39/39
+  with --repeat until-pass:2. The launcher text UI test needed
+  the retry. Earlier runs had intermittent failures in that test
+  and in a launcher removal fixture in the Windows temp folder.
+
+The same 38 elevations listed under the previous review were read
+from fresh caches. Matched the adapter hashes, scene objects and
+flight triangles against the profiles. All 625 seats have a matching
+local light flag and wall row. Of these, 416 use the new panels.
+Total seat triangles in those exports fell from 61,896 to 21,444.
+All 38 baked.bin files matched the previous PR byte for byte. The
+regular-camera geometry, depth coordinates, ownership and source
+RGBA regions matched. Eleven scenes repacked some texture pages.
+Checked the atlas translation and decoded pixels of the affected
+regions separately.
+
+### Matched captures on the revised build
+
+Use dev-snapshot.ps1 with the isolated RP root, explicit executable
+and cache, Still, SkipScriptBlocking, 1536 by 960, scale 2, e0.
+The first capture uses the ordinary camera on the first tile with
+Solo 0. The following captures use Tour with the indicated turns in
+degrees, generally Solo 0 and distance 3. At full ambient 65536
+use all entries. At 16384 use the first three flight shots and the
+initial ordinary view on ABBEY, BROKEN1 and DENBUS1.
+
+| Map | Tiles and turns in order |
+| --- | --- |
+| ABBEY | 27718 at 0, -42, 48, 138, 180 and -42 (radius 2, distance 4.5), 18523 at 0 and 138, 28121 at -42, 16721 at 0, 28324 at 48 |
+| BROKEN1 | 15448, 20888 and 20498 at 0 and 138, 13331 at 0 and -42, 14940 at 0, 15079 and 20299 at 48, 13729 and 21470 at 138, 16048 at 48 |
+| DENBUS1 | 21503 at 0, 48, 138, 22515 at 0, 24877 at 48, 28695 and 29300 at 138, 29511 and 16911 at 48 |
+| KLADWTWN | 18473 at -42 (radius 1, distance 4.8), 18515 and 14087 at 48 |
+| MODINN | 20502 at 48 and 138, distance 3.5 |
+
+For the owner reference, compare the region directly below the
+ss112 cushion at turn 0 in the 1536 by 960 PNGs. The same crop,
+x 720 to 819 and y 397 to 464, contains the rails, gaps and nearby
+floor. Values below are mean and standard deviation of 8-bit luma.
+A darker mean and wider spread here recover the painted dark areas
+that disappeared in the first model.
+
+| Ambient | Main | Previous PR | Revised |
+| --- | ---: | ---: | ---: |
+| 65536 | 21.64 / 16.20 | 41.81 / 12.55 | 23.32 / 16.12 |
+| 16384 | 21.90 / 16.56 | 38.31 / 12.11 | 17.07 / 18.88 |
+
+The revised chair still reacts to local light. The main card stays
+nearly constant in the two views. Across the wider ss112 crop
+(x 625 to 910 and y 140 to 550), mean absolute RGB error relative to
+main went from 5.77 to 5.39 at full light and from 5.57 to 5.63 at
+low light. Across ten full-light original-angle comparisons, five
+had lower crop error and five higher. These views can include the
+floor, painted shadow and newly exposed areas. The numbers measure
+agreement in those crops only.
+
+The three main sites yielded 49 matched triplets with 43 flight
+views and six ordinary views. Verified executable hashes, map,
+elevation, target, light, camera, scale and resolution. All six
+ordinary views were identical across all three builds. The extra
+KLADWTWN and MODINN checks compare the previous and revised PR
+only. Their two ordinary pairs matched exactly.
+
+In flight both MODINN views changed, including the two chairs
+sharing tile 20502. The KLADWTWN crate at 14087 matched exactly.
+The char05 row and char03 differed on 19 and 23 of 1,474,560 pixels.
+Their world vertices and source RGBA regions were identical. The
+packed texture page changed width from 1,381 to 1,354 pixels and
+translated those samples by 79 and 27 pixels, respectively. After
+subtracting those integer shifts the UV coordinates differed by
+less than 0.00007 texels. The residual changes are consistent with
+texture sampling at boundaries. These two flight views are not
+pixel-identical. No new direct object-pick or movement claim is
+made for this panel pass.
+
+### Current tour and timing
+
+Repeated tools/tour/tour.py with --before build/main-src,
+--after build/seat-simple, --maps klamall,modmain,artemple and
+--reuse. Verified the recorded executable hashes. The 36 main
+images came from stamped captures and all 36 revised views were
+fresh. Six spots crossed the threshold, KLAMALL 23145, 27886,
+28493 and MODMAIN 23333, 19333, 21333. All six ARTEMPLE views
+still matched main. At the former seventh spot, KLAMALL 21700,
+the +45 degree view barely looks past a fence. The difference
+at channel threshold 8 dropped from 56 to 19 pixels, below the
+32-pixel gate. The revised difference occupies an 8 by 3 patch
+at the fence edge. This is not a direct view of the chairs.
+
+Repeated the BROKEN1/e0 15448 timing run below with the previous
+and revised PR builds. The final 240 positive frame times after
+loading averaged 16.476 and 16.390 ms, with p95 17.462 and
+17.402 ms and maxima 18.357 and 18.733 ms. Background CPU load
+was 70% and 65.25%. This comparison cannot establish the cost of
+the new panels. The triangle counts above are measured separately.
+
+## Previous review corrections on 90f2d223a
+
+These checks predate the painted chair panels.
 [Lighting](lights.jpg) and [complete rows](rows.jpg) compare the original
 PR build on the left with the revised build on the right. Each pair
 uses the same camera, light, scale and crop. All measurements in this
@@ -103,7 +267,7 @@ movement or a direct object pick on the chair. Picking was unchanged.
 
 ### Revised tour and timing
 
-[Standard tour against main](changed.jpg). Repeated the same three-map
+Repeated the same three-map
 selection and turns described below with build/seat-rev. The stamped
 main captures were reused and all 36 revised views were fresh. Six
 KLAMALL views and eight MODMAIN views differed from main, at the same
@@ -122,10 +286,9 @@ This noisy pair cannot establish a performance improvement or regression.
 The remaining comparisons below predate the review corrections.
 They compare 5c65b3770 with 085c510eb.
 
-[Chairs](chairs.jpg) and [benches, booths and couches](benches.jpg)
-show matched crops at -42 and +138 degrees. Each angle has its own
-before and after pair. [Eight additional variants](profiles.jpg) use the
-new build at -42 and +48. The original standard tour is summarized below.
+[Benches, booths and couches](benches.jpg) show matched crops at
+-42 and +138 degrees. The initial chair and profile sheets remain
+in commit 91315e6b3. The original standard tour is summarized below.
 
 ### Scope and rule
 
