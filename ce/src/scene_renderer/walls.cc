@@ -41,6 +41,7 @@ struct BakedObject {
     // FlyPlane: a standing card with a wall plane and wall lighting only in flight.
     enum Mode { Skip, Lift, Flat, Plane, FlyFlat, FlySkip, FixedCard, FlyPlane } mode;
     float offset[3]; // GL x, y, z when lifted; a plane's point x, its direction, z
+    bool skipInFlight = false;
     bool noCast = false; // a plant's crown: its cards throw no shadow (task 045's follow-up)
 };
 
@@ -80,9 +81,7 @@ std::vector<unsigned char> gWallSeeThrough;
 std::vector<unsigned char> gWallFullLight;
 std::vector<unsigned char> gWallShadowGroup; // 241: per row, its group + 1 (0: none)
 std::vector<unsigned char> gWallObjectTable; // as uploaded: R, G, B, A per row
-std::vector<bool> gFlyOnlyRows; // rows a fly-only batch references (task 119)
-std::vector<unsigned int> gRowTotalRefs; // triangles per object row
-std::vector<unsigned int> gRowFlyRefs;   // of those, in a fly-only batch
+std::vector<bool> gFlyOnlyRows; // all references to the row are flight-only
 
 struct WallVertex {
     DepthVertex vertex;
@@ -119,8 +118,6 @@ void destroyStaticWalls()
     gWallsLoaded = false;
     gBakedObjects.clear();
     gFlyOnlyRows.clear();
-    gRowTotalRefs.clear();
-    gRowFlyRefs.clear();
     if (gContext != nullptr && gWallSeeThroughTexture != 0) glDeleteTextures(1, &gWallSeeThroughTexture);
     gWallSeeThroughTexture = 0;
     gWallSeeThroughAny = false;
@@ -151,7 +148,7 @@ bool staticObjectBaked(int tile, int fid)
     if (found == gBakedObjects.end()) return false;
     double rightX, rightZ;
     return found->second.mode == BakedObject::Skip
-        || (found->second.mode == BakedObject::FlySkip && flyCameraRight(&rightX, &rightZ));
+        || (found->second.skipInFlight && flyCameraRight(&rightX, &rightZ));
 }
 
 bool staticObjectFlyOnly(int tile, int fid)
@@ -162,8 +159,7 @@ bool staticObjectFlyOnly(int tile, int fid)
     const auto found = gWallObjectRows.find(bakedObjectKey(tile, fid));
     if (found == gWallObjectRows.end()) return false;
     const unsigned int row = found->second;
-    return row < gFlyOnlyRows.size() && gFlyOnlyRows[row]
-        && gRowTotalRefs[row] > 0 && gRowFlyRefs[row] == gRowTotalRefs[row];
+    return row < gFlyOnlyRows.size() && gFlyOnlyRows[row];
 }
 
 int staticWallObjectRow(int tile, int fid)
@@ -295,7 +291,7 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
     batches.reserve(batchCount);
     std::vector<bool> seenPages(static_cast<size_t>(pageCount) * 3, false); // by page and flags
     std::vector<bool> decodedPages(pageCount, false);
-    std::vector<bool> flyOnlyRows(objectCount, false); // rows a fly-only batch references
+    std::vector<bool> flyOnlyRows(objectCount, false);
     std::vector<unsigned int> rowTotalRefs(objectCount, 0);
     std::vector<unsigned int> rowFlyRefs(objectCount, 0);
     // One decode per page (172): the batch loop registers them, the workers
@@ -395,10 +391,7 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
             if (vertex.object < 0.0f) continue;
             const size_t row = static_cast<size_t>(vertex.object);
             rowTotalRefs[row]++;
-            if (batch.flyOnly) {
-                rowFlyRefs[row]++;
-                flyOnlyRows[row] = true;
-            }
+            if (batch.flyOnly) rowFlyRefs[row]++;
         }
         if (decodedPages[page]) {
             for (const WallBatchData& other : batches) {
@@ -525,6 +518,7 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
         const int tile = static_cast<int>(readU32(entry));
         const int fid = static_cast<int>(readU32(entry + 4));
         objectRows[bakedObjectKey(tile, fid)] = row;
+        flyOnlyRows[row] = rowTotalRefs[row] > 0 && rowFlyRefs[row] == rowTotalRefs[row];
         soloRows[row] = ((fid >> 24) & 0xF) != 3 && staticSoloKeeps(tile); // 3: walls
     }
     if (gSoloTile >= 0) {
@@ -577,9 +571,16 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
             || std::abs(du) > reach || std::abs(dv) > reach || std::abs(dz) > 10.0f) {
             return fail("baked.bin has an unknown mode or a bad lift");
         }
+        // A flat card may have its own flight mesh. Keep Flat for the game
+        // view and resolve the replacement here, outside the frame loop.
+        const auto key = bakedObjectKey(tile, static_cast<int>(readU32(entry + 4)));
+        bool skipInFlight = mode == BakedObject::FlySkip;
+        if (mode == BakedObject::Flat) {
+            const auto row = objectRows.find(key);
+            skipInFlight = row != objectRows.end() && flyOnlyRows[row->second];
+        }
         // Lifts are donor (u, v, z); GL is (u, z, v).
-        bakedObjects[bakedObjectKey(tile, static_cast<int>(readU32(entry + 4)))]
-            = { static_cast<BakedObject::Mode>(mode), { du, dz, dv }, rawMode > mode };
+        bakedObjects[key] = { static_cast<BakedObject::Mode>(mode), { du, dz, dv }, skipInFlight, rawMode > mode };
     }
 
     // The shadow casters (task 045): the walls (object type 3) always, with
@@ -917,8 +918,6 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
     }
     gWallObjectRows = std::move(objectRows);
     gFlyOnlyRows = std::move(flyOnlyRows);
-    gRowTotalRefs = std::move(rowTotalRefs);
-    gRowFlyRefs = std::move(rowFlyRefs);
     gWallTriangleCount = totalTriangles;
     gBakedObjects = std::move(bakedObjects);
     gWallsLoaded = true;

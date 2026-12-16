@@ -2102,12 +2102,12 @@ class WallSidecarTests(unittest.TestCase):
 
     def test_seat_cards_keep_the_game_view_and_skip_unmatched_frames(self):
         objects = [SimpleNamespace(fid=(2 << 24) + i, tile=1000 + i, obj_type=2,
-                                   x=0, y=0, rotation=0) for i in range(5)]
+                                   x=0, y=0, rotation=0) for i in range(6)]
         frame = SimpleNamespace(frame_count=1, direction_count=1, size=lambda: (29, 51),
                                 placement=lambda *args: (-13, -45, 29, 51),
                                 rgba=lambda palette: np.full((51, 29, 4), 255, np.uint8),
                                 frame=lambda: SimpleNamespace(array=lambda: np.ones((51, 29), np.uint8)))
-        cards = [(obj, frame, i) for i, obj in enumerate(objects)]
+        cards = [(obj, frame, i) for i, obj in enumerate(objects[:5])]
         cards[2] = objects[2], SimpleNamespace(frame_count=2), 2
         cards[3] = objects[3], SimpleNamespace(frame_count=1, direction_count=1, size=lambda: (28, 51)), 3
         gf = SimpleNamespace(art=SimpleNamespace(name=lambda fid: "SS108.FRM"),
@@ -2115,14 +2115,15 @@ class WallSidecarTests(unittest.TestCase):
         builder = SimpleNamespace(gf=gf, hidden=[1], props=[[0, 0, 0, 1]], lifts=[[4, 0, 0, .4]],
                                   serial={id(obj): n for n, obj in enumerate(objects)},
                                   card_info=cards, set_boards=set(), decal_info=[], panels=[], prop_sheets={},
+                                  things=[(objects[5], frame, 5, [])], decals=[[0, 10, 10, 0, 5]],
                                   sprite=lambda *args: 0, anchor=lambda obj: (10, 10),
                                   forced_boards=set(), fly_sprites=set())
         export.SceneBuilder.build_seats(builder)
-        self.assertEqual(set(builder.seats), {0, 1})
+        self.assertEqual(set(builder.seats), {0, 1, 5})
         scene = self.sample_scene()
-        scene.update(walls=[], doors=[], hidden=[1], flyBoards=list(builder.forced_boards),
+        scene.update(walls=[], doors=[], hidden=[1], flyBoards=list(builder.forced_boards), decals=builder.decals,
                      boards=[[0, 10, 10, 0, 0, n] for n in range(len(cards))])
-        self.assertEqual([r[2] for r in baked_objects(scene, objects)], [BAKED_FLY_SKIP, BAKED_SKIP])
+        self.assertEqual([r[2] for r in baked_objects(scene, objects)], [BAKED_FLY_SKIP, BAKED_SKIP, BAKED_FLAT])
 
     def test_seat_replaces_only_the_flight_box_and_keeps_its_object(self):
         scene = self.sample_scene()

@@ -448,6 +448,12 @@ class SceneBuilder(DonorSceneBuilder):
             if wall is not None and self.walls[wall][10] == 0 and wall not in self.hidden_walls:
                 fit(face.obj, frm)
         self.seat_props = {i for i, wall in self.prop_sheets.items() if self.walls[wall][8] in self.seats}
+        # A low seat can be laid flat by the paint-order fit, without a
+        # map FLAT flag. Leave its baked mode alone for the regular camera.
+        decals = {row[4] for row in self.decals}
+        for obj, frm, _, _ in self.things:
+            if self.serial[id(obj)] in decals:
+                fit(obj, frm)
         for obj, frm, _, decal in self.decal_info:
             # CE's own FLAT flag still controls these in the regular camera.
             if decal not in self.fly_decals and fit(obj, frm):
