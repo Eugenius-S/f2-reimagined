@@ -10,7 +10,6 @@
 
 #include "debug.h"
 #include "memory.h"
-#include "sound.h"
 
 namespace fallout {
 
@@ -191,6 +190,7 @@ bool cacheLock(Cache* cache, int key, void** data, CacheEntry** cacheEntryPtr)
             return false;
         }
 
+        const int entriesBeforeEviction = cache->entriesLength;
         CacheEntry* cacheEntry = (CacheEntry*)internal_malloc(sizeof(*cacheEntry));
         if (cacheEntry == nullptr || !cacheEntryInit(cacheEntry)) {
             if (cacheEntry != nullptr) internal_free(cacheEntry);
@@ -246,6 +246,11 @@ bool cacheLock(Cache* cache, int key, void** data, CacheEntry** cacheEntryPtr)
             cacheEntry->size = size;
             cacheEntry->key = key;
 
+            // Eviction shifts the sorted table while this lock is held.
+            if (cache->entriesLength != entriesBeforeEviction
+                && cacheFindIndexForKey(cache, key, &index) != 3) {
+                break;
+            }
             if (!cacheInsertEntryAtIndex(cache, cacheEntry, index)) {
                 break;
             }

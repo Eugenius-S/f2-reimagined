@@ -444,6 +444,17 @@ set(FALLOUT_PLATFORM_SOURCES
 
 include(CTest)
 if(BUILD_TESTING)
+    find_package(Threads REQUIRED)
+    add_executable(cache_order_tests
+        "src/cache.cc"
+        "src/heap.cc"
+        "tests/cache_order/cache_order_test.cc"
+    )
+    target_link_libraries(cache_order_tests PRIVATE Threads::Threads)
+    target_include_directories(cache_order_tests PRIVATE "src")
+    add_test(NAME cache_order_tests COMMAND cache_order_tests)
+    set_tests_properties(cache_order_tests PROPERTIES TIMEOUT 20)
+
     add_executable(camera_turn_tests
         "tests/camera_turn/camera_turn_test.cc"
     )
