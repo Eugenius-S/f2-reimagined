@@ -816,6 +816,43 @@ int main()
         failures += !check(onScreen == 1, "restored pieces rejoin the run instead of piling up records");
     }
 
+    // Restore the same transparent fragment repeatedly. The rest of the
+    // owner still validates the run. Blank mask cells survive the restore
+    // and must not acquire extra copies, even on a second row.
+    {
+        TextLayer layer;
+        constexpr int width = 8;
+        constexpr int height = 2;
+        std::vector<unsigned char> blank(width * height, 0);
+        auto source = blank;
+        source[0] = 6;
+        source[3] = 7;
+        source[width + 3] = 8;
+        source[width + 7] = 9;
+        const TextRect all = { 0, 0, width, height };
+        failures += !check(capture(layer, 41, false, blank, source, width, height, all, "Bark", 5, 41),
+            "captured the full owner run");
+        const auto owner = view(source, width, height, width);
+        std::vector<unsigned char> screen(width * height, 42);
+        for (int pass = 0; pass < 8; ++pass) {
+            const TextRect piece = pass == 0 ? all : TextRect { 2, 0, 4, 2 };
+            const auto after = blit(source, width, height, screen, width, height, piece, piece.x, 0, true, 0);
+            layer.copy(41, 42, false, piece, piece.x, 0, true, 0, owner,
+                view(screen, width, height, width), view(after, width, height, width), -1, 0, { { 41, owner } });
+            screen = after;
+        }
+        if (layer.records().empty()) return 1;
+        const auto& record = layer.records().back();
+        failures += !check(layer.records().size() == 2 && record.buffer == 42
+                && record.coverage.size() == 16 && record.pixels.size() == 4
+                && record.ownerWitnesses.size() == 4 && record.bounds.width == width && record.bounds.height == height,
+            "transparent copies keep one mask, one ink layer and the original owner witnesses");
+        failures += !check(record.pixels.size() == 4 && record.pixels[0].x == 0 && record.pixels[1].x == 7
+                && record.pixels[2].x == 3 && record.pixels[2].y == 0 && record.pixels[2].before == 42
+                && record.pixels[3].x == 3 && record.pixels[3].y == 1 && record.pixels[3].after == 8,
+            "preserved cells precede new cells, including identical x positions on distinct rows");
+    }
+
     if (failures == 0) std::printf("text_layer_tests: all passed\n");
     return failures == 0 ? 0 : 1;
 }

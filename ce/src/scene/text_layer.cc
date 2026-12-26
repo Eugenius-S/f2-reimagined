@@ -77,6 +77,52 @@ std::uint64_t pixelKey(int x, int y)
         | static_cast<std::uint32_t>(x);
 }
 
+// A clipped copy often rejoins a large run. Only coordinates in the
+// incoming fragment can collide. Use a byte per cell there, with a bounded
+// fallback for sparse runs. Preserve old duplicates and first-in ordering.
+template <typename Pixel>
+void appendNewCells(std::vector<Pixel>& existing, const std::vector<Pixel>& fragment,
+    std::vector<unsigned char>& occupied)
+{
+    if (fragment.empty()) return;
+    int left = fragment.front().x, right = left;
+    int top = fragment.front().y, bottom = top;
+    for (const auto& cell : fragment) {
+        left = std::min(left, cell.x);
+        right = std::max(right, cell.x);
+        top = std::min(top, cell.y);
+        bottom = std::max(bottom, cell.y);
+    }
+    const std::int64_t width = static_cast<std::int64_t>(right) - left + 1;
+    const std::int64_t height = static_cast<std::int64_t>(bottom) - top + 1;
+    constexpr std::int64_t kMaxCells = 256 * 1024;
+    if (width > kMaxCells / height) {
+        std::unordered_set<std::uint64_t> have;
+        have.reserve(existing.size() + fragment.size());
+        for (const auto& cell : existing) have.insert(pixelKey(cell.x, cell.y));
+        for (const auto& cell : fragment) {
+            if (have.insert(pixelKey(cell.x, cell.y)).second) existing.push_back(cell);
+        }
+        return;
+    }
+    occupied.assign(static_cast<std::size_t>(width * height), 0);
+    const auto index = [=](const Pixel& cell) {
+        return static_cast<std::size_t>((cell.y - top) * width + (cell.x - left));
+    };
+    for (const auto& cell : existing) {
+        if (cell.x >= left && cell.x <= right && cell.y >= top && cell.y <= bottom) {
+            occupied[index(cell)] = 1;
+        }
+    }
+    for (const auto& cell : fragment) {
+        auto& seen = occupied[index(cell)];
+        if (!seen) {
+            seen = 1;
+            existing.push_back(cell);
+        }
+    }
+}
+
 struct UnderlyingKey {
     std::uint64_t pixel;
     unsigned char after;
@@ -578,11 +624,13 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
         clone.ownerWitnesses = std::move(witnesses);
         if (source == destination && witnessGeneration == destination) {
             std::vector<TextOwnerWitness> updatedWitnesses;
-            auto addWitness = [&updatedWitnesses](const TextOwnerWitness& witness) {
-                const auto duplicate = std::find_if(updatedWitnesses.begin(), updatedWitnesses.end(), [&](const TextOwnerWitness& existing) {
-                    return existing.x == witness.x && existing.y == witness.y && existing.expected == witness.expected;
-                });
-                if (duplicate == updatedWitnesses.end()) updatedWitnesses.push_back(witness);
+            std::unordered_set<UnderlyingKey, UnderlyingKeyHash> seen;
+            seen.reserve(clone.ownerWitnesses.size());
+            auto addWitness = [&](const TextOwnerWitness& witness) {
+                // Same-buffer scrolls must also distinguish the palette index.
+                if (seen.insert({ pixelKey(witness.x, witness.y), witness.expected }).second) {
+                    updatedWitnesses.push_back(witness);
+                }
             };
             for (const TextOwnerWitness& witness : clone.ownerWitnesses) {
                 const std::int64_t sourceX = static_cast<std::int64_t>(witness.x) + sourceRecord.ownerOffsetX;
@@ -622,6 +670,9 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
             }
         }
 
+        const auto area = static_cast<std::uint64_t>(copiedSource.width) * copiedSource.height;
+        clone.coverage.reserve(static_cast<std::size_t>(std::min<std::uint64_t>(area, sourceRecord.coverage.size())));
+        clone.pixels.reserve(static_cast<std::size_t>(std::min<std::uint64_t>(area, sourceRecord.pixels.size())));
         for (const auto& maskPixel : sourceRecord.coverage) {
             if (maskPixel.x < sourceLeft || maskPixel.x >= sourceRight || maskPixel.y < sourceTop || maskPixel.y >= sourceBottom) continue;
             const std::int64_t translatedX = static_cast<std::int64_t>(destinationX) + (maskPixel.x - sourceRect.x);
@@ -725,6 +776,7 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
         if (mask.empty()) recordIt = records_.erase(recordIt);
         else ++recordIt;
     }
+    std::vector<unsigned char> occupied;
     for (auto& clone : copies) {
         // A cursor save-under/restore copies a text run back in pieces. Joining a
         // piece to the run it came from keeps the count of records (and the
@@ -741,21 +793,9 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
             records_.push_back(std::move(clone));
             continue;
         }
-        std::unordered_set<std::uint64_t> have;
-        for (const auto& pixel : same->coverage) have.insert(pixelKey(pixel.x, pixel.y));
-        for (const auto& pixel : clone.coverage) {
-            if (have.insert(pixelKey(pixel.x, pixel.y)).second) same->coverage.push_back(pixel);
-        }
-        have.clear();
-        for (const auto& pixel : same->pixels) have.insert(pixelKey(pixel.x, pixel.y));
-        for (const auto& pixel : clone.pixels) {
-            if (have.insert(pixelKey(pixel.x, pixel.y)).second) same->pixels.push_back(pixel);
-        }
-        have.clear();
-        for (const auto& witness : same->ownerWitnesses) have.insert(pixelKey(witness.x, witness.y));
-        for (const auto& witness : clone.ownerWitnesses) {
-            if (have.insert(pixelKey(witness.x, witness.y)).second) same->ownerWitnesses.push_back(witness);
-        }
+        appendNewCells(same->coverage, clone.coverage, occupied);
+        appendNewCells(same->pixels, clone.pixels, occupied);
+        appendNewCells(same->ownerWitnesses, clone.ownerWitnesses, occupied);
         same->bounds = coverageBounds(same->coverage);
     }
     trim();

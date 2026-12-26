@@ -194,13 +194,24 @@ PixelSnapshot snapshot(const BufferRange& range, scene::TextRect rect)
     return result;
 }
 
+bool touchesText(const scene::TextRecord& record, scene::TextBufferId buffer, scene::TextRect rect)
+{
+    const auto& box = record.bounds;
+    return record.buffer == buffer && box.width > 0 && box.height > 0
+        && rect.width > 0 && rect.height > 0
+        && box.x < static_cast<std::int64_t>(rect.x) + rect.width
+        && rect.x < static_cast<std::int64_t>(box.x) + box.width
+        && box.y < static_cast<std::int64_t>(rect.y) + rect.height
+        && rect.y < static_cast<std::int64_t>(box.y) + box.height;
+}
+
 bool hasTrackedCoverage(scene::TextBufferId buffer, scene::TextRect rect)
 {
     const std::int64_t right = static_cast<std::int64_t>(rect.x) + rect.width;
     const std::int64_t bottom = static_cast<std::int64_t>(rect.y) + rect.height;
     if (rect.width <= 0 || rect.height <= 0) return false;
     for (const auto& record : layer().records()) {
-        if (record.buffer != buffer) continue;
+        if (!touchesText(record, buffer, rect)) continue;
         for (const auto& pixel : record.coverage) {
             if (pixel.x >= rect.x && pixel.y >= rect.y && pixel.x < right && pixel.y < bottom) return true;
         }
@@ -691,7 +702,7 @@ void textCaptureDrawText(unsigned char* buffer, const char* string, int length, 
 
 namespace {
 
-std::vector<TextOwnerCopySnapshot> textCaptureCopyOwnerPixels(scene::TextBufferId source)
+std::vector<TextOwnerCopySnapshot> textCaptureCopyOwnerPixels(scene::TextBufferId source, scene::TextRect rect)
 {
     struct RequiredOwner {
         int window;
@@ -703,7 +714,9 @@ std::vector<TextOwnerCopySnapshot> textCaptureCopyOwnerPixels(scene::TextBufferI
     };
     std::vector<RequiredOwner> requiredOwners;
     for (const scene::TextRecord& record : layer().records()) {
-        if (record.buffer != source) continue;
+        // Validate the entire run, including witnesses outside the blit,
+        // but only for runs that TextLayer::copy will actually visit.
+        if (!touchesText(record, source, rect)) continue;
         const int window = record.ownerWitnessGeneration != 0 ? record.ownerWitnessWindow : record.ownerWindow;
         const scene::TextBufferId generation = record.ownerWitnessGeneration != 0
             ? record.ownerWitnessGeneration : record.ownerGeneration;
@@ -802,32 +815,21 @@ void textCaptureCopy(const unsigned char* source, int width, int height, int sou
         return;
     }
 
+    const scene::TextRect sourceRect { sourceX, sourceY, width, height };
+    const scene::TextRect destinationRect { destinationX, destinationY, width, height };
     bool hasSourceText = false;
     bool hasDestinationText = false;
     for (const auto& record : layer().records()) {
-        const std::int64_t sourceRight = static_cast<std::int64_t>(sourceX) + width;
-        const std::int64_t sourceBottom = static_cast<std::int64_t>(sourceY) + height;
-        const std::int64_t destinationRight = static_cast<std::int64_t>(destinationX) + width;
-        const std::int64_t destinationBottom = static_cast<std::int64_t>(destinationY) + height;
-        if (record.buffer == sourceRange->id
-            && record.bounds.x < sourceRight && sourceX < static_cast<std::int64_t>(record.bounds.x) + record.bounds.width
-            && record.bounds.y < sourceBottom && sourceY < static_cast<std::int64_t>(record.bounds.y) + record.bounds.height) {
-            hasSourceText = true;
-        }
-        if (record.buffer == destinationRange->id
-            && record.bounds.x < destinationRight && destinationX < static_cast<std::int64_t>(record.bounds.x) + record.bounds.width
-            && record.bounds.y < destinationBottom && destinationY < static_cast<std::int64_t>(record.bounds.y) + record.bounds.height) {
-            hasDestinationText = true;
-        }
+        hasSourceText = hasSourceText || touchesText(record, sourceRange->id, sourceRect);
+        hasDestinationText = hasDestinationText || touchesText(record, destinationRange->id, destinationRect);
         if (hasSourceText && hasDestinationText) break;
     }
-    if (!hasSourceText && !hasDestinationText) {
+    if (!hasSourceText && (!hasDestinationText || !transparent)) {
         copyProc(destination, destinationPitch, source, sourcePitch, width, height);
+        if (hasDestinationText) layer().overwrite(destinationRange->id, destinationRect);
         return;
     }
 
-    const scene::TextRect sourceRect { sourceX, sourceY, width, height };
-    const scene::TextRect destinationRect { destinationX, destinationY, width, height };
     PixelSnapshot sourceSnapshot = snapshot(*sourceRange, sourceRect);
     if (!hasSourceText) {
         copyProc(destination, destinationPitch, source, sourcePitch, width, height);
@@ -835,7 +837,7 @@ void textCaptureCopy(const unsigned char* source, int width, int height, int sou
         return;
     }
     PixelSnapshot destinationBefore = snapshot(*destinationRange, destinationRect);
-    const auto ownerSnapshots = textCaptureCopyOwnerPixels(sourceRange->id);
+    const auto ownerSnapshots = textCaptureCopyOwnerPixels(sourceRange->id, sourceRect);
     std::vector<scene::TextValidationPixels> ownerPixels;
     ownerPixels.reserve(ownerSnapshots.size());
     for (const TextOwnerCopySnapshot& owner : ownerSnapshots) {
