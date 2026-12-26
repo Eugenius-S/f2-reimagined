@@ -277,6 +277,48 @@ void testFullOverlayClear()
     textCaptureUnregisterExternalBuffer(other.data());
 }
 
+void testRepeatedSharpMasks()
+{
+    using namespace fallout;
+    std::vector<unsigned char> pixels(24, 3);
+    textCaptureRegisterExternalBuffer(pixels.data(), pixels.size(), 6, 3, 8, false);
+    const auto id = textCaptureBufferId(pixels.data());
+    gTestWindow = {};
+    gTestWindow.id = 5;
+    gTestWindow.pixels = pixels.data();
+    gTestWindow.width = 3;
+    gTestWindow.x = 1;
+    gTestWindow.height = 3;
+    gTestWindow.pitch = 8;
+    gTestWindow.generation = id;
+    scene::TextRecord record;
+    record.buffer = id;
+    record.ownerWindow = 5;
+    record.ownerGeneration = id;
+    record.bounds = { 0, 0, 6, 3 };
+    record.run.font = 101;
+    record.run.sharpEligible = true;
+    record.coverage = { { 0, 0, 3 }, { 2, 1, 5 }, { 5, 2, 3 } };
+    scene::TextVisibilityMask mask;
+    check(scene::textCaptureVisibilityMask(record, 6, 3, &mask) && mask.visibleAt(2, 1)
+            && !mask.visibleAt(0, 0) && !mask.visibleAt(5, 2), "sharp line is clipped to owner");
+    pixels[0] = pixels[21] = 9;
+    check(scene::textCaptureVisibilityMask(record, 6, 3, &mask) && !mask.visibleAt(2, 1),
+        "stale sharp line does not reuse earlier visibility");
+    pixels[10] = 5;
+    check(scene::textCaptureVisibilityMask(record, 6, 3, &mask) && mask.visibleAt(1, 2),
+        "live coverage fills logical line");
+    gTestWindow.x = 7;
+    check(scene::textCaptureVisibilityMask(record, 6, 3, &mask) && !mask.visibleAt(1, 2),
+        "owner wholly outside mask");
+    textCaptureUnregisterExternalBuffer(pixels.data());
+    textCaptureRegisterExternalBuffer(pixels.data(), pixels.size(), 6, 3, 8, false);
+    check(id != textCaptureBufferId(pixels.data()) && scene::textCaptureVisibilityMask(record, 6, 3, &mask)
+            && mask.pixels.empty(), "same address must not revive an old generation");
+    textCaptureUnregisterExternalBuffer(pixels.data());
+    gTestWindow = {};
+}
+
 void testKnownOpaqueCopy()
 {
     using namespace fallout;
@@ -1161,6 +1203,7 @@ int main()
     fallout::fontGetMonospacedCharacterWidth = fallout::fakeMonospacedWidth;
     testAllocatorGenerationAndShadowGuard();
     testFullOverlayClear();
+    testRepeatedSharpMasks();
     testKnownOpaqueCopy();
     testEraseTextRunsKeepsOtherTextAndRepaintedPixels();
     testFont101SharpEligibility();

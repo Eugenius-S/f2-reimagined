@@ -908,12 +908,30 @@ const std::vector<TextRecord> textCaptureSharpRecords(TextBufferId buffer)
 
 namespace {
 
+// A present validates the screen, then asks for one mask per run on that
+// same screen. Keep only the address, never an iterator or an old lifetime.
+// Both callers hold captureMutex throughout the lookup and use of the range.
+const BufferRange* rangeForGeneration(TextBufferId id)
+{
+    static std::uintptr_t recent = 0;
+    auto& buffers = ranges();
+    auto it = buffers.find(recent);
+    if (it != buffers.end() && it->second.id == id) return &it->second;
+    for (const auto& entry : buffers) {
+        if (entry.second.id == id) {
+            recent = entry.first;
+            return &entry.second;
+        }
+    }
+    return nullptr;
+}
+
 std::vector<TextRestorePixel> textCaptureRestorationFor(TextBufferId buffer, bool sharpEligibleOnly, bool collectPixels = true)
 {
     std::lock_guard<std::recursive_mutex> lock(captureMutex());
-    for (const auto& item : ranges()) {
-        const BufferRange& range = item.second;
-        if (range.id != buffer || range.orphan || range.pitch <= 0) continue;
+    if (const BufferRange* found = rangeForGeneration(buffer)) {
+        const BufferRange& range = *found;
+        if (range.orphan || range.pitch <= 0) return {};
         const auto* pixels = reinterpret_cast<const unsigned char*>(range.base);
         std::vector<std::pair<int, scene::TextBufferId>> requiredOwners;
         for (const scene::TextRecord& record : layer().records()) {
@@ -976,13 +994,7 @@ bool textCaptureVisibilityMask(const TextRecord& record, int width, int height, 
     mask->pixels.clear();
 
     std::lock_guard<std::recursive_mutex> lock(captureMutex());
-    BufferRange* recordRange = nullptr;
-    for (auto& item : ranges()) {
-        if (item.second.id == record.buffer) {
-            recordRange = &item.second;
-            break;
-        }
-    }
+    const BufferRange* recordRange = rangeForGeneration(record.buffer);
     if (recordRange == nullptr || recordRange->orphan || recordRange->pitch <= 0) return true;
 
     TextRect drawBounds = record.bounds;
@@ -1016,9 +1028,17 @@ bool textCaptureVisibilityMask(const TextRecord& record, int width, int height, 
     auto clearMask = [&]() { std::fill(mask->pixels.begin(), mask->pixels.end(), 0); };
 
     const unsigned char* current = reinterpret_cast<const unsigned char*>(recordRange->base);
+    const bool logicalLine = record.ownerWindow >= 0 && record.run.sharpEligible && record.run.font == 101;
+    bool hasCurrentCoverage = false;
     for (const TextPixelCoverage& pixel : record.coverage) {
         if (pixel.x < left || pixel.y < top || pixel.x >= right || pixel.y >= bottom) continue;
         if (current[static_cast<std::size_t>(pixel.y) * recordRange->pitch + pixel.x] == pixel.expected) {
+            // A sharp owner replaces the entire visible line box below.
+            // One live cell is sufficient to validate it.
+            if (logicalLine) {
+                hasCurrentCoverage = true;
+                break;
+            }
             mask->pixels[static_cast<std::size_t>(pixel.y - mask->bounds.y) * mask->bounds.width
                 + pixel.x - mask->bounds.x] = 1;
         }
@@ -1041,36 +1061,29 @@ bool textCaptureVisibilityMask(const TextRecord& record, int width, int height, 
             return true;
         }
 
-        if (record.run.sharpEligible && record.run.font == 101) {
+        if (logicalLine) {
+            if (!hasCurrentCoverage) return true;
             // Permit the modern glyph's full logical line box. The window and
             // later-window/cursor checks below still provide the actual clip.
             const int visibleLeft = std::max(mask->bounds.x, owner.x);
             const int visibleTop = std::max(mask->bounds.y, owner.y);
             const int visibleRight = std::min(mask->bounds.x + mask->bounds.width, owner.x + owner.width);
             const int visibleBottom = std::min(mask->bounds.y + mask->bounds.height, owner.y + owner.height);
+            if (visibleRight <= visibleLeft || visibleBottom <= visibleTop) return true;
             for (int y = visibleTop; y < visibleBottom; ++y) {
                 std::fill(mask->pixels.begin() + static_cast<std::size_t>(y - mask->bounds.y) * mask->bounds.width + visibleLeft - mask->bounds.x,
                     mask->pixels.begin() + static_cast<std::size_t>(y - mask->bounds.y) * mask->bounds.width + visibleRight - mask->bounds.x, 1);
             }
-            bool hasCurrentCoverage = false;
+        } else {
             for (const TextPixelCoverage& pixel : record.coverage) {
-                if (pixel.x < left || pixel.y < top || pixel.x >= right || pixel.y >= bottom) continue;
-                if (current[static_cast<std::size_t>(pixel.y) * recordRange->pitch + pixel.x] == pixel.expected) {
-                    hasCurrentCoverage = true;
-                    break;
-                }
-            }
-            if (!hasCurrentCoverage) clearMask();
-        }
-
-        for (const TextPixelCoverage& pixel : record.coverage) {
-            if (pixel.x < owner.x || pixel.x >= owner.x + owner.width
-                || pixel.y < owner.y || pixel.y >= owner.y + owner.height) {
-                if (pixel.x >= mask->bounds.x && pixel.y >= mask->bounds.y
-                    && pixel.x < mask->bounds.x + mask->bounds.width
-                    && pixel.y < mask->bounds.y + mask->bounds.height) {
-                    mask->pixels[static_cast<std::size_t>(pixel.y - mask->bounds.y) * mask->bounds.width
-                        + pixel.x - mask->bounds.x] = 0;
+                if (pixel.x < owner.x || pixel.x >= owner.x + owner.width
+                    || pixel.y < owner.y || pixel.y >= owner.y + owner.height) {
+                    if (pixel.x >= mask->bounds.x && pixel.y >= mask->bounds.y
+                        && pixel.x < mask->bounds.x + mask->bounds.width
+                        && pixel.y < mask->bounds.y + mask->bounds.height) {
+                        mask->pixels[static_cast<std::size_t>(pixel.y - mask->bounds.y) * mask->bounds.width
+                            + pixel.x - mask->bounds.x] = 0;
+                    }
                 }
             }
         }
