@@ -394,10 +394,7 @@ void addObjectCard(Object* object, void* context)
     // Read once: an environment lookup for each of thousands of objects cost
     // milliseconds a frame.
     static const bool noCards = SDL_getenv("F2CE_NO_CARDS") != nullptr;
-    if (!noCards && scene_renderer::staticObjectCardFresh(object, snapshot)) {
-        scene_renderer::appendStaticObjectCard(object, pickId);
-        return;
-    }
+    if (!noCards && scene_renderer::tryAppendStaticObjectCard(object, snapshot, pickId)) return;
     const bool flat = flatNow;
     const bool flyFlat = scene_renderer::staticFlyCameraActive()
         && scene_renderer::staticObjectFlyFlat(object->tile, object->fid);
