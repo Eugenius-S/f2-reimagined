@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
+#include <cstring>
 #include <stdio.h>
 
 #include <SDL.h>
@@ -431,6 +433,45 @@ void patchCyclingRegion(SDL_Surface* indexedSurface, SDL_Surface* rgbaSurface,
         rgbaPitch, x0, y0, rect.w, rect.h);
 }
 
+// Copy and mask in one pass while retaining the unmasked frame for fallback.
+void copyMaskedOverlay(const PreparedSharpTextFrame& frame, const unsigned char* shown,
+    std::vector<unsigned char>& overlay)
+{
+    for (int y = 0; y < frame.height; ++y) {
+        const auto* indices = frame.restoredIndices.data() + static_cast<std::size_t>(y) * frame.indexPitch;
+        const auto* src = frame.restoredRgba.data() + static_cast<std::size_t>(y) * frame.rgbaPitch;
+        auto* dst = overlay.data() + static_cast<std::size_t>(y) * frame.rgbaPitch;
+        const auto* mask = shown + static_cast<std::size_t>(y) * frame.width;
+        int x = 0;
+        for (; x + 8 <= frame.width; x += 8) {
+            std::uint64_t indexBlock, maskBlock;
+            std::memcpy(&indexBlock, indices + x, sizeof(indexBlock));
+            std::memcpy(&maskBlock, mask + x, sizeof(maskBlock));
+            if (indexBlock == 0 && maskBlock == 0x0101010101010101ull) {
+                std::memset(dst + x * 4, 0, 8 * 4);
+                continue;
+            }
+            for (int i = x; i < x + 8; ++i) {
+                if (scene::overlayPixelIsTransparent(mask[i], indices[i])) {
+                    std::memset(dst + i * 4, 0, 4);
+                } else {
+                    std::memcpy(dst + i * 4, src + i * 4, 3);
+                    dst[i * 4 + 3] = 255;
+                }
+            }
+        }
+        for (; x < frame.width; ++x) {
+            if (scene::overlayPixelIsTransparent(mask[x], indices[x])) {
+                std::memset(dst + x * 4, 0, 4);
+            } else {
+                std::memcpy(dst + x * 4, src + x * 4, 3);
+                dst[x * 4 + 3] = 255;
+            }
+        }
+        std::memcpy(dst + frame.width * 4, src + frame.width * 4, frame.rgbaPitch - frame.width * 4);
+    }
+}
+
 } // namespace
 
 void disableSharpText(const char* message)
@@ -699,9 +740,15 @@ void drawSceneOverlayWithSharpText(SDL_Surface* indexedSurface, SDL_Surface* rgb
             // from - redraw both textures, nothing is rebuilt or uploaded.
             drawSceneOverlayCached();
         } else {
-            std::vector<unsigned char> overlay = frame.restoredRgba;
-            scene::maskOverlay(frame.restoredIndices.data(), frame.indexPitch,
-                overlay.data(), frame.rgbaPitch, frame.width, frame.height);
+            static std::vector<unsigned char> overlay;
+            static std::vector<unsigned char> shown;
+            overlay.resize(frame.restoredRgba.size());
+            shown.resize(static_cast<std::size_t>(frame.width) * frame.height);
+            if (scene::buildOverlayMask(shown.data(), frame.width, frame.height)) {
+                copyMaskedOverlay(frame, shown.data(), overlay);
+            } else {
+                std::copy(frame.restoredRgba.begin(), frame.restoredRgba.end(), overlay.begin());
+            }
             drawSceneOverlay(overlay.data(), frame.width, frame.height, frame.rgbaPitch);
         }
         if (drawPreparedSharpTextOverlay()) return;
