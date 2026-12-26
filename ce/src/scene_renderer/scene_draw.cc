@@ -12,6 +12,7 @@
 #include "perf.h"
 #include "post.h"
 #include "../scene/scene_lights.h"
+#include "../devtools/devtools.h"
 #include "../scene/scene_overlay.h"
 #include "../scene/scene_view.h"
 #include "../settings.h"
@@ -344,8 +345,13 @@ void drawStaticPreview(bool withWalls, bool withHero)
     // The sea extensions sit past the tiles in the buffer; an older sidecar
     // without them ends the buffer at the tiles (the count falls back so a
     // version 6 floor.bin keeps its whole draw).
+    static const bool noFastFloor = SDL_getenv("F2CE_NO_FAST_FLOOR") != nullptr;
+    const bool fastFloor = !noFastFloor && bakeGround && !flying && boundFloorReceiverGroup() < 0
+        && devtools::shadowDebugRequested() == 0
+        && bindFastFloorShader(mvp, x, y, width, height);
     glDrawArrays(kTriangles, 6,
         (gFloorExtensionFirst > 0 ? gFloorExtensionFirst : gFloorVertexCount) - 6);
+    if (fastFloor) glUseProgram(gSceneProgram);
     bindFloorReceiver(false);
     if (contactTexture != 0) glUniform4f(gSceneFloorContactRectLocation, 0, 0, 0, 0);
     if (bakeGround) {

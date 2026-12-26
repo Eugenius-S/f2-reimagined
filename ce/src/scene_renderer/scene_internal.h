@@ -141,6 +141,7 @@ extern int gWindowHeight;
 extern bool gSceneOverlayReady;
 
 unsigned int compileShader(unsigned int type, const char* source);
+bool bindFastFloorShader(const float* mvp, int x, int y, int width, int height);
 // The game frame scaled into the window with aspect kept and letterboxed.
 bool fitRect(int imageWidth, int imageHeight, int windowWidth, int windowHeight, int* outX, int* outY, int* outW, int* outH);
 // `pixels` null: draw the texture the last call uploaded.
