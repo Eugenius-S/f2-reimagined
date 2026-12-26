@@ -64,6 +64,8 @@ private:
 // start, once per name per chain, so one map change reads as one table:
 // map_load, scene_loaded, first_frame. Off with the profiler.
 void perfLoadStart(const char* what);
+bool perfLoadIdentityPending();
+void perfLoadIdentity(const char* map, int elevation, bool ready, bool sceneReady, bool transitioning);
 void perfLoadMark(const char* what);
 // Takes `ticks` (SDL performance counter) out of the open chain: time the test
 // game spent on itself, so the marks after it read as the player's load.
