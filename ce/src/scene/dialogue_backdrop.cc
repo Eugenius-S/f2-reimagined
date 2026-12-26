@@ -2,8 +2,13 @@
 #include "scene_overlay.h"
 #include "scene_view.h"
 #include "dialogue_fade.h"
+#include "dialogue_pacing.h"
 
 #include "../debug.h"
+#include "../game.h"
+#include "../game_dialog.h"
+#include "../map.h"
+#include "../settings.h"
 #include "../svga.h"
 #include "../window_manager.h"
 #include "../scene_renderer/context.h"
@@ -28,6 +33,16 @@ void destroyBackdrop()
 }
 
 } // namespace
+
+bool dialogueMaySplitPacing(bool interactiveTalk)
+{
+    return interactiveTalk && dialoguePacingEligibleLimit(settings.scene3d.fps_limit)
+        && _gdialogActive() && gameDialogWindowActive()
+        && !gameDialogWindowTransitionActive()
+        && GameMode::getCurrentGameMode() == GameMode::kDialog
+        && !mapIsTransitioning() && scene_renderer::isActive()
+        && activeView() == View::Full && loadIdentityReady() && shouldPresent();
+}
 
 int createDialogueBackgroundWindow(int x, int y, int width, int height)
 {

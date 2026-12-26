@@ -13,6 +13,7 @@ extern bool gBlockMouseUpEvent;
 int inputInit();
 void inputExit();
 int inputGetInput();
+int inputPollEvents(bool runTickers);
 void get_input_position(int* x, int* y);
 void _process_bk();
 void enqueueInputEvent(int logicalKey);
