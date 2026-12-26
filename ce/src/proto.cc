@@ -18,6 +18,7 @@
 #include "map.h"
 #include "memory.h"
 #include "object.h"
+#include "proto_list_cache.h"
 #include "perk.h"
 #include "settings.h"
 #include "skill.h"
@@ -216,16 +217,29 @@ int _proto_list_str(const ProtoId& protoId, char* proto_path)
     strcat(path, artGetObjectTypeName(protoId.objectType()));
     strcat(path, ".lst");
 
+    // Open on every request so VFS precedence and loose overrides stay live.
     File* stream = fileOpen(path, "rt");
+    if (stream == nullptr) return -1;
 
     int i = 1;
-    char string[256];
-    while (fileReadString(string, sizeof(string), stream)) {
-        if (i == protoId.protoId()) {
-            break;
+    char string[256] = {};
+    // Only remember rows read from an immutable mounted archive. A hit
+    // skips the prefix read, so only a miss advances read progress.
+    ProtoListCache* cache = activeProtoListCache;
+    DFile* file = stream->type == XFILE_TYPE_DFILE ? stream->dfile : nullptr;
+    if (file != nullptr && cache != nullptr && cache->copy(file->dbase, file->entry, protoId.protoId(), string)) {
+        i = protoId.protoId();
+    } else {
+        while (fileReadString(string, sizeof(string), stream)) {
+            if (file != nullptr && cache != nullptr) {
+                const size_t length = strlen(string);
+                if (length > 0 && (string[length - 1] == '\n' || length == sizeof(string) - 1)) {
+                    cache->record(file->dbase, file->entry, i, string);
+                }
+            }
+            if (i == protoId.protoId()) break;
+            i++;
         }
-
-        i++;
     }
 
     fileClose(stream);

@@ -30,6 +30,7 @@
 #include "memory.h"
 #include "party_member.h"
 #include "proto.h"
+#include "proto_list_cache.h"
 #include "proto_instance.h"
 #include "scripts.h"
 #include "settings.h"
@@ -501,6 +502,7 @@ bool objectIsSavable(Object* obj)
 // 0x488CE4 obj_load
 int objectLoadAll(File* stream)
 {
+    ProtoListCacheScope protoListCacheScope;
     int rc = objectLoadAllInternal(stream);
 
     gViolenceLevel = VIOLENCE_LEVEL_INVALID;
