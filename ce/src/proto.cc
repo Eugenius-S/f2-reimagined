@@ -221,30 +221,15 @@ int _proto_list_str(const ProtoId& protoId, char* proto_path)
     File* stream = fileOpen(path, "rt");
     if (stream == nullptr) return -1;
 
-    int i = 1;
     char string[256] = {};
-    // Only remember rows read from an immutable mounted archive. A hit
-    // skips the prefix read, so only a miss advances read progress.
-    ProtoListCache* cache = activeProtoListCache;
     DFile* file = stream->type == XFILE_TYPE_DFILE ? stream->dfile : nullptr;
-    if (file != nullptr && cache != nullptr && cache->copy(file->dbase, file->entry, protoId.protoId(), string)) {
-        i = protoId.protoId();
-    } else {
-        while (fileReadString(string, sizeof(string), stream)) {
-            if (file != nullptr && cache != nullptr) {
-                const size_t length = strlen(string);
-                if (length > 0 && (string[length - 1] == '\n' || length == sizeof(string) - 1)) {
-                    cache->record(file->dbase, file->entry, i, string);
-                }
-            }
-            if (i == protoId.protoId()) break;
-            i++;
-        }
-    }
-
+    const bool found = readProtoListRow(activeProtoListCache,
+        file ? file->dbase : nullptr, file ? file->entry : nullptr,
+        protoId.protoId(), string,
+        [stream](char* output, size_t size) { return fileReadString(output, size, stream); });
     fileClose(stream);
 
-    if (i != protoId.protoId()) {
+    if (!found) {
         return -1;
     }
 
@@ -1976,7 +1961,9 @@ int protoSaveProtoId(const ProtoId& protoId)
     proto_make_path(path, protoId);
     strcat(path, "\\");
 
-    _proto_list_str(protoId, path + strlen(path));
+    if (_proto_list_str(protoId, path + strlen(path)) == -1) {
+        return -1;
+    }
 
     File* stream = fileOpen(path, "wb");
     if (stream == nullptr) {

@@ -61,6 +61,25 @@ private:
     char bytes[maxBytes];
 };
 
+// Reader returns a non-null pointer only when a row was read.
+template <typename Reader>
+bool readProtoListRow(ProtoListCache* cache, const void* base, const void* entry,
+    int target, char (&output)[256], Reader&& read)
+{
+    if (target <= 0) return false;
+    if (cache && cache->copy(base, entry, target, output)) return true;
+    for (int line = 1; read(output, sizeof(output)); ++line) {
+        if (cache && base && entry) {
+            const size_t length = std::strlen(output);
+            if (length > 0 && (output[length - 1] == '\n' || length == sizeof(output) - 1)) {
+                cache->record(base, entry, line, output);
+            }
+        }
+        if (line == target) return true;
+    }
+    return false;
+}
+
 inline thread_local ProtoListCache* activeProtoListCache = nullptr;
 inline thread_local unsigned int protoListCacheDepth = 0;
 
