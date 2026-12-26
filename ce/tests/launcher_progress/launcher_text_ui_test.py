@@ -253,6 +253,14 @@ class TestUi(unittest.TestCase):
                         if not window:
                             time.sleep(0.05)
                     self.assertTrue(window, "launcher window did not appear")
+                    # The local offline check completes via the message loop, after startup writes the INI.
+                    status = ctypes.create_unicode_buffer(512)
+                    while time.monotonic() < deadline:
+                        user.SendMessageW(user.GetDlgItem(window, 1008), 0xD, len(status), ctypes.addressof(status))
+                        if status.value.startswith("GitHub "):
+                            break
+                        time.sleep(0.05)
+                    self.assertTrue(status.value.startswith("GitHub "), f"launcher startup: {status.value!r}")
                     text = user.GetDlgItem(window, 1004)
                     voice = user.GetDlgItem(window, 1017)
                     self.assertEqual(user.SendMessageW(text, 0x146, 0, 0), 5)  # CB_GETCOUNT
