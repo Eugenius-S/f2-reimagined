@@ -240,8 +240,6 @@ SharpFrameScan sharpScanFrame(const unsigned char* indices, int width, int heigh
         const bool rowExcluded = excludeBox[2] >= excludeBox[0] && y >= excludeBox[1] && y <= excludeBox[3];
         if (gSharpPrevValid && !rowExcluded && std::memcmp(mask, prevMask, width) == 0
             && std::memcmp(index, prevIndex, width) == 0) {
-            const unsigned long long* rowHashes = gSharpPrevChunkHashes.data() + static_cast<size_t>(y) * chunksPerRow;
-            for (int chunk = 0; chunk < chunksPerRow; chunk++) hash = hash * 1099511628211ull ^ rowHashes[chunk];
             continue;
         }
         for (int chunk = 0; chunk < chunksPerRow; chunk++) {
@@ -276,16 +274,20 @@ SharpFrameScan sharpScanFrame(const unsigned char* indices, int width, int heigh
             gSharpPrevChunkHashes[static_cast<size_t>(y) * chunksPerRow + chunk] = chunkHash;
             if (!maskBytesSame) std::memcpy(prevMask + x0, mask + x0, count);
             if (!indexBytesSame) std::memcpy(prevIndex + x0, index + x0, count);
-            hash = hash * 1099511628211ull ^ chunkHash;
         }
     }
     std::memcpy(gSharpPrevStaticPalette, staticPalette, sizeof(gSharpPrevStaticPalette));
     gSharpPrevValid = true;
-    // Nothing shown moved and the static palette is the same: the key is the
-    // previous frame's, no mixing needed.
-    scan.staticKey = anyChunkChanged
-        ? hash * 1099511628211ull
-        : (gSharpPrevStaticKeyValid ? gSharpPrevStaticKey : hash * 1099511628211ull);
+    // A hit uses the previous key. Only fold the chunk hashes when the
+    // result is needed, in the same row-major order as the scan above.
+    if (anyChunkChanged || !gSharpPrevStaticKeyValid) {
+        for (const auto chunkHash : gSharpPrevChunkHashes) {
+            hash = hash * 1099511628211ull ^ chunkHash;
+        }
+        scan.staticKey = hash * 1099511628211ull;
+    } else {
+        scan.staticKey = gSharpPrevStaticKey;
+    }
     gSharpPrevStaticKey = scan.staticKey;
     gSharpPrevStaticKeyValid = true;
     gSharpDynamicBox[0] = scan.dynamicX0;
