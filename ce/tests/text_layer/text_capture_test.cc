@@ -253,6 +253,30 @@ void mutateSourceThenOpaqueCopy(unsigned char* dest, int dp, const unsigned char
     fakeCopy(dest, dp, src, sp, w, h);
 }
 
+void testFullOverlayClear()
+{
+    using namespace fallout;
+    std::vector<unsigned char> first(30, 5), other(30, 5);
+    fontDrawTextPtr = drawTwoGlyphs;
+    for (auto* buffer : { &first, &other }) {
+        textCaptureRegisterExternalBuffer(buffer->data(), buffer->size(), 8, 3, 10, false);
+        fontDrawText(buffer->data() + 1, "ab", 2, 10, static_cast<ColorWithFlags>(7));
+    }
+    const auto id = textCaptureBufferId(first.data());
+    textCaptureForgetClearedBuffer(first.data() + 1, 8, 3, 10);
+    textCaptureForgetClearedBuffer(first.data(), 7, 3, 10);
+    textCaptureForgetClearedBuffer(first.data(), 8, 2, 10);
+    textCaptureForgetClearedBuffer(first.data(), 8, 3, 8);
+    check(scene::textCaptureRecords(id).size() == 1, "keep records across partial clears");
+    textCaptureForgetClearedBuffer(first.data(), 8, 3, 10);
+    check(id == textCaptureBufferId(first.data()) && scene::textCaptureRecords(id).empty(),
+        "full clear only drops the old runs");
+    check(scene::textCaptureRecords(textCaptureBufferId(other.data())).size() == 1,
+        "clear is limited to the destination");
+    textCaptureUnregisterExternalBuffer(first.data());
+    textCaptureUnregisterExternalBuffer(other.data());
+}
+
 void testKnownOpaqueCopy()
 {
     using namespace fallout;
@@ -1136,6 +1160,7 @@ int main()
     fallout::fontGetLetterSpacing = fallout::fakeLetterSpacing;
     fallout::fontGetMonospacedCharacterWidth = fallout::fakeMonospacedWidth;
     testAllocatorGenerationAndShadowGuard();
+    testFullOverlayClear();
     testKnownOpaqueCopy();
     testEraseTextRunsKeepsOtherTextAndRepaintedPixels();
     testFont101SharpEligibility();

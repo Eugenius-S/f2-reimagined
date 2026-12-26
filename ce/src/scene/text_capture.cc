@@ -539,6 +539,16 @@ void textCaptureUnregisterExternalBuffer(void* buffer)
     }
 }
 
+void textCaptureForgetClearedBuffer(const unsigned char* buffer, int width, int height, int pitch)
+{
+    std::lock_guard<std::recursive_mutex> lock(captureMutex());
+    const BufferRange* range = findRange(buffer);
+    if (range != nullptr && range->base == reinterpret_cast<std::uintptr_t>(buffer)
+        && range->width == width && range->height == height && range->pitch == pitch) {
+        layer().eraseBuffer(range->id);
+    }
+}
+
 void textCaptureEraseTextRuns(unsigned char* buffer, const char* prefix)
 {
     if (buffer == nullptr || prefix == nullptr || *prefix == '\0') return;
