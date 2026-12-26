@@ -94,6 +94,40 @@ int main()
     palette[1 * 3 + 1] = 213;
     palette[1 * 3 + 2] = 31;
     SharpTextSurface surface;
+    // Exercise intersecting ink, outline, shadow, a clipped hole and noninteger scaling.
+    fallout::scene::TextRecord overlap = record;
+    overlap.run.text = "WW";
+    overlap.run.hasOutline = true;
+    overlap.run.outlineColor = 1;
+    overlap.run.colorAndFlags = 255 | fallout::DRAW_TEXT_FLAG_SHADOWED | fallout::DRAW_TEXT_FLAG_UNDERLINED;
+    auto overlap2 = overlap;
+    overlap2.run.x += 2;
+    overlap2.run.y += 1;
+    overlap2.run.colorAndFlags = 1 | fallout::DRAW_TEXT_FLAG_SHADOWED;
+    auto cutMask = visibility[0];
+    for (int y = 4; y < 12; ++y) {
+        for (int x = 6; x < 10; ++x) cutMask.pixels[y * 256 + x] = 0;
+    }
+    SharpTextSurface overlapResult, overlapFresh;
+    if (!renderSharpText({ overlap, overlap2 }, 256, 32, 517, 67, palette, 256,
+            { cutMask, visibility[0] }, &overlapResult)
+        || !renderSharpText({ overlap, overlap2 }, 256, 32, 517, 67, palette, 256,
+            { cutMask, visibility[0] }, &overlapFresh)
+        || overlapResult.pixels != overlapFresh.pixels
+        || std::none_of(overlapResult.pixels.begin(), overlapResult.pixels.end(), [](unsigned char c) { return c != 0; })) {
+        std::fprintf(stderr, "Overlapping clipped glyphs did not render consistently\n");
+        return 1;
+    }
+    overlap.run.outlineColor = 255;
+    if (!renderSharpText({ overlap }, 256, 32, 517, 67, palette, 256, { cutMask }, &overlapResult)
+        || !renderSharpText({ overlap }, 256, 32, 768, 96, palette, 256, { cutMask }, &overlapResult)) return 1;
+    overlap.run.outlineColor = 1;
+    if (!renderSharpText({ overlap, overlap2 }, 256, 32, 517, 67, palette, 256,
+            { cutMask, visibility[0] }, &overlapResult)
+        || overlapResult.pixels != overlapFresh.pixels) {
+        std::fprintf(stderr, "Outline cache retained the old color or scale\n");
+        return 1;
+    }
     fallout::scene::TextRecord flushLeft;
     flushLeft.run.text = "A";
     flushLeft.run.font = 101;
