@@ -853,6 +853,34 @@ int main()
             "preserved cells precede new cells, including identical x positions on distinct rows");
     }
 
+    // The three compact snapshots may have different origins. Only their
+    // common mapped cells can be copied or retired.
+    {
+        TextLayer layer;
+        std::vector<unsigned char> empty(4, 0);
+        std::vector<unsigned char> source = { 0, 0, 7, 0 };
+        std::vector<unsigned char> destination = { 5, 0, 6, 0 };
+        std::vector<unsigned char> after = { 5, 0, 7, 0 };
+        capture(layer, 301, false, empty, source, 4, 1, { 0, 0, 4, 1 }, "source");
+        capture(layer, 302, false, empty, destination, 4, 1, { 0, 0, 4, 1 }, "destination");
+        const TextPixels sourcePart { source.data() + 1, 2, 1, 2, 1, 0 };
+        const TextPixels beforePart { destination.data() + 1, 2, 1, 2, 1, 0 };
+        const TextPixels afterPart { after.data() + 2, 2, 1, 2, 2, 0 };
+        layer.copy(301, 302, false, { 0, 0, 4, 1 }, 0, 0, true, 0,
+            sourcePart, beforePart, afterPart);
+        const auto old = std::find_if(layer.records().begin(), layer.records().end(), [](const TextRecord& r) {
+            return r.buffer == 302 && r.run.text == "destination";
+        });
+        const auto copied = std::find_if(layer.records().begin(), layer.records().end(), [](const TextRecord& r) {
+            return r.buffer == 302 && r.run.text == "source";
+        });
+        failures += !check(old != layer.records().end() && old->pixels.size() == 1 && old->pixels[0].x == 0
+                && old->coverage.size() == 3 && copied != layer.records().end()
+                && copied->coverage.size() == 1 && copied->coverage[0].x == 2
+                && copied->pixels.size() == 1 && copied->pixels[0].before == 0,
+            "differently clipped views retire and copy only their common cells");
+    }
+
     if (failures == 0) std::printf("text_layer_tests: all passed\n");
     return failures == 0 ? 0 : 1;
 }
