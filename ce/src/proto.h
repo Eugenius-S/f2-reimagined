@@ -137,6 +137,8 @@ int protoSaveProtoId(const ProtoId& protoId);
 int proto_new(ProtoId& protoId, ObjectType type);
 void _proto_remove_all();
 int protoGetProto(const ProtoId& protoId, Proto** protoPtr);
+// Main-thread lookup only. No file reads or cache mutations.
+bool protoIsCached(const ProtoId& protoId);
 // The parallel proto warm (172): protoParseProto reads a proto's file into a
 // fresh Proto and touches no lists, protoInsertProto appends a copy of a
 // parsed proto to the lists (a hit hands the cached proto back). `parsed`

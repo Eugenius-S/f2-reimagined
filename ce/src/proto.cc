@@ -2153,6 +2153,22 @@ void _proto_remove_all()
     }
 }
 
+static Proto* findCachedProto(const ProtoId& protoId)
+{
+    for (const ProtoListExtent* extent = _protoLists[protoId.objectType()].head; extent != nullptr; extent = extent->next) {
+        for (int index = 0; index < extent->length; index++) {
+            Proto* proto = extent->proto[index];
+            if (protoId == ProtoId(proto)) return proto;
+        }
+    }
+    return nullptr;
+}
+
+bool protoIsCached(const ProtoId& protoId)
+{
+    return protoId.valid() && (protoId == CritterProtoTypeId::Dude || findCachedProto(protoId) != nullptr);
+}
+
 // proto_ptr
 // 0x4A2108 proto_ptr
 int protoGetProto(const ProtoId& protoId, Proto** protoPtr)
@@ -2168,18 +2184,12 @@ int protoGetProto(const ProtoId& protoId, Proto** protoPtr)
         return 0;
     }
 
-    ProtoList* protoList = &(_protoLists[protoId.objectType()]);
-    ProtoListExtent* protoListExtent = protoList->head;
-    while (protoListExtent != nullptr) {
-        for (int index = 0; index < protoListExtent->length; index++) {
-            Proto* proto = (Proto*)protoListExtent->proto[index];
-            if (protoId == ProtoId(proto)) {
-                *protoPtr = proto;
-                return 0;
-            }
-        }
-        protoListExtent = protoListExtent->next;
+    if (Proto* proto = findCachedProto(protoId)) {
+        *protoPtr = proto;
+        return 0;
     }
+
+    ProtoList* protoList = &(_protoLists[protoId.objectType()]);
 
     if (protoList->head != nullptr && protoList->tail != nullptr) {
         if (PROTO_LIST_EXTENT_SIZE * protoList->length - (PROTO_LIST_EXTENT_SIZE - protoList->tail->length) > PROTO_LIST_MAX_ENTRIES) {
@@ -2246,18 +2256,12 @@ int protoInsertProto(const ProtoId& protoId, const Proto* parsed, Proto** protoP
         return -1;
     }
 
-    ProtoList* protoList = &(_protoLists[protoId.objectType()]);
-    ProtoListExtent* protoListExtent = protoList->head;
-    while (protoListExtent != nullptr) {
-        for (int index = 0; index < protoListExtent->length; index++) {
-            Proto* proto = (Proto*)protoListExtent->proto[index];
-            if (protoId == ProtoId(proto)) {
-                *protoPtr = proto;
-                return 0;
-            }
-        }
-        protoListExtent = protoListExtent->next;
+    if (Proto* proto = findCachedProto(protoId)) {
+        *protoPtr = proto;
+        return 0;
     }
+
+    ProtoList* protoList = &(_protoLists[protoId.objectType()]);
 
     if (protoList->head != nullptr && protoList->tail != nullptr) {
         if (PROTO_LIST_EXTENT_SIZE * protoList->length - (PROTO_LIST_EXTENT_SIZE - protoList->tail->length) > PROTO_LIST_MAX_ENTRIES) {

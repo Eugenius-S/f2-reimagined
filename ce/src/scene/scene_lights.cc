@@ -8,13 +8,16 @@
 #include <chrono>
 #include <cstdlib>
 #include <map>
+#include <thread>
 #include <tuple>
 #include <vector>
 
 #include "../art.h"
 #include "../light.h"
 #include "../map.h"
+#include "../memory.h"
 #include "../object.h"
+#include "../proto.h"
 #include "../scripts.h"
 #include "../scene_renderer/static_scene.h"
 #include "../settings.h"
@@ -411,6 +414,58 @@ std::vector<scene_renderer::StaticPointLight> mapLights(std::vector<Candidate>& 
 }
 
 } // namespace
+
+void warmMissingWallProtos(const std::vector<ProtoId>& wallPids)
+{
+    struct Pending {
+        size_t index;
+        Proto* parsed = nullptr;
+    };
+    std::vector<Pending> missing;
+    for (size_t index = 0; index < wallPids.size(); index++) {
+        if (!protoIsCached(wallPids[index])) missing.push_back({ index });
+    }
+    if (missing.empty()) return;
+
+    auto parse = [&](size_t begin, size_t end) {
+        for (size_t index = begin; index < end; index++) {
+            Pending& entry = missing[index];
+            protoParseProto(wallPids[entry.index], &entry.parsed);
+        }
+    };
+
+    // Keep file progress callbacks on the same side of the worker boundary.
+    const size_t warmThreads = std::clamp(std::thread::hardware_concurrency(), 1u, 4u);
+    if (warmThreads == 1 || wallPids.size() < 32) {
+        parse(0, missing.size());
+    } else {
+        std::vector<std::thread> threads;
+        const size_t chunk = (missing.size() + warmThreads - 1) / warmThreads;
+        for (size_t begin = 0; begin < missing.size(); begin += chunk) {
+            threads.emplace_back(parse, begin, std::min(begin + chunk, missing.size()));
+        }
+        for (auto& thread : threads) thread.join();
+    }
+
+    auto nextMissing = missing.begin();
+    for (size_t index = 0; index < wallPids.size(); index++) {
+        const ProtoId& pid = wallPids[index];
+        Proto* parsed = nullptr;
+        if (nextMissing != missing.end() && nextMissing->index == index) {
+            parsed = nextMissing->parsed;
+            ++nextMissing;
+        } else if (!protoIsCached(pid)) {
+            // An earlier insert can evict this entry. Restore it in the original order.
+            protoParseProto(pid, &parsed);
+        }
+
+        if (parsed != nullptr) {
+            Proto* proto;
+            protoInsertProto(pid, parsed, &proto);
+            internal_free(parsed);
+        }
+    }
+}
 
 void updateLightsFromGame()
 {
