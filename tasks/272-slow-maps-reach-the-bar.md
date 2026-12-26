@@ -2,7 +2,7 @@
 id: 272
 title: Every map loads in 2 seconds and holds an 80 fps 1% low
 milestone: M1
-status: doing
+status: todo
 owner: gpt
 suggested: gpt
 priority: high
@@ -92,3 +92,21 @@ Next: Main review and hosted CI. The original sustained severe drop and the all-
 Checkpoint: Reproduced walking and follow stalls in the isolated NEWR2 release.
 The first candidate reuses the small-light colour field when the native light
 spreads and resolved colours are equal. [Trace and current coverage](../runs/272-frame-budget/README.md).
+
+### 2026-12-05 gpt (returned to the queue at the usage limit)
+
+PR #636 merged in c93c83579. In three paired Release runs per city at
+3440x1440, median walking 1% low rose from 66.0 to 67.2 FPS in New Reno
+and from 67.3 to 68.3 in Klamath. With camera follow it fell from 58.7
+to 57.9 and from 43.8 to 43.5 respectively. [Paired runs](../runs/272-frame-budget/README.md).
+
+In a separate Klamath follow trace, 50 of 51 intervals above 12.5 ms
+coincided with a local-light input change. The extended run stopped logging
+frames after 15 map changes. Session degradation remains unverified.
+The owner stopped the work at 5% remaining. The text and ground experiments
+remain outside the product. [Checkpoint and traces](https://github.com/Eugenius-S/f2-reimagined/blob/708e46bbbff386a006b1a3b73e467445d9403486/runs/272-session-age/README.md).
+
+Next: Verify the installed RP key binding for the in-game map panel.
+Ctrl+D is untested. CE handles Alt+D and F7. Run four successive panel
+transitions to different maps in one process, then compare the last route
+with a direct start there. Stable 80 FPS across all maps remains open.
