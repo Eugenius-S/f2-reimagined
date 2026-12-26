@@ -320,6 +320,27 @@ int main()
             "both ink-disjoint runs remain available for sharp rendering");
     }
 
+    // A raw pixel overwrite before the next draw invalidates the old ink's
+    // restoration value. Only the changed cell inside the new clip counts.
+    {
+        TextLayer layer;
+        std::vector<unsigned char> base(8, 12), old = base;
+        old[2] = 31;
+        old[6] = 32;
+        capture(layer, 71, false, base, old, 4, 2, { 0, 0, 4, 2 }, "AB");
+        old[6] = 17;
+        auto now = old;
+        now[2] = 45;
+        capture(layer, 71, false, old, now, 4, 2, { 2, 1, 1, 1 }, "empty");
+        failures += !check(layer.records().size() == 1 && layer.records()[0].run.text == "AB",
+            "ignore changes outside the requested clip");
+        now[6] = 40;
+        capture(layer, 71, false, old, now, 4, 2, { 2, 1, 1, 1 }, "C");
+        failures += !check(layer.records().size() == 1 && layer.records()[0].pixels.size() == 1
+                && layer.records()[0].pixels[0].before == 17,
+            "retire stale ink without restoring over a newer raw pixel");
+    }
+
     // A new font call that touches an actual old glyph pixel replaces the
     // entire old run, while preserving the original restoration value.
     {

@@ -335,10 +335,20 @@ bool TextLayer::capture(TextBufferId buffer, bool orphan, const TextRunInfo& run
     record.ownerGeneration = ownerGeneration;
     record.run = run;
     record.bounds = clipped;
+    record.coverage.reserve(static_cast<std::size_t>(clipped.width) * clipped.height);
+    // Only changed pixels inside the clipped draw can inherit prior ink.
+    // In particular, a small HUD redraw need not index the entire screen.
+    const auto changed = [&](const TextPixelRecord& pixel) {
+        return pixel.x >= clipped.x && pixel.y >= clipped.y
+            && static_cast<std::int64_t>(pixel.x) < static_cast<std::int64_t>(clipped.x) + clipped.width
+            && static_cast<std::int64_t>(pixel.y) < static_cast<std::int64_t>(clipped.y) + clipped.height
+            && pixelAt(before, pixel.x, pixel.y) != pixelAt(after, pixel.x, pixel.y);
+    };
     std::unordered_map<std::uint64_t, std::pair<unsigned char, unsigned char>> previous;
     for (const auto& oldRecord : records_) {
         if (oldRecord.buffer != buffer) continue;
         for (const auto& oldPixel : oldRecord.pixels) {
+            if (!changed(oldPixel)) continue;
             previous[pixelKey(oldPixel.x, oldPixel.y)] = { oldPixel.after, oldPixel.before };
         }
     }
@@ -368,14 +378,9 @@ bool TextLayer::capture(TextBufferId buffer, bool orphan, const TextRunInfo& run
     }
     // A run's bounds include blank line-height and advance space. Replace an
     // older run only when the new draw actually changed one of its glyph pixels.
-    std::unordered_set<std::uint64_t> changedPixels;
-    changedPixels.reserve(record.pixels.size());
-    for (const auto& pixel : record.pixels) changedPixels.insert(pixelKey(pixel.x, pixel.y));
-    records_.erase(std::remove_if(records_.begin(), records_.end(), [buffer, &changedPixels, &record](const TextRecord& oldRecord) {
-        if (oldRecord.buffer != buffer) return false;
-        const bool inkOverlap = std::any_of(oldRecord.pixels.begin(), oldRecord.pixels.end(), [&changedPixels](const TextPixelRecord& pixel) {
-            return changedPixels.find(pixelKey(pixel.x, pixel.y)) != changedPixels.end();
-        });
+    records_.erase(std::remove_if(records_.begin(), records_.end(), [&](const TextRecord& oldRecord) {
+        if (previous.empty() || oldRecord.buffer != buffer) return false;
+        const bool inkOverlap = std::any_of(oldRecord.pixels.begin(), oldRecord.pixels.end(), changed);
         if (inkOverlap) {
             traceRun("retire_ink_overlap", oldRecord.buffer, oldRecord.run,
                 "replaced_by=%d:%d new_ink_pixels=%zu old_ink_pixels=%zu", record.run.x, record.run.y,
