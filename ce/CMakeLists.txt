@@ -760,6 +760,12 @@ endif()
 
 
 if(BUILD_TESTING)
+    add_executable(sfall_alias_concurrency_tests "src/sfall_filesystem.cc" "tests/sfall_alias_concurrency/sfall_alias_concurrency_test.cc")
+    target_include_directories(sfall_alias_concurrency_tests PRIVATE "src" ${ZLIB_INCLUDE_DIRS})
+    target_link_libraries(sfall_alias_concurrency_tests PRIVATE Threads::Threads)
+    add_test(NAME sfall_alias_concurrency_tests COMMAND sfall_alias_concurrency_tests)
+    set_tests_properties(sfall_alias_concurrency_tests PROPERTIES TIMEOUT 20)
+
     add_subdirectory(tests/settings_3d)
 
     add_executable(sfall_perks_tests
