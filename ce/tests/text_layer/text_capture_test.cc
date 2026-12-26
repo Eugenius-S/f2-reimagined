@@ -216,6 +216,32 @@ void zeroSourceThenTransparentCopy(unsigned char* destination, int destinationPi
     fakeTransparentCopy(destination, destinationPitch, source, sourcePitch, width, height);
 }
 
+void testEraseTextRunsKeepsOtherTextAndRepaintedPixels()
+{
+    using namespace fallout;
+    std::vector<unsigned char> pixels(16, 3);
+    std::vector<unsigned char> other(16, 4);
+    textCaptureRegisterExternalBuffer(pixels.data(), pixels.size(), 8, 2, 8, false);
+    textCaptureRegisterExternalBuffer(other.data(), other.size(), 8, 2, 8, false);
+    const auto id = textCaptureBufferId(pixels.data());
+    const auto otherId = textCaptureBufferId(other.data());
+    fontDrawTextPtr = drawTwoGlyphs;
+    fontDrawText(pixels.data(), "FP", 2, 8, static_cast<ColorWithFlags>(5));
+    fontDrawText(pixels.data() + 4, "ok", 2, 8, static_cast<ColorWithFlags>(8));
+    fontDrawText(other.data(), "FP", 2, 8, static_cast<ColorWithFlags>(5));
+    pixels[1] = 99; // A newer image must not be replaced by the old background.
+    textCaptureEraseTextRuns(pixels.data(), "F");
+    const auto records = scene::textCaptureRecords(id);
+    const auto otherRecords = scene::textCaptureRecords(otherId);
+    check(pixels[0] == 3 && pixels[1] == 99 && pixels[4] == 8 && pixels[5] == 9
+            && records.size() == 1 && records[0].run.text == "ok"
+            && other[0] == 5 && other[1] == 6 && otherRecords.size() == 1
+            && otherRecords[0].run.text == "FP",
+        "prefix erase restores only current matching pixels and preserves other runs and buffers");
+    textCaptureUnregisterExternalBuffer(pixels.data());
+    textCaptureUnregisterExternalBuffer(other.data());
+}
+
 void testAllocatorGenerationAndShadowGuard()
 {
     using namespace fallout;
@@ -1039,6 +1065,7 @@ int main()
     fallout::fontGetLetterSpacing = fallout::fakeLetterSpacing;
     fallout::fontGetMonospacedCharacterWidth = fallout::fakeMonospacedWidth;
     testAllocatorGenerationAndShadowGuard();
+    testEraseTextRunsKeepsOtherTextAndRepaintedPixels();
     testFont101SharpEligibility();
     testPreferencesControlKeepsPixelLabels();
     testRightAlignmentFollowsBufferCopies();

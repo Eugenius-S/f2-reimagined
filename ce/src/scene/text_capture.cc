@@ -545,7 +545,7 @@ void textCaptureEraseTextRuns(unsigned char* buffer, const char* prefix)
     BufferRange* range = findRange(buffer);
     if (range == nullptr || range->pitch <= 0) return;
     const std::string runPrefix(prefix);
-    const std::vector<scene::TextRecord> records = layer().records();
+    const auto& records = layer().records();
     for (const scene::TextRecord& record : records) {
         if (record.buffer != range->id || record.run.text.compare(0, runPrefix.size(), runPrefix) != 0) continue;
         for (const scene::TextPixelRecord& pixel : record.pixels) {
