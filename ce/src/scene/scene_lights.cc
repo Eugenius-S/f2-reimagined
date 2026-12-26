@@ -162,14 +162,27 @@ void emitterColor(const Emitter& emitter, float color[3], float saturation = kSa
     }
 }
 
-void collectLight(Object* object, void* context)
+struct LightPass {
+    bool needField;
+    std::vector<Candidate> lamps;
+    std::vector<Candidate> effects;
+    std::vector<Candidate> flashes;
+};
+
+void collectLight(Object* object, LightPass& pass)
 {
-    auto* candidates = static_cast<std::vector<Candidate>*>(context);
     if (object->lightIntensity <= 0 || (object->flags & OBJECT_LIGHTING) == OBJECT_NONE
         || (object->flags & OBJECT_HIDDEN) != OBJECT_NONE || !hexGridTileIsValid(object->tile)) {
         return;
     }
-    Candidate candidate = { object, {}, false, FrmId(object).objectType() == OBJ_TYPE_CRITTER };
+    const bool critter = FrmId(object).objectType() == OBJ_TYPE_CRITTER;
+    if (!pass.needField) {
+        // Emitter masks use the palette on first sight. Keep that moment
+        // identical even when the actual light field is unnecessary.
+        if (!critter) emitterFor(object);
+        return;
+    }
+    Candidate candidate = { object, {}, false, critter };
     scene_renderer::StaticPointLight& light = candidate.light;
     light.tile = object->tile;
     light.objectX = object->x;
@@ -192,12 +205,12 @@ void collectLight(Object* object, void* context)
             light.color[channel] = candidate.critter ? 1.0f : 1.0f - kSaturation + kSaturation * kLampColor[channel];
         }
     }
-    candidates->push_back(std::move(candidate));
+    pass.lamps.push_back(std::move(candidate));
 }
 
 // Visual lights for native FX without CE light flags. Never write back to the
 // object or native hex-light map; the current visible objects are the lifetime.
-void collectEffectLight(Object* object, void* context)
+void collectEffectLight(Object* object, std::vector<Candidate>& effects)
 {
     const EffectEmission effect = effectEmission(object->fid);
     if (effect.distance == 0 || (object->flags & OBJECT_HIDDEN) != OBJECT_NONE
@@ -218,10 +231,10 @@ void collectEffectLight(Object* object, void* context)
     light.distance = effect.distance;
     light.intensity = effect.intensity;
     emitterColor(emitter, light.color, 1.0f);
-    static_cast<std::vector<Candidate>*>(context)->push_back(std::move(candidate));
+    effects.push_back(std::move(candidate));
 }
 
-void collectMuzzleLight(Object* object, void* context)
+void collectMuzzleLight(Object* object, std::vector<Candidate>& flashes)
 {
     // 157: only a critter fires (muzzleFlashFor), and its shown art keeps its
     // type: the rest skip the shown-art lookups, about half a millisecond a
@@ -244,15 +257,24 @@ void collectMuzzleLight(Object* object, void* context)
     light.distance = continuous ? 4 : 2; light.intensity = continuous ? 0.85f : 0.65f;
     Emitter source; source.counts = flash->colors;
     emitterColor(source, light.color, 0.9f);
-    auto* destination = static_cast<std::vector<Candidate>*>(context);
-    if(material.allowNative) destination->push_back(candidate);
+    if (material.allowNative) flashes.push_back(candidate);
     if (material.extra) {
         candidate.light.right=image.getXOffset()-image.getWidth()/2+flash->rootX;
         candidate.light.down=image.getYOffset()-(image.getHeight()-1)+flash->rootY;
         candidate.light.distance=1; candidate.light.intensity=0.35f;
         for (int k=0;k<3;++k) candidate.light.color[k]=material.color[k];
-        destination->push_back(std::move(candidate));
+        flashes.push_back(std::move(candidate));
     }
+}
+
+// Visit the elevation once. Keep equal-distance effects ahead of muzzle
+// flashes just as in the original three consecutive walks.
+void collectLights(Object* object, void* context)
+{
+    auto& pass = *static_cast<LightPass*>(context);
+    collectLight(object, pass);
+    collectEffectLight(object, pass.effects);
+    collectMuzzleLight(object, pass.flashes);
 }
 
 // Hexes between two tiles, as tileDistanceBetween counts them, at once: the
@@ -292,26 +314,8 @@ void borrowColor(Candidate* candidate, const std::vector<Candidate>& candidates)
     for (int channel = 0; channel < 3; channel++) light.color[channel] = static_cast<float>(sum[channel] / top);
 }
 
-} // namespace
-
-void updateLightsFromGame()
+std::vector<scene_renderer::StaticPointLight> mapLights(std::vector<Candidate>& candidates, int staticSlots)
 {
-    gEffectLightProbes.clear();
-    if (!settings.scene3d.lights) {
-        scene_renderer::clearStaticLight();
-        gSpreads = {};
-        return;
-    }
-    std::vector<Candidate> candidates;
-    objectForEachAtElevation(gElevation, collectLight, &candidates);
-    std::vector<Candidate> effects;
-    objectForEachAtElevation(gElevation, collectEffectLight, &effects);
-    objectForEachAtElevation(gElevation, collectMuzzleLight, &effects);
-    std::stable_sort(effects.begin(), effects.end(), [](const Candidate& a, const Candidate& b) {
-        return hexDistance(gCenterTile, a.light.tile) < hexDistance(gCenterTile, b.light.tile);
-    });
-    if (effects.size() > kMaxSmoothLights) effects.resize(kMaxSmoothLights);
-
     // The big lights nearest to the view are lit from their own point.
     std::vector<int> smooth;
     std::vector<bool> isSmooth(candidates.size(), false);
@@ -321,7 +325,6 @@ void updateLightsFromGame()
     std::stable_sort(smooth.begin(), smooth.end(), [&candidates](int a, int b) {
         return hexDistance(gCenterTile, candidates[a].light.tile) < hexDistance(gCenterTile, candidates[b].light.tile);
     });
-    const int staticSlots = kMaxSmoothLights - static_cast<int>(effects.size());
     if (static_cast<int>(smooth.size()) > staticSlots) smooth.resize(staticSlots);
     for (int index : smooth) isSmooth[index] = true;
 
@@ -404,6 +407,39 @@ void updateLightsFromGame()
         scene_renderer::setStaticHexLight(gSpreads.hexLight, std::move(color));
         gSpreads.smallColors = std::move(smallColors);
     }
+    return lights;
+}
+
+} // namespace
+
+void updateLightsFromGame()
+{
+    gEffectLightProbes.clear();
+    if (!settings.scene3d.lights) {
+        scene_renderer::clearStaticLight();
+        gSpreads = {};
+        return;
+    }
+    const int ambient = outdoorAmbientForTime(gameTimeGetTime(), lightGetAmbientIntensity(),
+        settings.scene3d.sun && gDaylight);
+    LightPass pass { localLightFieldNeeded(ambient, settings.scene3d.cloud_shadows), {}, {}, {} };
+    objectForEachAtElevation(gElevation, collectLights, &pass);
+    auto& effects = pass.effects;
+    for (auto& flash : pass.flashes) effects.push_back(std::move(flash));
+    std::stable_sort(effects.begin(), effects.end(), [](const Candidate& a, const Candidate& b) {
+        return hexDistance(gCenterTile, a.light.tile) < hexDistance(gCenterTile, b.light.tile);
+    });
+    if (effects.size() > kMaxSmoothLights) effects.resize(kMaxSmoothLights);
+
+    std::vector<scene_renderer::StaticPointLight> lights;
+    if (pass.needField) {
+        lights = mapLights(pass.lamps, kMaxSmoothLights - static_cast<int>(effects.size()));
+    } else if (!gSpreads.key.empty()) {
+        // A door or light may move while the field is skipped. Force a
+        // fresh spread before the first dim or clouded frame.
+        gSpreads = {};
+    }
+    // Effects retain their real reach and lifetime for the live FX probes.
     for (const Candidate& effect : effects) {
         lights.push_back(effect.light);
         // A copy lets the native wall/door occlusion walk use its light fields
@@ -418,10 +454,9 @@ void updateLightsFromGame()
         if (!lights.back().reach.empty()) gEffectLightProbes.push_back({ effect.object,
             effect.light.tile, effect.light.objectX, effect.light.objectY });
     }
-    // Darken only the ambient floor at night, not the intensity from maps'
-    // lamps, fire and muzzle flashes, or the original game's lighting.
-    const int ambient = outdoorAmbientForTime(gameTimeGetTime(), lightGetAmbientIntensity(),
-        settings.scene3d.sun && gDaylight);
+    // An invisible transient would otherwise invalidate the ground bake.
+    // The renderer needs no game settings or effect-probe knowledge.
+    if (!pass.needField) lights.clear();
     scene_renderer::setStaticLight(ambient, std::move(lights));
 }
 
