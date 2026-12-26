@@ -1,5 +1,7 @@
 #include "live_objects.h"
 
+#include "composite_pairs.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -117,21 +119,20 @@ void groupCompositeSprites()
     for (const auto& [set, members] : bySet) {
         if (members.size() < 2 || std::none_of(members.begin(), members.end(),
                 [](int index) { return gObjectDraws[index].tall; })) continue;
+        // Any connected component of two or more would repeat a file.
+        const int firstFile = gObjectDraws[members.front()].artFile;
+        if (std::all_of(members.begin() + 1, members.end(), [&](int index) {
+                return gObjectDraws[index].artFile == firstFile;
+            })) continue;
         std::vector<int> parent(members.size());
         for (size_t k = 0; k < parent.size(); k++) parent[k] = static_cast<int>(k);
         auto root = [&](int k) {
             while (parent[k] != k) k = parent[k] = parent[parent[k]];
             return k;
         };
-        for (size_t a = 0; a < members.size(); a++) {
-            const float* ra = gObjectDraws[members[a]].screenRect;
-            for (size_t b = a + 1; b < members.size(); b++) {
-                const float* rb = gObjectDraws[members[b]].screenRect;
-                if (ra[0] <= rb[2] + 1.0f && rb[0] <= ra[2] + 1.0f && ra[1] <= rb[3] + 1.0f && rb[1] <= ra[3] + 1.0f) {
-                    parent[root(static_cast<int>(a))] = root(static_cast<int>(b));
-                }
-            }
-        }
+        compositeTouchingPairs(members.size(),
+            [&](size_t index) { return gObjectDraws[members[index]].screenRect; },
+            [&](size_t a, size_t b) { parent[root(static_cast<int>(a))] = root(static_cast<int>(b)); });
         std::map<int, std::vector<int>> parts;
         for (size_t k = 0; k < members.size(); k++) parts[root(static_cast<int>(k))].push_back(members[k]);
         for (const auto& [top, part] : parts) {

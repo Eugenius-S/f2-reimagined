@@ -444,6 +444,9 @@ set(FALLOUT_PLATFORM_SOURCES
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(composite_pairs_tests "tests/composite_pairs/composite_pairs_test.cc")
+    target_include_directories(composite_pairs_tests PRIVATE "src/scene_renderer")
+    add_test(NAME composite_pairs_tests COMMAND composite_pairs_tests)
     find_package(Threads REQUIRED)
     add_executable(cache_order_tests
         "src/cache.cc"
