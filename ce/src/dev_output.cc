@@ -9,6 +9,12 @@ namespace dev_output
 namespace
 {
 
+void ensureDirectory(const std::filesystem::path& directory, std::error_code& error)
+{
+    if (std::filesystem::is_directory(directory, error) && !error) return;
+    std::filesystem::create_directories(directory, error);
+}
+
 std::filesystem::path outputRoot()
 {
     const char* root = std::getenv("F2CE_DEV_OUT");
@@ -28,7 +34,7 @@ std::filesystem::path outputDirectory(const char* kind, const char* date)
         directory /= date;
     }
     std::error_code error;
-    std::filesystem::create_directories(directory, error);
+    ensureDirectory(directory, error);
     if (error) {
         // A test run's files still stay in its own folder.
         return root;
@@ -43,7 +49,7 @@ std::filesystem::path outputFile(const char* name)
         return name;
     }
     std::error_code error;
-    std::filesystem::create_directories(root, error);
+    ensureDirectory(root, error);
     return root / name;
 }
 
@@ -55,7 +61,7 @@ std::filesystem::path gameStateDirectory()
     }
     const std::filesystem::path directory = root / "data";
     std::error_code error;
-    std::filesystem::create_directories(directory, error);
+    ensureDirectory(directory, error);
     return directory;
 }
 
