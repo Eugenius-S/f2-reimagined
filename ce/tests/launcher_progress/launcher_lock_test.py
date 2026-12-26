@@ -268,7 +268,9 @@ class LockTests(LauncherFixture):
 
             window = None
             try:
-                window = self.wait_until(lambda: window_with(1008))
+                # The status control is created before the action buttons.
+                window = self.wait_until(lambda: (hwnd := window_with(1013))
+                                         and user.GetDlgItem(hwnd, 1008) and hwnd)
                 yield window, window_with
             finally:
                 if window:
