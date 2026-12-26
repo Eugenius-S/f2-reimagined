@@ -517,8 +517,7 @@ bool prepareSharpTextForPresent(SDL_Surface* indexedSurface, SDL_Surface* rgbaSu
     const scene::TextBufferId buffer = textCaptureBufferId(indexedSurface->pixels);
     if (buffer == 0) return false;
     // The restoration call prunes records whose pixels no longer match.
-    scene::textCaptureSharpRestoration(buffer);
-    const std::vector<scene::TextRecord> records = scene::textCaptureSharpRecords(buffer);
+    const std::vector<scene::TextRecord> records = scene::textCaptureValidatedSharpRecords(buffer);
     if (records.empty()) {
         prepareSharpTextFrame(nullptr, 0, 0, 0, nullptr, 0, 0, 0, nullptr, 0, false);
         return false;
@@ -696,8 +695,7 @@ bool prepareSharpTextFrame(const unsigned char* indices, int width, int height, 
 
     const scene::TextBufferId buffer = textCaptureBufferId(indices);
     if (buffer == 0) return false;
-    scene::textCaptureSharpRestoration(buffer); // Validate all records, but restore only tagged green dialog runs.
-    const std::vector<scene::TextRecord> records = scene::textCaptureSharpRecords(buffer);
+    const std::vector<scene::TextRecord> records = scene::textCaptureValidatedSharpRecords(buffer);
     if (records.empty()) return true;
     if (!renderGlyphOverlay(records, output, physicalWidth, physicalHeight, paletteRgb, paletteEntries)) return false;
 

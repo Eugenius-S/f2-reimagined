@@ -888,16 +888,17 @@ const std::vector<TextRecord> textCaptureRecords(TextBufferId buffer)
 
 const std::vector<TextRecord> textCaptureSharpRecords(TextBufferId buffer)
 {
-    std::vector<TextRecord> result = textCaptureRecords(buffer);
-    result.erase(std::remove_if(result.begin(), result.end(), [](const TextRecord& record) {
-        return !record.run.sharpEligible;
-    }), result.end());
+    std::lock_guard<std::recursive_mutex> lock(captureMutex());
+    std::vector<TextRecord> result;
+    for (const auto& record : layer().records()) {
+        if (record.buffer == buffer && !record.orphan && record.run.sharpEligible) result.push_back(record);
+    }
     return result;
 }
 
 namespace {
 
-std::vector<TextRestorePixel> textCaptureRestorationFor(TextBufferId buffer, bool sharpEligibleOnly)
+std::vector<TextRestorePixel> textCaptureRestorationFor(TextBufferId buffer, bool sharpEligibleOnly, bool collectPixels = true)
 {
     std::lock_guard<std::recursive_mutex> lock(captureMutex());
     for (const auto& item : ranges()) {
@@ -934,7 +935,7 @@ std::vector<TextRestorePixel> textCaptureRestorationFor(TextBufferId buffer, boo
                 owner->width, owner->height, owner->pitch } });
         }
         return layer().restorationPixels(buffer, { pixels, range.width, range.height, range.pitch },
-            ownerPixels, false, sharpEligibleOnly);
+            ownerPixels, false, sharpEligibleOnly, collectPixels);
     }
     return {};
 }
@@ -949,6 +950,13 @@ std::vector<TextRestorePixel> textCaptureRestoration(TextBufferId buffer)
 std::vector<TextRestorePixel> textCaptureSharpRestoration(TextBufferId buffer)
 {
     return textCaptureRestorationFor(buffer, true);
+}
+
+std::vector<TextRecord> textCaptureValidatedSharpRecords(TextBufferId buffer)
+{
+    std::lock_guard<std::recursive_mutex> lock(captureMutex());
+    textCaptureRestorationFor(buffer, true, false);
+    return textCaptureSharpRecords(buffer);
 }
 
 bool textCaptureVisibilityMask(const TextRecord& record, int width, int height, TextVisibilityMask* mask)

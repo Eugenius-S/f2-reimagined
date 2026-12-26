@@ -897,7 +897,7 @@ std::vector<TextRestorePixel> TextLayer::restorationPixels(TextBufferId buffer,
 
 std::vector<TextRestorePixel> TextLayer::restorationPixels(TextBufferId buffer,
     TextPixels current, const std::vector<TextValidationPixels>& ownerPixels,
-    bool includeOrphans, bool sharpEligibleOnly)
+    bool includeOrphans, bool sharpEligibleOnly, bool collectPixels)
 {
     std::vector<TextRestorePixel> result;
     if (buffer == 0 || !validPixels(current)) return result;
@@ -980,7 +980,7 @@ std::vector<TextRestorePixel> TextLayer::restorationPixels(TextBufferId buffer,
             recordIt = records_.erase(recordIt);
             continue;
         }
-        if (!sharpEligibleOnly || recordIt->run.sharpEligible) {
+        if (collectPixels && (!sharpEligibleOnly || recordIt->run.sharpEligible)) {
             for (const auto& pixel : pixels) {
                 result.push_back({ pixel.x, pixel.y, pixel.before, recordIt->ownerWindow, recordIt->ownerGeneration });
             }

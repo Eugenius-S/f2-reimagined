@@ -389,6 +389,25 @@ void testFont101SharpEligibility()
     check(copiedRestore.size() == 10,
         "copied font-101 text contributes to sharp restoration; other font IDs do not");
 
+    const auto validated = scene::textCaptureValidatedSharpRecords(sourceId);
+    check(validated.size() == sharpRecords.size(), "validated capture retains all sharp records");
+    if (rawRecords.size() >= 6 && !rawRecords[0].pixels.empty() && !rawRecords[5].pixels.empty()) {
+        const auto sharpPixel = rawRecords[0].pixels[0];
+        const auto plainPixel = rawRecords[5].pixels[0];
+        source[sharpPixel.y * 8 + sharpPixel.x] ^= 0xFF;
+        source[plainPixel.y * 8 + plainPixel.x] ^= 0xFF;
+        const auto remaining = scene::textCaptureValidatedSharpRecords(sourceId);
+        const auto allRemaining = scene::textCaptureRecords(sourceId);
+        check(remaining.size() == 4 && allRemaining.size() == 6,
+            "validated capture prunes stale sharp and non-sharp records");
+        const auto oldRestore = scene::textCaptureSharpRestoration(sourceId);
+        const auto oldRecords = scene::textCaptureSharpRecords(sourceId);
+        check(remaining.size() == oldRecords.size() && oldRestore.size() == 8,
+            "validated capture agrees with legacy validation and restoration");
+    } else {
+        check(false, "validation fixture has recorded ink");
+    }
+
     textCaptureUnregisterExternalBuffer(source.data());
     textCaptureUnregisterExternalBuffer(destination.data());
     gCurrentFont = 101;

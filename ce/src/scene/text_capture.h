@@ -124,6 +124,7 @@ namespace scene {
 const std::vector<TextRecord> textCaptureRecords(TextBufferId buffer);
 std::vector<TextRestorePixel> textCaptureRestoration(TextBufferId buffer);
 const std::vector<TextRecord> textCaptureSharpRecords(TextBufferId buffer);
+std::vector<TextRecord> textCaptureValidatedSharpRecords(TextBufferId buffer);
 std::vector<TextRestorePixel> textCaptureSharpRestoration(TextBufferId buffer);
 bool textCaptureVisibilityMask(const TextRecord& record, int width, int height, TextVisibilityMask* mask);
 }

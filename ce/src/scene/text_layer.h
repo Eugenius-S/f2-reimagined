@@ -218,7 +218,7 @@ public:
         TextPixels current, bool includeOrphans = false, bool sharpEligibleOnly = false);
     std::vector<TextRestorePixel> restorationPixels(TextBufferId buffer,
         TextPixels current, const std::vector<TextValidationPixels>& ownerPixels,
-        bool includeOrphans = false, bool sharpEligibleOnly = false);
+        bool includeOrphans = false, bool sharpEligibleOnly = false, bool collectPixels = true);
 
     const std::vector<TextRecord>& records() const;
     std::size_t size() const;
