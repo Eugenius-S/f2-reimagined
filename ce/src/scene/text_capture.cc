@@ -12,8 +12,9 @@
 #include <string>
 #include <utility>
 
-#include "../text_font.h"
 #include "../color.h"
+#include "../draw.h"
+#include "../text_font.h"
 
 #ifdef min
 #undef min
@@ -830,13 +831,25 @@ void textCaptureCopy(const unsigned char* source, int width, int height, int sou
         return;
     }
 
-    PixelSnapshot sourceSnapshot = snapshot(*sourceRange, sourceRect);
     if (!hasSourceText) {
+        const PixelSnapshot sourceSnapshot = snapshot(*sourceRange, sourceRect);
         copyProc(destination, destinationPitch, source, sourcePitch, width, height);
         layer().overwrite(destinationRange->id, destinationRect, sourceSnapshot.view, transparent, 0);
         return;
     }
-    PixelSnapshot destinationBefore = snapshot(*destinationRange, destinationRect);
+
+    // srcCopy only writes the destination. With disjoint registered buffers
+    // the source survives the blit and an opaque copy needs no old target pixels.
+    const bool disjoint = sourceRange->base <= destinationRange->base
+        ? sourceRange->size <= destinationRange->base - sourceRange->base
+        : destinationRange->size <= sourceRange->base - destinationRange->base;
+    const bool borrow = !transparent && copyProc == srcCopy && disjoint;
+    PixelSnapshot sourceSnapshot;
+    PixelSnapshot destinationBefore;
+    if (!borrow) {
+        sourceSnapshot = snapshot(*sourceRange, sourceRect);
+        destinationBefore = snapshot(*destinationRange, destinationRect);
+    }
     const auto ownerSnapshots = textCaptureCopyOwnerPixels(sourceRange->id, sourceRect);
     std::vector<scene::TextValidationPixels> ownerPixels;
     ownerPixels.reserve(ownerSnapshots.size());
@@ -844,10 +857,18 @@ void textCaptureCopy(const unsigned char* source, int width, int height, int sou
         ownerPixels.push_back({ owner.buffer, owner.snapshot.view });
     }
     copyProc(destination, destinationPitch, source, sourcePitch, width, height);
-    PixelSnapshot destinationAfter = snapshot(*destinationRange, destinationRect);
+    PixelSnapshot destinationAfter;
+    if (!borrow) destinationAfter = snapshot(*destinationRange, destinationRect);
+    const auto sourceView = borrow
+        ? scene::TextPixels { source, width, height, sourcePitch, sourceX, sourceY }
+        : sourceSnapshot.view;
+    const auto afterView = borrow
+        ? scene::TextPixels { destination, width, height, destinationPitch, destinationX, destinationY }
+        : destinationAfter.view;
+    const scene::TextPixels beforeView = borrow ? afterView : destinationBefore.view;
     layer().copy(sourceRange->id, destinationRange->id, destinationRange->orphan,
         sourceRect, destinationX, destinationY, transparent, 0,
-        sourceSnapshot.view, destinationBefore.view, destinationAfter.view,
+        sourceView, beforeView, afterView,
         destinationRange->ownerWindow,
         destinationRange->ownerWindow >= 0 ? destinationRange->id : 0,
         ownerPixels);

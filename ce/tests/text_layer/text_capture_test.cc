@@ -17,6 +17,10 @@
 namespace fallout {
 
 void tileSceneShift(int tile, int* dx, int* dy);
+void srcCopy(unsigned char* dest, int destPitch, const unsigned char* src, int srcPitch, int width, int height)
+{
+    for (int y = 0; y < height; ++y) std::memcpy(dest + y * destPitch, src + y * srcPitch, width);
+}
 
 FontManagerDrawTextProc* fontDrawTextPtr = nullptr;
 FontManagerGetLineHeightProc* fontGetLineHeight = nullptr;
@@ -240,6 +244,54 @@ void testEraseTextRunsKeepsOtherTextAndRepaintedPixels()
         "prefix erase restores only current matching pixels and preserves other runs and buffers");
     textCaptureUnregisterExternalBuffer(pixels.data());
     textCaptureUnregisterExternalBuffer(other.data());
+}
+
+void mutateSourceThenOpaqueCopy(unsigned char* dest, int dp, const unsigned char* src, int sp, int w, int h)
+{
+    auto* mutableSource = const_cast<unsigned char*>(src);
+    for (int y = 0; y < h; ++y) std::memset(mutableSource + y * sp, 0, w);
+    fakeCopy(dest, dp, src, sp, w, h);
+}
+
+void testKnownOpaqueCopy()
+{
+    using namespace fallout;
+    std::vector<unsigned char> source(24, 3), destination(30, 9);
+    textCaptureRegisterExternalBuffer(source.data(), source.size(), 8, 3, 8, false);
+    textCaptureRegisterExternalBuffer(destination.data(), destination.size(), 10, 3, 10, false);
+    textCaptureMarkWindowBuffer(source.data(), 7);
+    gTestWindow = {};
+    gTestWindow.id = 7; gTestWindow.pixels = source.data();
+    gTestWindow.generation = textCaptureBufferId(source.data());
+    gTestWindow.width = 8; gTestWindow.height = 3; gTestWindow.pitch = 8;
+    fontDrawTextPtr = drawTwoGlyphs;
+    fontDrawText(source.data() + 1, "ab", 2, 8, static_cast<ColorWithFlags>(5));
+    textCaptureCopy(source.data() + 1, 2, 2, 8, destination.data() + 2, 10, false, srcCopy);
+    const auto records = scene::textCaptureRecords(textCaptureBufferId(destination.data()));
+    check(destination[2] == source[1] && destination[3] == source[2]
+            && destination[12] == source[9] && destination[13] == source[10]
+            && destination[1] == 9 && destination[4] == 9, "opaque copy with unequal pitch");
+    check(records.size() == 1 && records[0].run.text == "ab" && records[0].run.x == 2,
+        "opaque copy transfers text");
+    textCaptureCopy(destination.data() + 2, 2, 1, 10, destination.data() + 5, 10, false, srcCopy);
+    check(destination[5] == source[1] && destination[6] == source[2], "same-buffer fallback");
+    source[1] = 0;
+    scene::textCaptureRestoration(textCaptureBufferId(destination.data()));
+    check(scene::textCaptureRecords(textCaptureBufferId(destination.data())).empty(), "owner change invalidates copied text");
+    textCaptureUnregisterExternalBuffer(source.data());
+    textCaptureUnregisterExternalBuffer(destination.data());
+    gTestWindow = {};
+
+    std::vector<unsigned char> src(8, 3), dst(8, 9);
+    textCaptureRegisterExternalBuffer(src.data(), src.size(), 4, 2, 4, false);
+    textCaptureRegisterExternalBuffer(dst.data(), dst.size(), 4, 2, 4, false);
+    fontDrawText(src.data(), "ab", 2, 4, static_cast<ColorWithFlags>(5));
+    const int calls = copyCalls;
+    textCaptureCopy(src.data(), 2, 1, 4, dst.data(), 4, false, mutateSourceThenOpaqueCopy);
+    check(copyCalls == calls + 1 && dst[0] == 0 && dst[1] == 0
+            && scene::textCaptureRecords(textCaptureBufferId(dst.data())).empty(), "custom callback uses snapshots");
+    textCaptureUnregisterExternalBuffer(src.data());
+    textCaptureUnregisterExternalBuffer(dst.data());
 }
 
 void testAllocatorGenerationAndShadowGuard()
@@ -1065,6 +1117,7 @@ int main()
     fallout::fontGetLetterSpacing = fallout::fakeLetterSpacing;
     fallout::fontGetMonospacedCharacterWidth = fallout::fakeMonospacedWidth;
     testAllocatorGenerationAndShadowGuard();
+    testKnownOpaqueCopy();
     testEraseTextRunsKeepsOtherTextAndRepaintedPixels();
     testFont101SharpEligibility();
     testPreferencesControlKeepsPixelLabels();
