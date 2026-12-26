@@ -234,8 +234,8 @@ static bool writeAliasData(SfallFileSystemAlias& alias, size_t index)
 
     alias.writtenPath = path;
     alias.dirty = false;
-    // Art read before the edit is cached; the next draw reads the edited file.
-    artCacheFlush();
+    // Only this alias changed; keep unrelated unlocked FIDs when safe.
+    artCacheFlushPath(alias.path.c_str());
     return true;
 }
 

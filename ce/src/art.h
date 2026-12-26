@@ -556,6 +556,8 @@ Art* artLock(const FrmId& frmId, CacheEntry** handlePtr);
 
 int artUnlock(CacheEntry* cache_entry);
 int artCacheFlush();
+// Invalidate FIDs dependent on an alias path, falling back to full flush when uncertain.
+int artCacheFlushPath(const char* path);
 int artCopyFileName(const FrmId& frmId, char* dest);
 int _art_get_code(AnimationType animation, WeaponAnimation weaponType, char* weaponCodePtr, char* animationCodePtr);
 int artGetFramesPerSecond(Art* art);

@@ -55,6 +55,7 @@ bool cacheInit(Cache* cache, CacheSizeProc* sizeProc, CacheReadProc* readProc, C
     cache->entriesLength = 0;
     cache->entriesCapacity = CACHE_ENTRIES_INITIAL_CAPACITY;
     cache->hits = 0;
+    cache->activeLoads = 0;
     cache->entries = (CacheEntry**)internal_malloc(sizeof(*cache->entries) * cache->entriesCapacity);
     cache->sizeProc = sizeProc;
     cache->readProc = readProc;
@@ -103,6 +104,28 @@ bool cacheFree(Cache* cache)
     return true;
 }
 
+// Current-thread context is only consulted during the infrequent flush.
+static thread_local Cache* loadingCache = nullptr;
+static thread_local bool inSizeCallback = false;
+struct CacheLoadScope {
+    Cache* cache;
+    Cache* previous;
+    bool previousSize;
+    explicit CacheLoadScope(Cache* c) : cache(c), previous(loadingCache), previousSize(inSizeCallback) {
+        loadingCache = c; inSizeCallback = false;
+    }
+    ~CacheLoadScope() {
+        loadingCache = previous; inSizeCallback = previousSize;
+        std::lock_guard<std::mutex> guard(cache->mutex);
+        --cache->activeLoads;
+    }
+};
+struct CacheSizeScope {
+    bool previous;
+    CacheSizeScope() : previous(inSizeCallback) { inSizeCallback = true; }
+    ~CacheSizeScope() { inSizeCallback = previous; }
+};
+
 // 0x41FDE8 cache_lock
 bool cacheLock(Cache* cache, int key, void** data, CacheEntry** cacheEntryPtr)
 {
@@ -140,14 +163,18 @@ bool cacheLock(Cache* cache, int key, void** data, CacheEntry** cacheEntryPtr)
         if (cache->entriesLength >= INT_MAX) {
             return false;
         }
+        ++cache->activeLoads;
     }
+    CacheLoadScope active(cache);
 
     // A miss: the size and read procs open and decode the file themselves and
     // touch nothing the lock guards, so they run outside it and a warm thread
     // pool spreads the reads (172). The block lands below, under the lock,
     // with a double check against another thread locking the same key.
     int size = 0;
-    if (cache->sizeProc(key, &size) != 0) {
+    int sizeResult;
+    { CacheSizeScope phase; sizeResult = cache->sizeProc(key, &size); }
+    if (sizeResult != 0) {
         return false;
     }
     if (size <= 0) {
@@ -314,6 +341,29 @@ bool cacheFlush(Cache* cache)
 
     std::lock_guard<std::mutex> guard(cache->mutex);
     return cacheFlushLocked(cache);
+}
+
+bool cacheFlushMatching(Cache* cache, int (*matches)(int, const void*), const void* context, bool* usedFull)
+{
+    if (cache == nullptr || matches == nullptr) return false;
+    std::lock_guard<std::mutex> guard(cache->mutex);
+    const bool ownSizeLoad = cache->activeLoads == 1 && loadingCache == cache && inSizeCallback;
+    if (cache->activeLoads != 0 && !ownSizeLoad) {
+        if (usedFull) *usedFull = true;
+        return cacheFlushLocked(cache);
+    }
+    for (int i = 0; i < cache->entriesLength; ++i) {
+        CacheEntry* entry = cache->entries[i];
+        if (entry->referenceCount != 0) continue;
+        const int match = matches(entry->key, context);
+        if (match < 0) {
+            if (usedFull) *usedFull = true;
+            return cacheFlushLocked(cache);
+        }
+        if (match > 0) entry->flags |= CACHE_ENTRY_MARKED_FOR_EVICTION;
+    }
+    if (usedFull) *usedFull = false;
+    return cacheSweep(cache);
 }
 
 // The flush body, for callers already holding the cache's mutex (the insert
