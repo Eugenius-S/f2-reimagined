@@ -1,5 +1,5 @@
 #include "art.h"
-#include "art_invalidation_path.h"
+#include "art_invalidation.h"
 #include "scene_renderer/perf.h"
 
 #include <lodepng.h>
@@ -560,26 +560,7 @@ int artCacheFlush()
 
 static int artAliasMatches(int fid, const void* context)
 {
-    const FrmId id(fid);
-    if (!id.valid() || !objectTypeIsValid(id.objectType()) || id.frameId() < 0
-        || id.frameId() >= gArtListDescriptions[id.objectType()].fileNamesLength
-        || gArtListDescriptions[id.objectType()].fileNames == nullptr) return -1;
-    if (id.objectType() == OBJ_TYPE_HEAD) {
-        const int animation = static_cast<int>(id.animationType());
-        if (animation < 0 || animation >= 12) return -1;
-    }
-    if (id.objectType() == OBJ_TYPE_CRITTER) {
-        if (_anon_alias == nullptr) return -1;
-        const int alias = static_cast<int>(_anon_alias[id.frameId()]);
-        if (alias < 0 || alias >= gArtListDescriptions[OBJ_TYPE_CRITTER].fileNamesLength) return -1;
-    }
-    const char* base = id.filePath();
-    if (base == nullptr) return -1;
-    const char* target = static_cast<const char*>(context);
-    if (artInvalidationPathEqual(base, target)) return 1;
-    char localized[COMPAT_MAX_PATH];
-    if (artGetLocalizedPath(base, localized) && artInvalidationPathEqual(localized, target)) return 1;
-    return 0;
+    return artAliasMatchesImpl<artGetLocalizedPath>(fid, context, gArtListDescriptions, _anon_alias);
 }
 
 int artCacheFlushPath(const char* path)
