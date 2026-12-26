@@ -448,6 +448,12 @@ if(BUILD_TESTING)
     target_include_directories(composite_pairs_tests PRIVATE "src/scene_renderer")
     add_test(NAME composite_pairs_tests COMMAND composite_pairs_tests)
     find_package(Threads REQUIRED)
+    add_executable(db_progress_tests "tests/db_progress/db_progress_test.cc")
+    target_include_directories(db_progress_tests PRIVATE "src")
+    target_link_libraries(db_progress_tests PRIVATE Threads::Threads)
+    add_test(NAME db_progress_tests COMMAND db_progress_tests)
+    set_tests_properties(db_progress_tests PROPERTIES TIMEOUT 20)
+
     add_executable(cache_order_tests
         "src/cache.cc"
         "src/heap.cc"

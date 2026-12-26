@@ -3,8 +3,10 @@
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
-#include <thread>
 
+#include <limits>
+
+#include "db_read_progress.h"
 #include "platform_compat.h"
 #include "sfall_filesystem.h"
 #include "xfile.h"
@@ -18,30 +20,9 @@ typedef struct FileList {
 
 static int _db_list_compare(const void* p1, const void* p2);
 
-// Generic file progress report handler.
-//
-// 0x51DEEC read_callback
-static FileReadProgressHandler* gFileReadProgressHandler = nullptr;
-
-// The thread that installed the handler. The handler touches input and
-// presentation (the mouse refresh pumps SDL events and presents the frame),
-// which may only happen on the main thread: with the 172 warm pool reading
-// files on worker threads, an off-thread handler races the renderer and
-// corrupts the heap (silent hangs and 0xC0000374 during map loads).
-static std::thread::id gFileReadProgressOwnerThread;
-
-// Bytes read so far while tracking progress.
-//
-// Once this value reaches [gFileReadProgressChunkSize] the handler is called
-// and this value resets to zero.
-//
-// 0x51DEF0 read_counter
-static int gFileReadProgressBytesRead = 0;
-
-// The number of bytes to read between calls to progress handler.
-//
-// 0x673040 read_threshold
-static int gFileReadProgressChunkSize;
+// Only the loading thread installs a handler. Art workers get their own
+// inactive counter and never enter the input and presentation callback.
+static thread_local DbReadProgress gFileReadProgress;
 
 // 0x673044 db_file_lists
 static FileList* gFileListHead;
@@ -114,29 +95,8 @@ int dbGetFileContents(const char* filePath, void* ptr)
     }
 
     long size = xfileGetSize(stream);
-    if (gFileReadProgressHandler != nullptr
-        && std::this_thread::get_id() == gFileReadProgressOwnerThread) {
-        unsigned char* byteBuffer = (unsigned char*)ptr;
-
-        long remainingSize = size;
-        long chunkSize = gFileReadProgressChunkSize - gFileReadProgressBytesRead;
-
-        while (remainingSize >= chunkSize) {
-            size_t bytesRead = xfileRead(byteBuffer, sizeof(*byteBuffer), chunkSize, stream);
-            byteBuffer += bytesRead;
-            remainingSize -= bytesRead;
-
-            gFileReadProgressBytesRead = 0;
-            gFileReadProgressHandler();
-
-            chunkSize = gFileReadProgressChunkSize;
-        }
-
-        if (remainingSize != 0) {
-            gFileReadProgressBytesRead += xfileRead(byteBuffer, sizeof(*byteBuffer), remainingSize, stream);
-        }
-    } else {
-        xfileRead(ptr, 1, size, stream);
+    if (size > 0) {
+        fileRead(ptr, 1, static_cast<size_t>(size), stream);
     }
 
     xfileClose(stream);
@@ -195,41 +155,17 @@ int filePrintFormatted(File* stream, const char* format, ...)
 // 0x4C5F24 db_fgetc
 int fileReadChar(File* stream)
 {
-    if (gFileReadProgressHandler != nullptr
-        && std::this_thread::get_id() == gFileReadProgressOwnerThread) {
-        int ch = xfileReadChar(stream);
-
-        gFileReadProgressBytesRead++;
-        if (gFileReadProgressBytesRead >= gFileReadProgressChunkSize) {
-            gFileReadProgressHandler();
-            gFileReadProgressBytesRead = 0;
-        }
-
-        return ch;
-    }
-
-    return xfileReadChar(stream);
+    int ch = xfileReadChar(stream);
+    if (ch != EOF) gFileReadProgress.add(1);
+    return ch;
 }
 
 // 0x4C5F70 db_fgets
 char* fileReadString(char* string, size_t size, File* stream)
 {
-    if (gFileReadProgressHandler != nullptr
-        && std::this_thread::get_id() == gFileReadProgressOwnerThread) {
-        if (xfileReadString(string, size, stream) == nullptr) {
-            return nullptr;
-        }
-
-        gFileReadProgressBytesRead += strlen(string);
-        while (gFileReadProgressBytesRead >= gFileReadProgressChunkSize) {
-            gFileReadProgressHandler();
-            gFileReadProgressBytesRead -= gFileReadProgressChunkSize;
-        }
-
-        return string;
-    }
-
-    return xfileReadString(string, size, stream);
+    char* result = xfileReadString(string, size, stream);
+    if (result != nullptr && gFileReadProgress.tracking()) gFileReadProgress.add(strlen(result));
+    return result;
 }
 
 // 0x4C5FEC db_fputs
@@ -241,39 +177,15 @@ int fileWriteString(const char* string, File* stream)
 // 0x4C5FFC db_fread
 size_t fileRead(void* ptr, size_t size, size_t count, File* stream)
 {
-    // The bulk read is what the art loader uses, so the warm pool workers land
-    // here too: same rule as the other read paths below, only the thread that
-    // installed the handler may invoke it.
-    if (gFileReadProgressHandler != nullptr
-        && std::this_thread::get_id() == gFileReadProgressOwnerThread) {
-        unsigned char* byteBuffer = (unsigned char*)ptr;
+    if (size == 0 || count == 0) return 0;
+    if (count > (std::numeric_limits<size_t>::max)() / size) return 0;
+    if (!gFileReadProgress.tracking()) return xfileRead(ptr, size, count, stream);
 
-        size_t totalBytesRead = 0;
-        long remainingSize = size * count;
-        long chunkSize = gFileReadProgressChunkSize - gFileReadProgressBytesRead;
-
-        while (remainingSize >= chunkSize) {
-            size_t bytesRead = xfileRead(byteBuffer, sizeof(*byteBuffer), chunkSize, stream);
-            byteBuffer += bytesRead;
-            totalBytesRead += bytesRead;
-            remainingSize -= bytesRead;
-
-            gFileReadProgressBytesRead = 0;
-            gFileReadProgressHandler();
-
-            chunkSize = gFileReadProgressChunkSize;
-        }
-
-        if (remainingSize != 0) {
-            size_t bytesRead = xfileRead(byteBuffer, sizeof(*byteBuffer), remainingSize, stream);
-            gFileReadProgressBytesRead += bytesRead;
-            totalBytesRead += bytesRead;
-        }
-
-        return totalBytesRead / size;
-    }
-
-    return xfileRead(ptr, size, count, stream);
+    unsigned char* buffer = static_cast<unsigned char*>(ptr);
+    size_t bytesRead = gFileReadProgress.read(size * count, [&](size_t offset, size_t chunk) {
+        return xfileRead(buffer + offset, 1, chunk, stream);
+    });
+    return bytesRead / size;
 }
 
 // 0x4C60B8 db_fwrite
@@ -745,19 +657,12 @@ int fileGetSize(File* stream)
 // 0x4C68C4 db_register_callback
 void fileSetReadProgressHandler(FileReadProgressHandler* handler, int size)
 {
-    if (handler != nullptr && size != 0) {
-        gFileReadProgressHandler = handler;
-        gFileReadProgressChunkSize = size;
-        gFileReadProgressOwnerThread = std::this_thread::get_id();
-    } else {
-        gFileReadProgressHandler = nullptr;
-        gFileReadProgressChunkSize = 0;
-    }
+    gFileReadProgress.set(handler, size);
 }
 
 bool fileReadProgressHandlerActive()
 {
-    return gFileReadProgressHandler != nullptr;
+    return gFileReadProgress.active();
 }
 
 // 0x4C68E8 db_list_compare
