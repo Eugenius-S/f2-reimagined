@@ -243,7 +243,9 @@ class TestUi(unittest.TestCase):
                         def enumerate_window(hwnd, _):
                             pid = wintypes.DWORD()
                             user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-                            if pid.value == proc.pid and user.GetDlgItem(hwnd, 1004):
+                            # Voice and RP are created after the text combo.
+                            if pid.value == proc.pid and all(user.GetDlgItem(hwnd, control)
+                                                            for control in (1004, 1017, 1005)):
                                 found.append(hwnd)
                             return True
                         user.EnumWindows(enumerate_window, 0)
