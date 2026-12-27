@@ -123,3 +123,5 @@ test results described above.
 - 2026-11-11 claude (audit, folded in from the inbox line of 2026-11-09): at the artemple entrance the sides are black because the authored edge is about 704 px wide; the owner wants the map grown left and right (side clip planes and terrain) with pines planted, so a 21:9 screen sees forest.
 
 - 2026-11-11 task 248 audit: the original edge verification is recorded, but the new Artemple entrance request needs code to extend side clip planes and terrain and plant pines for 21:9. That implementation is still missing.
+
+- 2026-12-27 GPT Main - [The wide Temple capture and transition logs](https://github.com/Eugenius-S/f2-reimagined/tree/14590aaf3db7b5f37cc6cbbf16f12579188c0982/runs/145-orange-map-edge) from #421 are a baseline. They do not show a verified orange-edge fix or the requested pine extension. The remaining task still needs the same transition and camera at 21:9.

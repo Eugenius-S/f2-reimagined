@@ -53,3 +53,5 @@ owner's shots that are not of this kind.
 - Build succeeded. CTest: 20/20; exporter tests: 128/128; regression unit tests: 12/12. Full regression passed after updating and rerunning the two Broken Hills references.
 - Acceptance remains open: the expected visible post effect is not present in the exact bathhouse acceptance view or the tested Kladwtwn/GSTFARM candidates. Modinn changes are visible, but this does not establish the rule across maps. PR remains draft. Next step is to diagnose visibility/face selection for these locations before claiming completion.
 - 2026-11-12 task 248 audit: missing implementation evidence for the painted-post rule at the required bathhouse, Kladwtwn, and GSTFARM views; diagnose face selection and make the general rule visible across maps before closing.
+
+- 2026-12-27 GPT Main - The [corner-post review](https://github.com/Eugenius-S/f2-reimagined/blob/e55e1044d813882e5e948590d43d07df46e04919/tasks/189-batch-walls.md) from #471 did not change the renderer or the references. Keep the bathhouse, KLADWTWN and GSTFARM as the required comparisons for the painted post axis.
