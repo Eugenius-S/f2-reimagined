@@ -18,3 +18,6 @@ add_executable(text_capture_tests
 )
 target_include_directories(text_capture_tests PRIVATE ../../src ../../src/scene)
 add_test(NAME text_capture_tests COMMAND text_capture_tests)
+
+add_executable(sharp_frame_scan_tests sharp_frame_scan_test.cc)
+add_test(NAME sharp_frame_scan_tests COMMAND sharp_frame_scan_tests)
