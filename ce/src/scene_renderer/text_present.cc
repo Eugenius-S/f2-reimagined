@@ -20,6 +20,7 @@
 #include "context.h"
 #include "post.h"
 #include "scene_draw.h"
+#include "sharp_frame_scan.h"
 
 namespace fallout {
 namespace scene_renderer {
@@ -50,7 +51,8 @@ PreparedSharpTextFrame& preparedFrameStorage()
     return value;
 }
 
-#include "sharp_frame_scan.h"
+SharpFrameScanner gSharpScanner;
+using SharpFrameScan = SharpFrameScanner::Result;
 
 // The glyph layer's key: the static one plus everything the glyph renderer
 // reads from the captured runs.
@@ -302,9 +304,16 @@ bool prepareSharpTextForPresent(SDL_Surface* indexedSurface, SDL_Surface* rgbaSu
     // only when their own inputs change; the palette's cycling colors patch
     // their small region straight over the cached texture.
     const unsigned char* indicesData = static_cast<const unsigned char*>(indexedSurface->pixels);
-    const SharpFrameScan scan = sharpScanFrame(indicesData,
+    gSharpShownMask.resize(static_cast<size_t>(indexedSurface->w) * indexedSurface->h);
+    gSharpShownMaskValid = scene::buildOverlayMask(gSharpShownMask.data(), indexedSurface->w, indexedSurface->h);
+    TextCursorSnapshot cursor = {};
+    const bool cursorAvailable = textCaptureGetCursorSnapshot(&cursor);
+    const SharpFrameScan scan = gSharpScanner.scan(indicesData,
         indexedSurface->w, indexedSurface->h, indexedSurface->pitch,
-        physicalWidth, physicalHeight, paletteRgb, paletteEntries);
+        physicalWidth, physicalHeight, paletteRgb, paletteEntries,
+        gSharpShownMaskValid ? gSharpShownMask.data() : nullptr, cursorAvailable ? &cursor : nullptr);
+    const int* gSharpCursorBox = gSharpScanner.cursorBox();
+    const int* gSharpPrevCursorBox = gSharpScanner.previousCursorBox();
     const unsigned long long glyphKey = sharpGlyphKey(scan.staticKey, records);
     // The stored keys imply the layers exist at these dims: they are stored
     // only by the full build that left the textures in place.
@@ -312,8 +321,8 @@ bool prepareSharpTextForPresent(SDL_Surface* indexedSurface, SDL_Surface* rgbaSu
         && output.indexPitch == indexedSurface->pitch;
     // 157 diagnostics: F2CE_NO_SHARP_CACHE forces the full rebuild each frame.
     const bool cacheAllowed = SDL_getenv("F2CE_NO_SHARP_CACHE") == nullptr;
-    const bool staticHit = cacheAllowed && gSharpStaticKeyValid && gSharpStaticKey == scan.staticKey && sameFrame;
-    const bool glyphHit = cacheAllowed && gSharpGlyphKeyValid && gSharpGlyphKey == glyphKey && sameFrame;
+    const bool staticHit = scan.maskAvailable && cacheAllowed && gSharpStaticKeyValid && gSharpStaticKey == scan.staticKey && sameFrame;
+    const bool glyphHit = scan.maskAvailable && cacheAllowed && gSharpGlyphKeyValid && gSharpGlyphKey == glyphKey && sameFrame;
     const auto patchChanges = [&]() {
         if (!scan.maskAvailable) return;
         if (scan.hasDynamic() && scan.cyclingPaletteChanged) {

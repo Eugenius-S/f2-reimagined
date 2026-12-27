@@ -1,240 +1,194 @@
-// Included in the renderer's private namespace and its scanner regression test.
-// The palette entries color cycling drives (cycle.cc): slime, monitors,
-// fire_slow, fire_fast, shoreline and the bobber.
-bool sharpCyclingIndex(int index)
-{
-    return index >= 229 && index <= 254;
-}
+#ifndef FALLOUT_SCENE_RENDERER_SHARP_FRAME_SCAN_H
+#define FALLOUT_SCENE_RENDERER_SHARP_FRAME_SCAN_H
 
-struct SharpFrameScan {
-    unsigned long long staticKey = 0;
-    bool maskAvailable = false;
-    bool cyclingPaletteChanged = false;
-    // The shown pixels whose palette entry cycles, one box around them.
-    int dynamicX0 = 0;
-    int dynamicY0 = 0;
-    int dynamicX1 = -1;
-    int dynamicY1 = -1;
-    bool hasDynamic() const { return dynamicX1 >= dynamicX0; }
+#include <algorithm>
+#include <cstring>
+#include <vector>
+
+#include "../scene/scene_overlay.h"
+#include "../scene/text_capture.h"
+
+namespace fallout {
+namespace scene_renderer {
+
+class SharpFrameScanner {
+public:
+    struct Result {
+        unsigned long long staticKey = 0;
+        bool maskAvailable = false;
+        bool cyclingPaletteChanged = false;
+        int dynamicX0 = 0, dynamicY0 = 0, dynamicX1 = -1, dynamicY1 = -1;
+        bool hasDynamic() const { return dynamicX1 >= dynamicX0; }
+    };
+
+    const int* cursorBox() const { return cursorBox_; }
+    const int* previousCursorBox() const { return previousCursorBox_; }
+
+    Result scan(const unsigned char* indices, int width, int height, int pitch,
+        int physicalWidth, int physicalHeight, const unsigned char* palette, int paletteEntries,
+        const unsigned char* mask, const TextCursorSnapshot* cursor)
+    {
+        Result result;
+        const int dims[] = { width, height, pitch, physicalWidth, physicalHeight };
+        const bool dimensionsSame = valid_ && std::memcmp(dims, dimensions_, sizeof(dims)) == 0;
+        unsigned char staticPalette[230 * 3] = {};
+        unsigned char cyclingPalette[26 * 3] = {};
+        const int entries = palette != nullptr ? std::max(0, std::min(paletteEntries, 256)) : 0;
+        if (entries > 0) std::memcpy(staticPalette, palette, static_cast<size_t>(std::min(entries, 229)) * 3);
+        if (entries == 256) std::memcpy(staticPalette + 229 * 3, palette + 255 * 3, 3);
+        if (entries > 229) std::memcpy(cyclingPalette, palette + 229 * 3,
+            static_cast<size_t>(std::min(entries - 229, 26)) * 3);
+        result.cyclingPaletteChanged = !valid_
+            || std::memcmp(cyclingPalette, cyclingPalette_, sizeof(cyclingPalette)) != 0;
+        std::memcpy(cyclingPalette_, cyclingPalette, sizeof(cyclingPalette));
+        unsigned long long hash = 1469598103934665603ull;
+        auto mix = [&hash](const void* data, size_t size) {
+            const auto* bytes = static_cast<const unsigned char*>(data);
+            for (size_t i = 0; i < size; ++i) hash = (hash ^ bytes[i]) * 1099511628211ull;
+        };
+        mix(dims, sizeof(dims));
+        mix(&entries, sizeof(entries));
+        mix(staticPalette, sizeof(staticPalette));
+        if (mask == nullptr) {
+            for (int y = 0; y < height; ++y) mix(indices + static_cast<size_t>(y) * pitch, width);
+            if (entries != 0) mix(palette, static_cast<size_t>(entries) * 3);
+            valid_ = false;
+            result.staticKey = hash;
+            return result;
+        }
+        result.maskAvailable = true;
+        std::copy(cursorBox_, cursorBox_ + 4, previousCursorBox_);
+        cursorBox_[0] = cursorBox_[1] = 0;
+        cursorBox_[2] = cursorBox_[3] = -1;
+        if (cursor != nullptr && cursor->visible && cursor->width > 0 && cursor->height > 0
+            && cursor->x + cursor->width > 0 && cursor->y + cursor->height > 0
+            && cursor->x < width && cursor->y < height) {
+            cursorBox_[0] = std::max(0, cursor->x - 2) / 8 * 8;
+            cursorBox_[1] = std::max(0, cursor->y - 2) / 8 * 8;
+            cursorBox_[2] = std::min(width - 1, (std::min(width - 1, cursor->x + cursor->width + 1) / 8) * 8 + 7);
+            cursorBox_[3] = std::min(height - 1, cursor->y + cursor->height + 1);
+        }
+        auto inRow = [](const int* box, int y) {
+            return box[2] >= box[0] && y >= box[1] && y <= box[3];
+        };
+        constexpr int chunkWidth = 8;
+        const int chunksPerRow = (width + chunkWidth - 1) / chunkWidth;
+        const size_t chunkCount = static_cast<size_t>(chunksPerRow) * height;
+        if (!dimensionsSame) {
+            previousIndices_.assign(indices, indices + static_cast<size_t>(pitch) * height);
+            previousMask_.assign(mask, mask + static_cast<size_t>(width) * height);
+            dynamicIndices_.resize(static_cast<size_t>(width) * height);
+            dynamicMask_.resize(static_cast<size_t>(width) * height);
+            chunkHashes_.assign(chunkCount, 0);
+            rowBounds_.assign(static_cast<size_t>(height) * 2, -1);
+            valid_ = false;
+        }
+        bool changed = !valid_ || entries != previousEntries_
+            || std::memcmp(staticPalette, staticPalette_, sizeof(staticPalette)) != 0;
+        bool dynamicChanged = !valid_;
+        for (int y = 0; y < height; ++y) {
+            const auto* row = indices + static_cast<size_t>(y) * pitch;
+            auto* oldRow = previousIndices_.data() + static_cast<size_t>(y) * pitch;
+            const auto* maskRow = mask + static_cast<size_t>(y) * width;
+            auto* oldMask = previousMask_.data() + static_cast<size_t>(y) * width;
+            const bool cursorRow = inRow(cursorBox_, y) || inRow(previousCursorBox_, y);
+            const bool sameRow = valid_ && std::memcmp(maskRow, oldMask, width) == 0
+                && std::memcmp(row, oldRow, width) == 0;
+            if (sameRow && !cursorRow) continue;
+
+            // Cursor chunks retain their key baseline, so track dynamic rows
+            // separately to avoid rescanning a stationary cursor every frame.
+            auto* dynamicRow = dynamicIndices_.data() + static_cast<size_t>(y) * width;
+            auto* dynamicMask = dynamicMask_.data() + static_cast<size_t>(y) * width;
+            const bool dynamicSame = valid_ && std::memcmp(row, dynamicRow, width) == 0
+                && std::memcmp(maskRow, dynamicMask, width) == 0;
+            if (!dynamicSame) {
+                int left = -1, right = -1;
+                for (int x = 0; x < width; ++x) {
+                    if (maskRow[x] != scene::kRoundedCorner && row[x] >= 229 && row[x] <= 254) {
+                        if (left < 0) left = x;
+                        right = x;
+                    }
+                }
+                if (rowBounds_[y * 2] != left || rowBounds_[y * 2 + 1] != right) {
+                    rowBounds_[y * 2] = left;
+                    rowBounds_[y * 2 + 1] = right;
+                    dynamicChanged = true;
+                }
+                std::memcpy(dynamicRow, row, width);
+                std::memcpy(dynamicMask, maskRow, width);
+            }
+            for (int chunk = 0; chunk < chunksPerRow; ++chunk) {
+                const int x0 = chunk * chunkWidth;
+                const int count = std::min(chunkWidth, width - x0);
+                auto intersects = [&](const int* box) {
+                    return inRow(box, y) && x0 + count > box[0] && x0 <= box[2];
+                };
+                if (valid_ && (intersects(cursorBox_) || intersects(previousCursorBox_))) continue;
+                const bool maskSame = std::memcmp(maskRow + x0, oldMask + x0, count) == 0;
+                const bool indexSame = std::memcmp(row + x0, oldRow + x0, count) == 0;
+                if (!valid_ || !maskSame || !indexSame) {
+                    unsigned long long chunkHash = 1469598103934665603ull;
+                    for (int i = 0; i < count; ++i) {
+                        chunkHash = (chunkHash ^ maskRow[x0 + i]) * 1099511628211ull;
+                        if (maskRow[x0 + i] != scene::kRoundedCorner)
+                            chunkHash = (chunkHash ^ row[x0 + i]) * 1099511628211ull;
+                    }
+                    const size_t slot = static_cast<size_t>(y) * chunksPerRow + chunk;
+                    if (!valid_ || chunkHashes_[slot] != chunkHash) changed = true;
+                    chunkHashes_[slot] = chunkHash;
+                }
+                if (!maskSame) std::memcpy(oldMask + x0, maskRow + x0, count);
+                if (!indexSame) std::memcpy(oldRow + x0, row + x0, count);
+            }
+        }
+        if (dynamicChanged) {
+            dynamicBox_[0] = dynamicBox_[1] = 0;
+            dynamicBox_[2] = dynamicBox_[3] = -1;
+            for (int y = 0; y < height; ++y) {
+                const int left = rowBounds_[y * 2], right = rowBounds_[y * 2 + 1];
+                if (left < 0) continue;
+                if (dynamicBox_[2] < 0) {
+                    dynamicBox_[0] = left; dynamicBox_[1] = y;
+                    dynamicBox_[2] = right; dynamicBox_[3] = y;
+                } else {
+                    dynamicBox_[0] = std::min(dynamicBox_[0], left);
+                    dynamicBox_[1] = std::min(dynamicBox_[1], y);
+                    dynamicBox_[2] = std::max(dynamicBox_[2], right);
+                    dynamicBox_[3] = std::max(dynamicBox_[3], y);
+                }
+            }
+        }
+        result.dynamicX0 = dynamicBox_[0]; result.dynamicY0 = dynamicBox_[1];
+        result.dynamicX1 = dynamicBox_[2]; result.dynamicY1 = dynamicBox_[3];
+        if (changed) {
+            for (const auto chunkHash : chunkHashes_) hash = hash * 1099511628211ull ^ chunkHash;
+            previousKey_ = hash * 1099511628211ull;
+        }
+        result.staticKey = previousKey_;
+        previousEntries_ = entries;
+        std::memcpy(dimensions_, dims, sizeof(dims));
+        std::memcpy(staticPalette_, staticPalette, sizeof(staticPalette));
+        valid_ = true;
+        return result;
+    }
+
+private:
+    bool valid_ = false;
+    int dimensions_[5] = {};
+    int previousEntries_ = 0;
+    unsigned char staticPalette_[230 * 3] = {};
+    unsigned char cyclingPalette_[26 * 3] = {};
+    unsigned long long previousKey_ = 0;
+    std::vector<unsigned char> previousIndices_, previousMask_, dynamicIndices_, dynamicMask_;
+    std::vector<unsigned long long> chunkHashes_;
+    std::vector<int> rowBounds_;
+    int dynamicBox_[4] = { 0, 0, -1, -1 };
+    int cursorBox_[4] = { 0, 0, -1, -1 };
+    int previousCursorBox_[4] = { 0, 0, -1, -1 };
 };
 
-// The previous frame's raw rows and per-chunk hashes: a chunk whose mask and
-// index bytes repeat the previous frame's reuses its stored hash, so an idle
-// frame hashes only the chunks that changed (the fps counter, once a second)
-// instead of every pixel. The hash stays a pure function of the content: the
-// same bytes give the same chunk hashes, copied or recomputed.
-std::vector<unsigned char> gSharpPrevIndices;
-std::vector<unsigned char> gSharpPrevMask;
-std::vector<unsigned long long> gSharpPrevChunkHashes;
-bool gSharpPrevValid = false;
-unsigned char gSharpPrevStaticPalette[229 * 3] = {};
-unsigned long long gSharpPrevStaticKey = 0;
-bool gSharpPrevStaticKeyValid = false;
-unsigned char gSharpPrevCyclingPalette[27 * 3] = {};
-// The cycling pixels' box, remembered: their positions do not move (the
-// interface bar's pulsing lights), and chunks that repeat the previous frame
-// never re-report them.
-int gSharpDynamicBox[4] = { 0, 0, -1, -1 };
-// The mouse cursor's chunk-aligned box (current and previous frame, padded):
-// the game's cursor animates in the iso window's own bytes, so its chunks
-// never repeat. They leave the key and the patch redraws the box instead.
-int gSharpCursorBox[4] = { 0, 0, -1, -1 };
-int gSharpPrevCursorBox[4] = { 0, 0, -1, -1 };
+} // namespace scene_renderer
+} // namespace fallout
 
-void sharpAlignChunkBox(int* box, int width, int height)
-{
-    box[0] = std::max(0, (box[0] / 8) * 8);
-    box[1] = std::max(0, (box[1] / 8) * 8);
-    box[2] = std::min(width - 1, (box[2] / 8) * 8 + 7);
-    box[3] = std::min(height - 1, box[3]);
-}
-
-unsigned long long sharpChunkHash(const unsigned char* index, const unsigned char* mask, int count,
-    int x0, int y, SharpFrameScan& scan)
-{
-    unsigned long long hash = 1469598103934665603ull;
-    for (int x = 0; x < count; x++) {
-        hash = (hash ^ mask[x]) * 1099511628211ull;
-        if (mask[x] == scene::kRoundedCorner) continue;
-        const unsigned char value = index[x];
-        if (sharpCyclingIndex(value)) {
-            if (scan.dynamicX1 < scan.dynamicX0) {
-                scan.dynamicX0 = scan.dynamicX1 = x0 + x;
-                scan.dynamicY0 = scan.dynamicY1 = y;
-            } else {
-                if (x0 + x < scan.dynamicX0) scan.dynamicX0 = x0 + x;
-                if (x0 + x > scan.dynamicX1) scan.dynamicX1 = x0 + x;
-                if (y < scan.dynamicY0) scan.dynamicY0 = y;
-                if (y > scan.dynamicY1) scan.dynamicY1 = y;
-            }
-        }
-        hash = (hash ^ value) * 1099511628211ull;
-    }
-    return hash;
-}
-
-// The static layer's key: the sizes, the mask and index bytes the iso window
-// shows (chunk-hashed, unchanged chunks reused), the non-cycling palette
-// entries. The world's own pixels (tiles, critters) are never shown, so
-// neither their bytes key it.
-SharpFrameScan sharpScanFrame(const unsigned char* indices, int width, int height, int indexPitch,
-    int physicalWidth, int physicalHeight, const unsigned char* paletteRgb, int paletteEntries)
-{
-    SharpFrameScan scan;
-    unsigned char cyclingPalette[27 * 3] = {};
-    if (paletteRgb != nullptr && paletteEntries > 229) {
-        std::memcpy(cyclingPalette, paletteRgb + 229 * 3,
-            static_cast<size_t>(std::min(paletteEntries - 229, 27)) * 3);
-    }
-    scan.cyclingPaletteChanged = !gSharpPrevValid
-        || std::memcmp(cyclingPalette, gSharpPrevCyclingPalette, sizeof(cyclingPalette)) != 0;
-    std::memcpy(gSharpPrevCyclingPalette, cyclingPalette, sizeof(cyclingPalette));
-    unsigned long long hash = 1469598103934665603ull;
-    auto mix = [&hash](const void* data, size_t size) {
-        const unsigned char* bytes = static_cast<const unsigned char*>(data);
-        for (size_t index = 0; index < size; index++) {
-            hash = (hash ^ bytes[index]) * 1099511628211ull;
-        }
-    };
-    const int dims[5] = { width, height, indexPitch, physicalWidth, physicalHeight };
-    mix(dims, sizeof(dims));
-    gSharpShownMask.resize(static_cast<size_t>(width) * height); // windowShownMask clears it
-    gSharpShownMaskValid = false;
-    if (!scene::buildOverlayMask(gSharpShownMask.data(), width, height)) {
-        // No mask: the overlay would show the whole frame (maskOverlay gives
-        // up the same way), so key everything and never take the cached path.
-        for (int y = 0; y < height; y++) {
-            mix(indices + static_cast<size_t>(y) * indexPitch, static_cast<size_t>(width));
-        }
-        if (paletteRgb != nullptr) mix(paletteRgb, static_cast<size_t>(paletteEntries) * 3);
-        scan.staticKey = hash;
-        gSharpPrevValid = false;
-        gSharpDynamicBox[3] = -1;
-        return scan;
-    }
-    gSharpShownMaskValid = true;
-    scan.maskAvailable = true;
-    // The mouse cursor's box: chunk-aligned, the union of this frame's and
-    // the previous one's, so a moved cursor patches both places.
-    gSharpPrevCursorBox[0] = gSharpCursorBox[0];
-    gSharpPrevCursorBox[1] = gSharpCursorBox[1];
-    gSharpPrevCursorBox[2] = gSharpCursorBox[2];
-    gSharpPrevCursorBox[3] = gSharpCursorBox[3];
-    TextCursorSnapshot cursor;
-    if (textCaptureGetCursorSnapshot(&cursor) && cursor.visible
-        && cursor.x + cursor.width > 0 && cursor.y + cursor.height > 0
-        && cursor.x < width && cursor.y < height) {
-        gSharpCursorBox[0] = cursor.x;
-        gSharpCursorBox[1] = cursor.y;
-        gSharpCursorBox[2] = cursor.x + cursor.width - 1;
-        gSharpCursorBox[3] = cursor.y + cursor.height - 1;
-    } else {
-        gSharpCursorBox[0] = 0;
-        gSharpCursorBox[1] = 0;
-        gSharpCursorBox[2] = -1;
-        gSharpCursorBox[3] = -1;
-    }
-    if (gSharpCursorBox[2] >= gSharpCursorBox[0]) {
-        const int pad = 2;
-        gSharpCursorBox[0] = std::max(0, gSharpCursorBox[0] - pad);
-        gSharpCursorBox[1] = std::max(0, gSharpCursorBox[1] - pad);
-        gSharpCursorBox[2] = std::min(width - 1, gSharpCursorBox[2] + pad);
-        gSharpCursorBox[3] = std::min(height - 1, gSharpCursorBox[3] + pad);
-        sharpAlignChunkBox(gSharpCursorBox, width, height);
-    }
-    const auto inCursorRow = [](const int* box, int y) {
-        return box[2] >= box[0] && y >= box[1] && y <= box[3];
-    };
-    // The cycling pixels sit still (the bar's pulsing lights): their last box
-    // stays the patch's target on frames whose chunks all repeat.
-    scan.dynamicX0 = gSharpDynamicBox[0];
-    scan.dynamicY0 = gSharpDynamicBox[1];
-    scan.dynamicX1 = gSharpDynamicBox[2];
-    scan.dynamicY1 = gSharpDynamicBox[3];
-    const int chunkWidth = 8;
-    const int chunksPerRow = (width + chunkWidth - 1) / chunkWidth;
-    // The previous frame's rows are updated in place, chunk by chunk, only
-    // where they differ: an idle frame copies nothing.
-    const size_t indexBytes = static_cast<size_t>(indexPitch) * height;
-    const size_t chunkCount = static_cast<size_t>(chunksPerRow) * height;
-    if (gSharpPrevIndices.size() != indexBytes || gSharpPrevMask.size() != gSharpShownMask.size()
-        || gSharpPrevChunkHashes.size() != chunkCount) {
-        gSharpPrevIndices.assign(indices, indices + indexBytes);
-        gSharpPrevMask = gSharpShownMask;
-        gSharpPrevChunkHashes.assign(chunkCount, 0);
-        gSharpPrevValid = false;
-    }
-    // The static palette bytes this key covers; when neither they nor any
-    // chunk moved, the key is the previous frame's and the mixing is skipped.
-    unsigned char staticPalette[229 * 3] = {};
-    if (paletteRgb != nullptr) {
-        std::memcpy(staticPalette, paletteRgb, sizeof(staticPalette));
-    }
-    const bool paletteSame = gSharpPrevValid
-        && std::memcmp(staticPalette, gSharpPrevStaticPalette, sizeof(staticPalette)) == 0;
-    bool anyChunkChanged = !gSharpPrevValid || !paletteSame;
-    for (int y = 0; y < height; y++) {
-        const unsigned char* index = indices + static_cast<size_t>(y) * indexPitch;
-        unsigned char* prevIndex = gSharpPrevIndices.data() + static_cast<size_t>(y) * indexPitch;
-        const unsigned char* mask = gSharpShownMask.data() + static_cast<size_t>(y) * width;
-        unsigned char* prevMask = gSharpPrevMask.data() + static_cast<size_t>(y) * width;
-        // A row whose bytes all repeat reuses every chunk hash, as the chunk
-        // branches below would: two row compares instead of a chunk loop.
-        const bool rowExcluded = inCursorRow(gSharpCursorBox, y) || inCursorRow(gSharpPrevCursorBox, y);
-        if (gSharpPrevValid && !rowExcluded && std::memcmp(mask, prevMask, width) == 0
-            && std::memcmp(index, prevIndex, width) == 0) {
-            continue;
-        }
-        for (int chunk = 0; chunk < chunksPerRow; chunk++) {
-            const int x0 = chunk * chunkWidth;
-            const int count = std::min(chunkWidth, width - x0);
-            unsigned long long chunkHash;
-            // Cursor chunks are patched without changing their baseline.
-            const auto intersectsChunk = [&](const int* box) {
-                return inCursorRow(box, y) && x0 + count > box[0] && x0 <= box[2];
-            };
-            const bool excluded = intersectsChunk(gSharpCursorBox) || intersectsChunk(gSharpPrevCursorBox);
-            // Retain the last unpatched baseline. Once the cursor leaves,
-            // changed content is compared against it and invalidates the key.
-            if (excluded && gSharpPrevValid) continue;
-            const bool maskBytesSame = std::memcmp(mask + x0, prevMask + x0, count) == 0;
-            const bool indexBytesSame = std::memcmp(index + x0, prevIndex + x0, count) == 0;
-            const bool maskSame = !gSharpPrevValid || maskBytesSame;
-            bool allHidden = true;
-            for (int x = x0; allHidden && x < x0 + count; x++) allHidden = mask[x] == scene::kRoundedCorner;
-            if (allHidden && maskSame) {
-                // Rounded corners are always transparent.
-                chunkHash = gSharpPrevValid
-                    ? gSharpPrevChunkHashes[static_cast<size_t>(y) * chunksPerRow + chunk]
-                    : 1469598103934665603ull;
-            } else if (maskSame && gSharpPrevValid && indexBytesSame) {
-                chunkHash = gSharpPrevChunkHashes[static_cast<size_t>(y) * chunksPerRow + chunk];
-            } else {
-                anyChunkChanged = true;
-                chunkHash = sharpChunkHash(index + x0, mask + x0, count, x0, y, scan);
-            }
-            gSharpPrevChunkHashes[static_cast<size_t>(y) * chunksPerRow + chunk] = chunkHash;
-            if (!maskBytesSame) std::memcpy(prevMask + x0, mask + x0, count);
-            if (!indexBytesSame) std::memcpy(prevIndex + x0, index + x0, count);
-        }
-    }
-    std::memcpy(gSharpPrevStaticPalette, staticPalette, sizeof(gSharpPrevStaticPalette));
-    gSharpPrevValid = true;
-    // A hit uses the previous key. Only fold the chunk hashes when the
-    // result is needed, in the same row-major order as the scan above.
-    if (anyChunkChanged || !gSharpPrevStaticKeyValid) {
-        for (const auto chunkHash : gSharpPrevChunkHashes) {
-            hash = hash * 1099511628211ull ^ chunkHash;
-        }
-        scan.staticKey = hash * 1099511628211ull;
-    } else {
-        scan.staticKey = gSharpPrevStaticKey;
-    }
-    gSharpPrevStaticKey = scan.staticKey;
-    gSharpPrevStaticKeyValid = true;
-    gSharpDynamicBox[0] = scan.dynamicX0;
-    gSharpDynamicBox[1] = scan.dynamicY0;
-    gSharpDynamicBox[2] = scan.dynamicX1;
-    gSharpDynamicBox[3] = scan.dynamicY1;
-    return scan;
-}
+#endif
