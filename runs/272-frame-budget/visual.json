@@ -1,0 +1,34 @@
+[
+  {
+    "map": "newr2",
+    "elevation": 0,
+    "executable": "verified-rows.exe",
+    "width": 3440,
+    "height": 1440,
+    "rgba_sha256": "b647aa844312b533a4f79a368de83dd6b53659a38886aa3fbb1d0de088bd90ed"
+  },
+  {
+    "map": "newr2",
+    "elevation": 0,
+    "executable": "candidate-clean.exe",
+    "width": 3440,
+    "height": 1440,
+    "rgba_sha256": "b647aa844312b533a4f79a368de83dd6b53659a38886aa3fbb1d0de088bd90ed"
+  },
+  {
+    "map": "kladwtwn",
+    "elevation": 0,
+    "executable": "verified-rows.exe",
+    "width": 3440,
+    "height": 1440,
+    "rgba_sha256": "b67d34da5bad0fc67e71ecf5a43e1f201a8334dd75949822cb2a9731c7631854"
+  },
+  {
+    "map": "kladwtwn",
+    "elevation": 0,
+    "executable": "candidate-clean.exe",
+    "width": 3440,
+    "height": 1440,
+    "rgba_sha256": "b67d34da5bad0fc67e71ecf5a43e1f201a8334dd75949822cb2a9731c7631854"
+  }
+]

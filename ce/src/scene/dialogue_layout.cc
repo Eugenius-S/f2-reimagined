@@ -46,15 +46,28 @@ DialogueLayout layoutDialogueOptions(std::size_t optionCount, int top, int botto
     std::vector<DialogueOptionLayoutProbe> probes;
     probes.reserve(optionCount);
 
-    int baselineTop = top;
-    for (std::size_t index = 0; index < optionCount; index++) {
-        const int estimatedBottom = estimateBottom(index, baselineTop);
-        const bool accepted = estimatedBottom < bottom;
-        const int drawnBottom = accepted ? drawBottom(index, baselineTop) : baselineTop;
-        probes.push_back({ accepted, estimatedBottom, drawnBottom, baselineTop });
-        if (accepted) {
-            baselineTop = drawnBottom + 2;
+    const auto probeFit = [&](int gap) {
+        int acceptedCount = 0;
+        int baselineTop = top;
+        probes.clear();
+        for (std::size_t index = 0; index < optionCount; ++index) {
+            const int estimatedBottom = estimateBottom(index, baselineTop);
+            const bool accepted = estimatedBottom < bottom;
+            const int drawnBottom = accepted ? drawBottom(index, baselineTop) : baselineTop;
+            probes.push_back({ accepted, estimatedBottom, drawnBottom, baselineTop });
+            if (accepted) {
+                baselineTop = drawnBottom + gap;
+                ++acceptedCount;
+            }
         }
+        return acceptedCount;
+    };
+
+    const int acceptedCount = probeFit(2);
+    if (enabled && static_cast<std::size_t>(acceptedCount) < optionCount) {
+        // Keep the line pitch and reclaim gaps between choices before hiding a choice.
+        auto spaced = probes;
+        if (probeFit(0) == acceptedCount) probes.swap(spaced);
     }
 
     DialogueLayout layout;

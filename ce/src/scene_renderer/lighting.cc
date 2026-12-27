@@ -279,19 +279,21 @@ void destroyStaticLight()
 
 } // namespace internal
 
-void setStaticLight(int ambient, std::vector<int> hexLight, std::vector<float> hexColor,
-    std::vector<StaticPointLight> lights)
+void setStaticHexLight(const std::vector<int>& hexLight, std::vector<float> hexColor)
 {
-    const double newAmbient = std::clamp(ambient / kFullLight, 0.0, 1.0);
-    // 328: the ground bake's cache re-renders only when the light it bakes changed.
-    if (!gLightOn || newAmbient != gAmbient || lights != gLights
-        || hexLight != gHexLight || hexColor != gHexColor) {
-        gLightInputsChanged = true;
-    }
     if (hexLight != gHexLight || hexColor != gHexColor) {
-        gHexLight = std::move(hexLight);
+        gHexLight = hexLight;
         gHexColor = std::move(hexColor);
         gHexStale = true;
+        gLightInputsChanged = true;
+    }
+}
+
+void setStaticLight(int ambient, std::vector<StaticPointLight> lights)
+{
+    const double newAmbient = std::clamp(ambient / kFullLight, 0.0, 1.0);
+    if (!gLightOn || newAmbient != gAmbient || lights != gLights) {
+        gLightInputsChanged = true;
     }
     gLights = std::move(lights);
     gAmbient = newAmbient;

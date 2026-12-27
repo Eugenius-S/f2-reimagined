@@ -139,6 +139,36 @@ bool standingSpriteCard(const SpriteCardProjection& projection, const SpriteCard
     return std::isfinite(baseX) && std::isfinite(baseZ) && std::isfinite(z1);
 }
 
+bool projectSpriteOntoWall(const SpriteCardProjection& projection, const float plane[3], SpriteCardVertex corners[4],
+    bool closedShutter)
+{
+    // The exporter fits the jambs with parallel rays. A perspective eye here
+    // would shear the leaf as the game camera moves away from the doorway.
+    double ray[3];
+    if (!spriteTowardCamera(projection, ray)) return false;
+    const double nx = -std::sin(plane[1]);
+    const double nz = std::cos(plane[1]);
+    const double along = nx * ray[0] + nz * ray[2];
+    if (std::abs(along) < 1e-7) return false;
+    for (int index = 0; index < 4; index++) {
+        auto& corner = corners[index];
+        const double step = (nx * (plane[0] - corner.x) + nz * (plane[2] - corner.z)) / along;
+        corner.x += ray[0] * step;
+        corner.y += ray[1] * step;
+        corner.z += ray[2] * step;
+    }
+    // The shutter fills the diagonal between the lower left and upper right.
+    // Keep the lintel fixed and bring the closed sill down to the threshold.
+    if (closedShutter) {
+        const double sill = corners[1].y;
+        const double lintel = corners[3].y;
+        if (sill > 0 && sill < lintel * 0.2) {
+            for (int i = 0; i < 4; i++) corners[i].y = (corners[i].y - sill) * lintel / (lintel - sill);
+        }
+    }
+    return true;
+}
+
 bool flatSpriteCard(const SpriteCardProjection& projection, const SpriteCardArt& art, double height,
     SpriteCardVertex corners[4])
 {

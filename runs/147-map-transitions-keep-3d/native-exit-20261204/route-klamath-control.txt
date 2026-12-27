@@ -1,0 +1,7 @@
+waitms 9500
+move 557 176
+down 557 176
+waitms 150
+up 557 176
+waitms 2000
+snap

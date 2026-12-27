@@ -14,6 +14,7 @@ the hand list shapes/fixed_cards.json (FIXED_CARD) stays in the plane it was dra
 when the camera flies: it never turns to face it. Doors and gates stay live (they
 open), but on their wall's plane (PLANE: GL x, z of a point of it and dz
 the plane's direction, radians from +u toward +v) when the camera flies.
+FLY_PLANE uses the same coordinates but keeps the game's ordinary card lighting.
 Critters are not here: they live and die.
 """
 
@@ -24,7 +25,7 @@ import struct
 
 
 MAGIC = b"F2BK"
-VERSION = 7
+VERSION = 9
 HEADER = struct.Struct("<4sHHI")  # magic, version, header bytes, entries
 ENTRY = struct.Struct("<iIIfff")  # object tile, object fid, mode, du, dv, dz
 SKIP = 0
@@ -34,8 +35,11 @@ PLANE = 3
 FLY_FLAT = 4
 FLY_SKIP = 5  # a card a solid made by name stands for, but only in flight
 FIXED_CARD = 6  # a flat item's card (shapes/fixed_cards.json): it keeps its game-view plane, never turns to the camera
+FLY_PLANE = 7
+MODES = (SKIP, LIFT, FLAT, PLANE, FLY_FLAT, FLY_SKIP, FIXED_CARD, FLY_PLANE)
 NOCAST = 0x80000000  # mode's high bit: the object's cards throw no shadow (a plant's crown)
-MODE_MASK = 0x7FFFFFFF
+LOCAL_LIGHT = 0x40000000  # flight mesh uses the local lights even when replacing a live card
+MODE_MASK = 0x3FFFFFFF
 GL_MAP_OFFSET = 50.0  # GL x, z = u, v less this (wall_sidecar.py)
 LOW_HEIGHT = 20  # px: a card this low (and wider than tall) lies flat
 FLAT_TYPES = (0, 2)  # items, scenery (fid >> 24)
@@ -48,7 +52,13 @@ def _object(map_objects, serial, label):
     return map_objects[serial]
 
 
-def baked_objects(scene, map_objects, live_boards=frozenset(), fixed_frms=frozenset(), art_name=None):
+def glass_sheet(row, obj):
+    # CE's OBJECT_TRANS_GLASS under OBJECT_FLAG_0xFC000. Only the pane, never its solid frame.
+    return len(row) >= 11 and row[10] == 0 and getattr(obj, "flags", 0) & 0xFC000 == 0x20000
+
+
+def baked_objects(scene, map_objects, live_boards=frozenset(), fixed_frms=frozenset(), art_name=None, local_light=(),
+                  flight_parts=()):
     """Entries (tile, fid, mode, du, dv, dz). map_objects is the elevation's
     object list in map file order (the rows' serial numbers); live_boards are
     scene.boards rows the engine keeps drawing as cards (they animate); fixed_frms
@@ -61,7 +71,13 @@ def baked_objects(scene, map_objects, live_boards=frozenset(), fixed_frms=frozen
         if not isinstance(row, list) or len(row) < 9:
             raise ValueError(f"invalid wall {index} record")
         obj = _object(map_objects, row[8], f"wall {index}")
-        entries[(obj.tile, obj.fid)] = (SKIP, 0.0, 0.0, 0.0)
+        if glass_sheet(row, obj):
+            # Keep CE's live translucent draw and anchor it on the exported plane in flight.
+            ua, va, ub, vb = row[1:5]
+            entries[(obj.tile, obj.fid)] = (FLY_PLANE | NOCAST, ua - GL_MAP_OFFSET, va - GL_MAP_OFFSET,
+                                            math.atan2(vb - va, ub - ua))
+        else:
+            entries[(obj.tile, obj.fid)] = (SKIP, 0.0, 0.0, 0.0)
 
     boards = scene.get("boards") or []
     # Cards a solid stands for. Forms (tents, set pieces) are not drawn, so
@@ -71,6 +87,12 @@ def baked_objects(scene, map_objects, live_boards=frozenset(), fixed_frms=frozen
     forced = {row[3] for row in scene.get("props") or [] if len(row) > 14 and row[14] and row[3] >= 0}
     forced |= set(scene.get("flyBoards") or [])       # only the fly camera's solids stand for these
     replaced |= set(scene.get("flyBoards") or [])     # (a detail of a joined thing names no props row)
+    if scene.get("forms") and flight_parts:
+        # Anonymous group solids keep their cards in this game view. Only
+        # their matched flight mesh replaces those cards, even on tent maps.
+        joined = {i for i, row in enumerate(boards) if row[5] in flight_parts} - replaced
+        forced |= joined
+        replaced |= joined
     # A live card a fly-only solid stands for (a locker's closed box): the game's
     # view keeps the card, flight skips it for the solid. Other live boards keep
     # no entry: their cards draw and animate in both cameras, as they always did.
@@ -101,10 +123,20 @@ def baked_objects(scene, map_objects, live_boards=frozenset(), fixed_frms=frozen
             continue
         width, height = sprites[row[0]][3], sprites[row[0]][4]
         obj = _object(map_objects, row[5], f"board {index}")
-        if height <= LOW_HEIGHT and height < width and (int(obj.fid) >> 24) & 0xF in FLAT_TYPES:
+        kind = (int(obj.fid) >> 24) & 0xF
+        if kind not in FLAT_TYPES:
+            continue
+        if height <= LOW_HEIGHT and height < width:
             entries.setdefault((obj.tile, obj.fid), (FLY_FLAT, 0.0, 0.0, 0.0))
-        elif fixed_frms and art_name is not None and (int(obj.fid) >> 24) & 0xF in FLAT_TYPES                 and (art_name(obj.fid) or "").lower() in fixed_frms:
-            entries.setdefault((obj.tile, obj.fid), (FIXED_CARD, 0.0, 0.0, 0.0))
+        elif art_name is not None:
+            name = (art_name(obj.fid) or "").lower()
+            if kind == 2 and name == "sfroad11.frm" and (width, height) == (48, 56):
+                # A one-square railing along u. The post extends 4 px below the
+                # anchor at x=0, and a step along v at fixed screen x is 32 px.
+                entries.setdefault((obj.tile, obj.fid),
+                                   (FLY_PLANE, row[1] - GL_MAP_OFFSET, row[2] - GL_MAP_OFFSET + 4 / 32, 0.0))
+            elif name in fixed_frms:
+                entries.setdefault((obj.tile, obj.fid), (FIXED_CARD, 0.0, 0.0, 0.0))
     for index, row in enumerate(scene.get("doors") or []):
         if not isinstance(row, list) or len(row) < 9:
             raise ValueError(f"invalid door {index} record")
@@ -130,6 +162,11 @@ def baked_objects(scene, map_objects, live_boards=frozenset(), fixed_frms=frozen
         key = (obj.tile, obj.fid)
         if key in entries:
             entries[key] = (entries[key][0] | NOCAST,) + entries[key][1:]
+    for serial in local_light:
+        obj = _object(map_objects, serial, "locally lit mesh")
+        key = (obj.tile, obj.fid)
+        mode, *offset = entries[key]
+        entries[key] = (mode | LOCAL_LIGHT, *offset)
     return sorted((tile, fid, *rest) for (tile, fid), rest in entries.items())
 
 
@@ -143,7 +180,7 @@ def encode_baked_sidecar(entries):
             raise ValueError(f"baked object tile {tile} is outside the hex grid")
         if not 0 <= fid <= 0xFFFFFFFF:
             raise ValueError(f"baked object fid {fid} is out of range")
-        if (mode & MODE_MASK) not in (SKIP, LIFT, FLAT, PLANE, FLY_FLAT, FLY_SKIP, FIXED_CARD):
+        if (mode & MODE_MASK) not in MODES:
             raise ValueError(f"baked object mode {mode} is unknown")
         payload.extend(ENTRY.pack(tile, fid, mode, du, dv, dz))
     return bytes(payload)
@@ -160,6 +197,6 @@ def decode_baked_sidecar(payload):
     entries = [ENTRY.unpack_from(payload, HEADER.size + index * ENTRY.size) for index in range(count)]
     if any(not 0 <= entry[0] < 200 * 200 for entry in entries):
         raise ValueError("baked sidecar names a tile outside the hex grid")
-    if any((entry[2] & MODE_MASK) not in (SKIP, LIFT, FLAT, PLANE, FLY_FLAT, FLY_SKIP, FIXED_CARD) for entry in entries):
+    if any((entry[2] & MODE_MASK) not in MODES for entry in entries):
         raise ValueError("baked sidecar has an unknown mode")
     return entries

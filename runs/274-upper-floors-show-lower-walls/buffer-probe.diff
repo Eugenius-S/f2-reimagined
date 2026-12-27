@@ -1,0 +1,20 @@
+diff --git a/ce/src/tile.cc b/ce/src/tile.cc
+index ad55c641e..1fc4e75f1 100644
+--- a/ce/src/tile.cc
++++ b/ce/src/tile.cc
+@@ -7,0 +8,2 @@
++#include <cstdio>
++#include <cstdlib>
+@@ -789,0 +792,12 @@ static void tileRefreshGame(Rect* rect, MapElevation elevation)
++    const char* probe = std::getenv("F2R_274_BUFFER_PROBE");
++    if (probe != nullptr && elevation == ELEVATION_SECOND) {
++        const bool forceClear = probe[0] == '1';
++        std::printf("F2R274 e=%d center=%d clear=%d forced=%d rect=%d,%d,%d,%d authored=%d visible=%d,%d,%d,%d ambient=%d centerLight=%d\n",
++            static_cast<int>(elevation), gCenterTile, didClear, forceClear,
++            rectToUpdate.left, rectToUpdate.top, rectToUpdate.right, rectToUpdate.bottom,
++            hasVisArea, hasVisArea ? visArea.left : 0, hasVisArea ? visArea.top : 0,
++            hasVisArea ? visArea.right : 0, hasVisArea ? visArea.bottom : 0,
++            lightGetAmbientIntensity(), lightGetTileIntensity(elevation, gCenterTile));
++        didClear = didClear || forceClear;
++    }
++

@@ -709,6 +709,9 @@ class SceneBuilder:
                 self.props[n] = cut
             elif cut != row:
                 row[15], cut[15] = 2, 1
+                if n in self.prop_sheets:
+                    self.prop_sheets[len(self.props)] = self.prop_sheets[n]
+                self.prop_members.append(self.prop_members[n])
                 self.props.append(cut)
 
     def solid_of(self, index, left, top, force=False, allow_lid=False):
@@ -812,6 +815,10 @@ class SceneBuilder:
         views keep the cards: there a solid is only drawn over its own card.
         """
         self.props, self.rests, self.lifts, self.casts = [], [], [], []
+        # Keep the exact source objects through grouping and keep_apart copies.
+        self.prop_members, self.rest_members = [], {}
+        self.solid_members, self.occupied_tops = [], {}
+        self.prop_sheets = {}  # A single panel has no board. Retain its wall row for flight replacements.
         self.fly_decals = set()
         self.hidden, self.hidden_sheets = [], []        # boards / walls that first person does not draw
         self.blocks, self.posts, self.prop_blobs = [], [], []
@@ -971,6 +978,7 @@ class SceneBuilder:
                 bx, by = int(round(base[0])), int(round(base[1]))
                 self.rests.append([self.cropped(window * mask[..., None], shape.left - bx, shape.top - by)] + _round((cu, cv, z, top)) + [seen])
 
+            members = tuple(self.serial[id(piece.obj)] for piece in group)
             props_start, rests_start = len(self.props), len(self.rests)
             round_ = fit.kind == "drum"
             if round_:
@@ -984,6 +992,8 @@ class SceneBuilder:
                 rest(below, (fit.centre[0], fit.centre[1] + fit.z1 * proj.HPX), 0.0, fit.z0)    # solid; it reaches it
             # A thing of several pieces keeps its own depth (board -1), unless all but one are details
             # of that one (a bed's rail): then it is that piece's thing and takes its card's depth.
+            for index in range(rests_start, len(self.rests)):
+                self.rest_members[index] = members
             main = first if len(group) == 1 else props.lead(group)
             board = main.board if main is not None and main.board is not None else -1
             for (pu, pv), a, b, z0, z1, wall_u, wall_v in parts:
@@ -998,6 +1008,9 @@ class SceneBuilder:
                     self.fly_sprites.add(back)      # (125) only the away faces sample it, and the
                                                     # game's camera culls away faces - so the sprite
                                                     # pins to the fly page whatever the row's seen
+                if len(group) == 1 and first.sheet is not None:
+                    self.prop_sheets[len(self.props)] = first.sheet
+                self.prop_members.append(members)
                 self.props.append(row)
                 things.append(thing)
                 half = (radius, radius) if round_ else (a / 2, b / 2)
@@ -1005,6 +1018,7 @@ class SceneBuilder:
                 if seen == 1 and not animating:         # the game's view and the player go by the pieces apart
                     continue
                 if not forced:                          # a solid by name lifts nothing: the game's view keeps its cards
+                    self.solid_members.append(members)
                     solids.append((round_, u + pu, v + pv, half, z1))
                 if forced:
                     if first.board is not None:         # a sheet piece has no card to mark
@@ -1093,11 +1107,13 @@ class SceneBuilder:
             if piece.board is None or piece.board in hidden or not piece.stands or not obj.flags & mapfile.OBJECT_NO_BLOCK:
                 continue
             u, v = self.anchor(obj)
-            for round_, cu, cv, half, z1 in solids:
+            for index, (round_, cu, cv, half, z1) in enumerate(solids):
                 on = math.hypot(u - cu, v - cv) <= half[0] if round_ else \
                     abs(u - cu) <= half[0] + ON_TOP and abs(v - cv) <= half[1] + ON_TOP
                 if on:                                  # the same pixels, but z1 up: that much nearer to the camera
                     self.lifts.append([piece.board] + _round(proj.delta_to_ground(0, z1 * proj.HPX) + (z1,)))
+                    for serial in self.solid_members[index]:
+                        self.occupied_tops.setdefault(serial, set()).add(z1)
                     fly_hidden.discard(piece.board)
                     break
 
@@ -1341,6 +1357,18 @@ class SceneBuilder:
             | {row[0] for row in self.casts} \
             | {index for row in self.shadows for index in row[1:3]} \
             | {row[0] for row in self.props} | {row[0] for row in self.rests}
+        # Facade panels can lose texels beneath the roof or another panel. Keep the original
+        # frame on the flight page for the fold, without repacking the game's wall pictures.
+        self.facade_art = {}
+        for obj, frm, _, _ in self.things:
+            if obj.obj_type != ids.OBJ_TYPE_SCENERY or frm.frame_count != 1:
+                continue
+            name = (self.gf.art.name(obj.fid) or "").lower()
+            if re.fullmatch(r"vc(?:wind(?:0[1-9]|1[0-2])|corn0[1-6])\.frm", name):
+                sprite = self.frame_sprite(frm, obj.rotation, 0, obj.x, obj.y)
+                self.facade_art[self.serial[id(obj)]] = (name, sprite)
+                if sprite not in rows_sprites:
+                    self.fly_sprites.add(sprite)
         others_images = {self.sprites[i][0] for i in rows_sprites - self.fly_sprites}
         fly_images = {self.sprites[i][0] for i in self.fly_sprites}
         self.atlas.pack(pinned=fly_images - others_images)

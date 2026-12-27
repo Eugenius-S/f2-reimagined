@@ -73,3 +73,5 @@ Putting any of it into the game; other characters; the full animation set.
 ## Log
 
 - 2026-11-08 claude: cut at the owner's request.
+
+- 2026-12-27 GPT Main — The [frame manifest and trial prompts](https://github.com/Eugenius-S/f2-reimagined/tree/d926df03fb61c019de5b31e94aae4f8894c938dd/runs/230-hd-sprite-trial-2) in #418 describe 14 positions and anchor offsets. The paths in that manifest are staging names. The trial did not pass pose, foot placement and silhouette review. No replacement game sprites were accepted.

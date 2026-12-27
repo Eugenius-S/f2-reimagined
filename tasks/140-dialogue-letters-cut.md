@@ -5,8 +5,8 @@ milestone: M1
 status: blocked
 owner: any
 suggested: any
-priority: normal
-tier: 3
+priority: high
+tier: 2
 claude-only: no
 user-check: yes
 depends-on: []
@@ -124,3 +124,5 @@ claimed.
 Done: rebased the existing branch on current `origin/main` (`f2ef1236`). The two latest answer-hover attempts still do not expose the selected reply in the screen buffer, so there is no valid after-frame for the owner's clipping report. The older dialog, message and character captures do not reproduce that reported state. Task 140 remains incomplete; the claim is released, and PR #206 stays draft.
 Next: resume only when the dialogue fixture can expose and capture the actual selected answer text, then produce the required matched English and Russian crops.
 Check: the last Release build and CTest passed 20/20 before rebase. The rebased PR CI will validate the current SHA; no more runtime retries are made under the two-failure limit.
+
+- 2026-12-27 GPT Main — The [earlier hover experiment](https://github.com/Eugenius-S/f2-reimagined/blob/1cbf6a13f036a09a83e9daa84ee304efdcb52563/tasks/140-dialogue-letters-cut.md) in #424 did not save the requested highlighted answer. #501 now captures seven answer rectangles. The cursor diagnostic can still target the speaker text instead of an answer. Keep the letter and hover checks distinct. Do not use a cursor pass alone as a clipping verdict.

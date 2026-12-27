@@ -1,0 +1,1204 @@
+{
+  "runs": {
+    "bark-base-russian-1920-x2": [
+      {
+        "ce_commit": "a101cb626",
+        "exe_sha256": "0db7835d303ad475d92394c6262c38090f69657f7530269423c0ed8babab2d1c",
+        "snapshot_run": "6d6637710de54ecfa4e1219a57cbd90c",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 2,
+          "glyphs": 54,
+          "restored_pixels": 1501,
+          "prepare_ms": 2.088
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "devhero-20261205-074221-000.png",
+        "image_sha256": "f43d74394fd4bad360df5a85e46d71b231f63c39fa08d2fea278d2ba1a2dde10",
+        "sidecar": "devshot-20261205-074221-000.json",
+        "sidecar_sha256": "bc9500232777a7722b3f275b73a6853edb649bd27ed817acddf7e3b226de6921"
+      },
+      {
+        "ce_commit": "a101cb626",
+        "exe_sha256": "0db7835d303ad475d92394c6262c38090f69657f7530269423c0ed8babab2d1c",
+        "snapshot_run": "6d6637710de54ecfa4e1219a57cbd90c",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 2,
+          "glyphs": 43,
+          "restored_pixels": 1032,
+          "prepare_ms": 1.932
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "devhero-20261205-074221-001.png",
+        "image_sha256": "2d2c2f3d71f3ece33f762bcdf4371fe9d54310e2931cf33de2f1264827b88f0c",
+        "sidecar": "devshot-20261205-074221-001.json",
+        "sidecar_sha256": "ffdddea71601a6cc6b9a502a585f3dea8de06ff8b3709064017981b73ac73f58"
+      },
+      {
+        "ce_commit": "a101cb626",
+        "exe_sha256": "0db7835d303ad475d92394c6262c38090f69657f7530269423c0ed8babab2d1c",
+        "snapshot_run": "6d6637710de54ecfa4e1219a57cbd90c",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 2,
+          "glyphs": 51,
+          "restored_pixels": 1397,
+          "prepare_ms": 1.91
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "devhero-20261205-074226-000.png",
+        "image_sha256": "bf5850dcee5fec3d0e0a717d7e1e7b190259cf9bfd03fb61bb97a188db53be0a",
+        "sidecar": "devshot-20261205-074226-000.json",
+        "sidecar_sha256": "f9cb452eabe5d483abe32c06b81ab9fe8ee7918879b7ce4df0e8c230ee23706c"
+      }
+    ],
+    "bark-candidate-russian-1920-x2": [
+      {
+        "ce_commit": "4044626f5",
+        "exe_sha256": "99e5375106e01d7c6f116bd59a7786eebf0ad9ee2ead49d3e909304456c3dc0c",
+        "snapshot_run": "e7647a1d70da4770969df71a2a521298",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 3,
+          "glyphs": 67,
+          "restored_pixels": 2104,
+          "prepare_ms": 2.323
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "devhero-20261205-074304-000.png",
+        "image_sha256": "a3dd127f05fa600235fbe9e56cfef441c784c24c5ed475482ce5a5bb17bda2a5",
+        "sidecar": "devshot-20261205-074304-000.json",
+        "sidecar_sha256": "1d7ee65c104c74f0d0c4bcfbd35d34299bd5835a6163bdfcff47015b2716db59"
+      },
+      {
+        "ce_commit": "4044626f5",
+        "exe_sha256": "99e5375106e01d7c6f116bd59a7786eebf0ad9ee2ead49d3e909304456c3dc0c",
+        "snapshot_run": "e7647a1d70da4770969df71a2a521298",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 3,
+          "glyphs": 56,
+          "restored_pixels": 1635,
+          "prepare_ms": 2.245
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "devhero-20261205-074304-001.png",
+        "image_sha256": "e46117daf28e430744cd86b6aeda7baf4e43c7fcbc4eba22d3a3cdcb7d798f72",
+        "sidecar": "devshot-20261205-074304-001.json",
+        "sidecar_sha256": "44a13f48246d1ddb1c406ad424b0144c3775e4b667d69fffa9c84cade8a70732"
+      },
+      {
+        "ce_commit": "4044626f5",
+        "exe_sha256": "99e5375106e01d7c6f116bd59a7786eebf0ad9ee2ead49d3e909304456c3dc0c",
+        "snapshot_run": "e7647a1d70da4770969df71a2a521298",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 1,
+          "glyphs": 38,
+          "restored_pixels": 794,
+          "prepare_ms": 1.469
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "devhero-20261205-074309-000.png",
+        "image_sha256": "28703146c893bd5ba3d331630383666b695e145ae56ffe5e54efdd7f0cb6b015",
+        "sidecar": "devshot-20261205-074309-000.json",
+        "sidecar_sha256": "ac9ca70cee4c0a34a841ca4b70dbcf563de47b763542c0f3b32170c69bd1ca24"
+      }
+    ],
+    "classic-base-english-1920-x2": [
+      {
+        "ce_commit": "a101cb626",
+        "exe_sha256": "0db7835d303ad475d92394c6262c38090f69657f7530269423c0ed8babab2d1c",
+        "snapshot_run": "df11cd46350c4a19b5d6c2a7783404df",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": false,
+          "active": false,
+          "drawn": false,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "c4ba2dcac4e3900e5e7131fbf01d5c930a2ce3452a9d7b5ae5b3041db436d070",
+        "sidecar": "devshot-20261205-074152.json",
+        "sidecar_sha256": "c041e3684b7daf8815170a03a890823acd6bec49017520818927d6f52840c77b"
+      }
+    ],
+    "classic-base-russian-1720-x1": [
+      {
+        "ce_commit": "a101cb626",
+        "exe_sha256": "0db7835d303ad475d92394c6262c38090f69657f7530269423c0ed8babab2d1c",
+        "snapshot_run": "f2e350305f55475e83cdbe13b0583c67",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": false,
+          "active": false,
+          "drawn": false,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "38a8fec144dd470722f73062d14a282d572f1f4b9674aa63eb49d4e65d34c252",
+        "sidecar": "devshot-20261205-074202.json",
+        "sidecar_sha256": "5741e915fa9c3108cf46cb4f8abe44c41150639aa5c1ee8224058a5862f8348a"
+      }
+    ],
+    "classic-candidate-english-1920-x2": [
+      {
+        "ce_commit": "4044626f5",
+        "exe_sha256": "99e5375106e01d7c6f116bd59a7786eebf0ad9ee2ead49d3e909304456c3dc0c",
+        "snapshot_run": "09bd5cc0c9e74f44946ee11655b97b09",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": false,
+          "active": false,
+          "drawn": false,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "c4ba2dcac4e3900e5e7131fbf01d5c930a2ce3452a9d7b5ae5b3041db436d070",
+        "sidecar": "devshot-20261205-074235.json",
+        "sidecar_sha256": "7e49a90568cb887d735cb78796022d0d07d7a7341ef8d49107ab3db01f07666f"
+      }
+    ],
+    "classic-candidate-russian-1720-x1": [
+      {
+        "ce_commit": "4044626f5",
+        "exe_sha256": "99e5375106e01d7c6f116bd59a7786eebf0ad9ee2ead49d3e909304456c3dc0c",
+        "snapshot_run": "3f39a3ea333745ca8faa86edf05ddb7a",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": false,
+          "active": false,
+          "drawn": false,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "38a8fec144dd470722f73062d14a282d572f1f4b9674aa63eb49d4e65d34c252",
+        "sidecar": "devshot-20261205-074244.json",
+        "sidecar_sha256": "b1d7761cda048d5901af33488f165e394c0811ae0d25f4bfdca5b08c1d2bc2e0"
+      }
+    ],
+    "hud-log-base-english-1720-x1": [
+      {
+        "ce_commit": "a101cb626",
+        "exe_sha256": "0db7835d303ad475d92394c6262c38090f69657f7530269423c0ed8babab2d1c",
+        "snapshot_run": "8e90c8a915e6432a8deefe00e6bc8954",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 4,
+          "glyphs": 67,
+          "restored_pixels": 1358,
+          "prepare_ms": 2.502
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "d598aefa3efa1acd332df5dff0292e404d77010dee42049e47e44bed02445948",
+        "sidecar": "devshot-20261205-074840.json",
+        "sidecar_sha256": "c85a0857818989940635c25a399e64ec759f0f3a1d61217125e2d80c265e6829"
+      }
+    ],
+    "hud-log-base-english-1920-x2": [
+      {
+        "ce_commit": "a101cb626",
+        "exe_sha256": "0db7835d303ad475d92394c6262c38090f69657f7530269423c0ed8babab2d1c",
+        "snapshot_run": "41d084a7d5044f8a9ad2e67842edf47d",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 4,
+          "glyphs": 67,
+          "restored_pixels": 1358,
+          "prepare_ms": 1.704
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "0f8cde3490ca8c8893047d042e7339a1de8cf798804c3493dd06ccf5033b0aee",
+        "sidecar": "devshot-20261205-074849.json",
+        "sidecar_sha256": "85586f60a8610082f895c17ed9d244c27fec0fa5f081f4082254cd510801aa2b"
+      }
+    ],
+    "hud-log-base-english-3440-x2": [
+      {
+        "ce_commit": "a101cb626",
+        "exe_sha256": "0db7835d303ad475d92394c6262c38090f69657f7530269423c0ed8babab2d1c",
+        "snapshot_run": "eba7785289b84f7c8cdae6a11217cb48",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 6,
+          "glyphs": 89,
+          "restored_pixels": 2244,
+          "prepare_ms": 4.649
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "19d2367dbcf6e66185eed5ec14984b19acdffaabd47fb2ef22ec08d536bf1fd3",
+        "sidecar": "devshot-20261205-074859.json",
+        "sidecar_sha256": "9044c7cf651e89a00c81b215d953762d336191f3d09ef624ba58cf5b9f2cc7f6"
+      }
+    ],
+    "hud-log-base-english-960-x1": [
+      {
+        "ce_commit": "a101cb626",
+        "exe_sha256": "0db7835d303ad475d92394c6262c38090f69657f7530269423c0ed8babab2d1c",
+        "snapshot_run": "4a25575f73394d578c38aa9b9f772722",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 5,
+          "glyphs": 78,
+          "restored_pixels": 1801,
+          "prepare_ms": 1.073
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "375f2e85db3b1d7f397871d365d1d9c6c2724c0883743efc5d63d12236a0edb4",
+        "sidecar": "devshot-20261205-074831.json",
+        "sidecar_sha256": "d860f5b6b7bcc44fce71029f40f934de5bc8ecb0697c5d8de46f94489bec31ac"
+      }
+    ],
+    "hud-log-base-russian-1720-x1": [
+      {
+        "ce_commit": "a101cb626",
+        "exe_sha256": "0db7835d303ad475d92394c6262c38090f69657f7530269423c0ed8babab2d1c",
+        "snapshot_run": "8106a473d40146c4b51f5b877cefac61",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 5,
+          "glyphs": 104,
+          "restored_pixels": 2489,
+          "prepare_ms": 2.669
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "cb29dea484ec8437355daa4692b91105980627632d5394239281dc1b1843d95c",
+        "sidecar": "devshot-20261205-074918.json",
+        "sidecar_sha256": "26a7018451f7f25b34bc7d9f800de53cce1ee4dbfa8e1cd0cae305b4c565cf70"
+      }
+    ],
+    "hud-log-base-russian-1920-x2": [
+      {
+        "ce_commit": "a101cb626",
+        "exe_sha256": "0db7835d303ad475d92394c6262c38090f69657f7530269423c0ed8babab2d1c",
+        "snapshot_run": "48e9d877885f486eb8fca8ea8991f39e",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 5,
+          "glyphs": 104,
+          "restored_pixels": 2489,
+          "prepare_ms": 2.039
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "717d1f8e68280c77d633d3a6432634c4d04d81da42ca53472ec6937e304c5e3f",
+        "sidecar": "devshot-20261205-074927.json",
+        "sidecar_sha256": "b5ca265b0cc91a2e518f6f7640e40649ec968a42d9099503d1f3346a06e3784d"
+      }
+    ],
+    "hud-log-base-russian-3440-x2": [
+      {
+        "ce_commit": "a101cb626",
+        "exe_sha256": "0db7835d303ad475d92394c6262c38090f69657f7530269423c0ed8babab2d1c",
+        "snapshot_run": "0218cfd8ea3644f2be700f849d8f0840",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 4,
+          "glyphs": 91,
+          "restored_pixels": 1886,
+          "prepare_ms": 5.471
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "f639d693cdc58ab018994ca40bfc4456db55f744eae8721a8ab3a8df30803248",
+        "sidecar": "devshot-20261205-074936.json",
+        "sidecar_sha256": "61900cb8e9263a0e1f204f49bba5696c64da99b5cb8eb9dd5d24230ca09c39a0"
+      }
+    ],
+    "hud-log-base-russian-960-x1": [
+      {
+        "ce_commit": "a101cb626",
+        "exe_sha256": "0db7835d303ad475d92394c6262c38090f69657f7530269423c0ed8babab2d1c",
+        "snapshot_run": "fcc97523bee0454594ca3f587c060ae6",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 5,
+          "glyphs": 104,
+          "restored_pixels": 2489,
+          "prepare_ms": 1.393
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "8e6106305612d7acf4d8b2b20e473cb0c36094138299091f4fc65e89bf2572fd",
+        "sidecar": "devshot-20261205-074909.json",
+        "sidecar_sha256": "12a564e2b4145b3ef80879721f75143873d72836fc18d4e325801e17b59f0917"
+      }
+    ],
+    "hud-log-candidate-english-1720-x1": [
+      {
+        "ce_commit": "4044626f5",
+        "exe_sha256": "99e5375106e01d7c6f116bd59a7786eebf0ad9ee2ead49d3e909304456c3dc0c",
+        "snapshot_run": "bab5671bc68043738c6d2565a00346a9",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 5,
+          "glyphs": 78,
+          "restored_pixels": 1801,
+          "prepare_ms": 2.2
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "b080506739555b373971cd9c472b0ae74eaac646d465e6b2ac43e0e48bae6c02",
+        "sidecar": "devshot-20261205-074327.json",
+        "sidecar_sha256": "33af28832e3a9765f9d827bc9cc98a8e6e0d5493c5edefb196f79ba85e3855b2"
+      }
+    ],
+    "hud-log-candidate-english-1920-x2": [
+      {
+        "ce_commit": "4044626f5",
+        "exe_sha256": "99e5375106e01d7c6f116bd59a7786eebf0ad9ee2ead49d3e909304456c3dc0c",
+        "snapshot_run": "7218bf6deb3f4185856d80bfe2b37e45",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 5,
+          "glyphs": 78,
+          "restored_pixels": 1801,
+          "prepare_ms": 2.069
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "2b6cecb5c1b7e9b6058d34a056bd071d2d8f3daa103df06ca5b3c11ed0eaf5cf",
+        "sidecar": "devshot-20261205-074336.json",
+        "sidecar_sha256": "5554315ba3477967ca8bbc2c85330c547c917353de834236efd290b517e63e0c"
+      }
+    ],
+    "hud-log-candidate-english-3440-x2": [
+      {
+        "ce_commit": "4044626f5",
+        "exe_sha256": "99e5375106e01d7c6f116bd59a7786eebf0ad9ee2ead49d3e909304456c3dc0c",
+        "snapshot_run": "aef41c1b20774083a6ea294bef914509",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 5,
+          "glyphs": 78,
+          "restored_pixels": 1801,
+          "prepare_ms": 4.337
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "49b7541610e9ff070924d221106ec43695506ca01a68dde8ee17f3a901c0d476",
+        "sidecar": "devshot-20261205-074346.json",
+        "sidecar_sha256": "2d1db61dd5c8121bbaadf73bc78e3233e0df35477051909ebfb8eb5d301b6e3a"
+      }
+    ],
+    "hud-log-candidate-english-960-x1": [
+      {
+        "ce_commit": "4044626f5",
+        "exe_sha256": "99e5375106e01d7c6f116bd59a7786eebf0ad9ee2ead49d3e909304456c3dc0c",
+        "snapshot_run": "45f3421f541c4c4891d2457d46cfc2e4",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 6,
+          "glyphs": 89,
+          "restored_pixels": 2244,
+          "prepare_ms": 1.603
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "8e9890c48bb3a0a63d60d05a9c74b4d208438f788cf49c7aaa1cb4c73ba7b2a9",
+        "sidecar": "devshot-20261205-074318.json",
+        "sidecar_sha256": "ea3cdcd564da92e61b7121a48669ec07c9096ef374b66e6c005a848a35ef9413"
+      }
+    ],
+    "hud-log-candidate-russian-1720-x1": [
+      {
+        "ce_commit": "4044626f5",
+        "exe_sha256": "99e5375106e01d7c6f116bd59a7786eebf0ad9ee2ead49d3e909304456c3dc0c",
+        "snapshot_run": "56b3314ec91241bc8057c46b92465201",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 4,
+          "glyphs": 91,
+          "restored_pixels": 1886,
+          "prepare_ms": 2.19
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "5572bea178293c9c1cd0b6a0e0c5d2776ba48819ff82373284ed20dfd26cd6f5",
+        "sidecar": "devshot-20261205-074404.json",
+        "sidecar_sha256": "774474fdf441372c66fde8e3eee4a1543add9d330f5b30f1dcf327f9372acecd"
+      }
+    ],
+    "hud-log-candidate-russian-1920-x2": [
+      {
+        "ce_commit": "4044626f5",
+        "exe_sha256": "99e5375106e01d7c6f116bd59a7786eebf0ad9ee2ead49d3e909304456c3dc0c",
+        "snapshot_run": "bca0cd19403f445985a268e816b4bdb2",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 4,
+          "glyphs": 91,
+          "restored_pixels": 1886,
+          "prepare_ms": 1.773
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "395f58f2f76998455f0197b41314d693fd178dd943a5644ece1b010d4ce7cf4e",
+        "sidecar": "devshot-20261205-074414.json",
+        "sidecar_sha256": "2914f5e77f4a79fbf980849b692df2b694b3b1ca84a90a77ec1655a220e3ca1c"
+      }
+    ],
+    "hud-log-candidate-russian-3440-x2": [
+      {
+        "ce_commit": "4044626f5",
+        "exe_sha256": "99e5375106e01d7c6f116bd59a7786eebf0ad9ee2ead49d3e909304456c3dc0c",
+        "snapshot_run": "2325193017a84f86b7fa137697717daa",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 4,
+          "glyphs": 91,
+          "restored_pixels": 1886,
+          "prepare_ms": 4.278
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "f639d693cdc58ab018994ca40bfc4456db55f744eae8721a8ab3a8df30803248",
+        "sidecar": "devshot-20261205-074423.json",
+        "sidecar_sha256": "ebb2cfa5b9df613548ea3473357e456137699fa03da55f5ee1164278e45dbb3a"
+      }
+    ],
+    "hud-log-candidate-russian-960-x1": [
+      {
+        "ce_commit": "4044626f5",
+        "exe_sha256": "99e5375106e01d7c6f116bd59a7786eebf0ad9ee2ead49d3e909304456c3dc0c",
+        "snapshot_run": "4cf49773bda744799abcae4d5e941acd",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "off",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 4,
+          "glyphs": 91,
+          "restored_pixels": 1886,
+          "prepare_ms": 0.965
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": []
+        },
+        "image": "scr00000.png",
+        "image_sha256": "bd5866a0c9fb79132ae8bc70bc78ff14a53c7fc3959745483a878c731adb247b",
+        "sidecar": "devshot-20261205-074355.json",
+        "sidecar_sha256": "3fa17b400aaff1e9b8ea1ad2bed643d6346a275939ddbec408d9a39cf081173c"
+      }
+    ],
+    "off-dialog-base-english-1920-x2": [
+      {
+        "ce_commit": "a101cb626",
+        "exe_sha256": "0db7835d303ad475d92394c6262c38090f69657f7530269423c0ed8babab2d1c",
+        "snapshot_run": "0bfc7320d0f549938eb4756d4623fd4a",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "presented-frame",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": false,
+          "active": false,
+          "drawn": false,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": [
+            {
+              "index": 0,
+              "text_top": 5,
+              "text_bottom": 25,
+              "wrapped": true,
+              "rect": [
+                289,
+                365,
+                668,
+                388
+              ]
+            },
+            {
+              "index": 1,
+              "text_top": 27,
+              "text_bottom": 37,
+              "wrapped": false,
+              "rect": [
+                289,
+                392,
+                668,
+                400
+              ]
+            },
+            {
+              "index": 2,
+              "text_top": 39,
+              "text_bottom": 49,
+              "wrapped": false,
+              "rect": [
+                289,
+                404,
+                668,
+                412
+              ]
+            },
+            {
+              "index": 3,
+              "text_top": 51,
+              "text_bottom": 61,
+              "wrapped": false,
+              "rect": [
+                289,
+                416,
+                668,
+                424
+              ]
+            },
+            {
+              "index": 4,
+              "text_top": 63,
+              "text_bottom": 73,
+              "wrapped": false,
+              "rect": [
+                289,
+                428,
+                668,
+                436
+              ]
+            },
+            {
+              "index": 5,
+              "text_top": 75,
+              "text_bottom": 85,
+              "wrapped": false,
+              "rect": [
+                289,
+                440,
+                668,
+                448
+              ]
+            },
+            {
+              "index": 6,
+              "text_top": 87,
+              "text_bottom": 97,
+              "wrapped": false,
+              "rect": [
+                289,
+                452,
+                668,
+                460
+              ]
+            }
+          ]
+        },
+        "image": "scr00000.png",
+        "image_sha256": "f197d0b2179de53251c9b931b007a6e19ceff4b5e689bd3426d6d45684f1f146",
+        "sidecar": "devshot-20261205-074212.json",
+        "sidecar_sha256": "03132863a1b66db1355b35dee1f66ce2adccabdc396c633203e72beb5cf75f7e"
+      }
+    ],
+    "off-dialog-candidate-english-1920-x2": [
+      {
+        "ce_commit": "4044626f5",
+        "exe_sha256": "99e5375106e01d7c6f116bd59a7786eebf0ad9ee2ead49d3e909304456c3dc0c",
+        "snapshot_run": "3cc909ca4cab494ca98cd87c2b0e5da6",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "presented-frame",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": false,
+          "active": false,
+          "drawn": false,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "dialogue_answers": {
+          "coordinate_space": "logical",
+          "items": [
+            {
+              "index": 0,
+              "text_top": 5,
+              "text_bottom": 25,
+              "wrapped": true,
+              "rect": [
+                289,
+                365,
+                668,
+                388
+              ]
+            },
+            {
+              "index": 1,
+              "text_top": 27,
+              "text_bottom": 37,
+              "wrapped": false,
+              "rect": [
+                289,
+                392,
+                668,
+                400
+              ]
+            },
+            {
+              "index": 2,
+              "text_top": 39,
+              "text_bottom": 49,
+              "wrapped": false,
+              "rect": [
+                289,
+                404,
+                668,
+                412
+              ]
+            },
+            {
+              "index": 3,
+              "text_top": 51,
+              "text_bottom": 61,
+              "wrapped": false,
+              "rect": [
+                289,
+                416,
+                668,
+                424
+              ]
+            },
+            {
+              "index": 4,
+              "text_top": 63,
+              "text_bottom": 73,
+              "wrapped": false,
+              "rect": [
+                289,
+                428,
+                668,
+                436
+              ]
+            },
+            {
+              "index": 5,
+              "text_top": 75,
+              "text_bottom": 85,
+              "wrapped": false,
+              "rect": [
+                289,
+                440,
+                668,
+                448
+              ]
+            },
+            {
+              "index": 6,
+              "text_top": 87,
+              "text_bottom": 97,
+              "wrapped": false,
+              "rect": [
+                289,
+                452,
+                668,
+                460
+              ]
+            }
+          ]
+        },
+        "image": "scr00000.png",
+        "image_sha256": "e50ea13d5d802df18076b0f46bf98733379a30efe37a5bc77d185f1b61a259d5",
+        "sidecar": "devshot-20261205-074255.json",
+        "sidecar_sha256": "f3a31d745b537e6e9017470ad11f9ac2a089583fcda7a06f7d231f2ae73e297b"
+      }
+    ]
+  },
+  "pixel_pairs": [
+    {
+      "before": "classic-base-english-1920-x2/scr00000.png",
+      "after": "classic-candidate-english-1920-x2/scr00000.png",
+      "different_rgb_pixels": 0
+    },
+    {
+      "before": "classic-base-russian-1720-x1/scr00000.png",
+      "after": "classic-candidate-russian-1720-x1/scr00000.png",
+      "different_rgb_pixels": 0
+    },
+    {
+      "before": "off-dialog-base-english-1920-x2/scr00000.png",
+      "after": "off-dialog-candidate-english-1920-x2/scr00000.png",
+      "different_rgb_pixels": 156679
+    },
+    {
+      "before": "bark-base-russian-1920-x2/devhero-20261205-074221-000.png",
+      "after": "bark-candidate-russian-1920-x2/devhero-20261205-074304-000.png",
+      "different_rgb_pixels": 2867
+    },
+    {
+      "before": "bark-base-russian-1920-x2/devhero-20261205-074221-001.png",
+      "after": "bark-candidate-russian-1920-x2/devhero-20261205-074304-001.png",
+      "different_rgb_pixels": 2867
+    },
+    {
+      "before": "bark-base-russian-1920-x2/devhero-20261205-074226-000.png",
+      "after": "bark-candidate-russian-1920-x2/devhero-20261205-074309-000.png",
+      "different_rgb_pixels": 2223
+    }
+  ]
+}

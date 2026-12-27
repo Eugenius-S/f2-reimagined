@@ -70,6 +70,31 @@ int main()
         }
     }
 
+    // The jambs stay vertical on either wall axis, even for a leaning card.
+    const SpriteCardArt leaf = { 25075, 0, 0, 6, 7, 70, 109 };
+    for (int axis = 0; axis < 2; axis++) {
+        const float plane[3] = { -12.5f, axis ? 1.57079633f : 0.0f, 13.0f };
+        SpriteCardVertex door[4];
+        CHECK(standingSpriteCard(projection, leaf, door, nullptr, nullptr));
+        CHECK(projectSpriteOntoWall(projection, plane, door));
+        for (const auto& corner : door) {
+            double x, y;
+            gameProject(projection, corner, &x, &y);
+            CHECK(std::abs(x - (hexX - 29 + corner.u * 70)) < 1e-5);
+            CHECK(std::abs(y - (hexY - 101 + corner.v * 109)) < 1e-5);
+            CHECK(std::abs(axis ? corner.x - plane[0] : corner.z - plane[2]) < 1e-6);
+        }
+        CHECK(NEAR(door[0].x, door[1].x) && NEAR(door[0].z, door[1].z));
+        CHECK(NEAR(door[0].y - door[1].y, 109.0 / hpx));
+        if (axis == 0) {
+            const double lintel = door[3].y;
+            CHECK(door[1].y > 0.1);
+            CHECK(standingSpriteCard(projection, leaf, door, nullptr, nullptr));
+            CHECK(projectSpriteOntoWall(projection, plane, door, true));
+            CHECK(NEAR(door[1].y, 0.0) && NEAR(door[3].y, lintel));
+        }
+    }
+
     // A flat sprite covers the ground under the pixels the engine draws:
     // left = x - width/2, top = y - (height - 1), edges of pixels.
     SpriteCardArt art = { 25075, 0, 0, 4, 2, 31, 20 };

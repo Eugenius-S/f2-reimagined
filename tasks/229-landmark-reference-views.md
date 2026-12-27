@@ -64,3 +64,5 @@ already builds well.
 ## Log
 
 - 2026-11-08 claude: cut at the owner's request.
+
+- 2026-12-27 GPT Main — The [candidate list](https://github.com/Eugenius-S/f2-reimagined/tree/f4f0de24a4c423896cdf4c7f3ff84554f3584fb1/runs/229-landmark-views) from #417 names seven landmark groups and records their source sprites. It does not contain an approved four-view set. The truck attempts failed review. Retain the list for the next reference pass and keep this task open.

@@ -68,6 +68,7 @@ std::map<std::tuple<int, int, int>, Emitter> gEmitters;
 // and are added up again every frame.
 struct SpreadCache {
     std::vector<int> key; // what the spreads depend on
+    std::vector<std::array<float, 3>> smallColors; // resolved colours in spread order
     std::vector<int> hexLight; // the engine's light less its base and the big lights' share
     std::vector<std::vector<int>> reach; // each big light's hexes, in the order lit
     std::vector<std::vector<std::pair<int, int>>> spreads; // each candidate lit per hex: (tile, light)
@@ -327,6 +328,7 @@ void updateLightsFromGame()
     // What the spreads depend on: the map, the lights, which of them are big,
     // and the engine's light map (a light moved, a door changed it).
     std::vector<int> key = { gMapHeader.index, gElevation, static_cast<int>(candidates.size()) };
+    key.reserve(key.size() + candidates.size() * 3 + smooth.size() + HEX_GRID_SIZE);
     for (const Candidate& candidate : candidates) {
         const Object* object = candidate.object;
         key.insert(key.end(), { object->tile, object->lightIntensity, object->lightDistance });
@@ -334,7 +336,8 @@ void updateLightsFromGame()
     key.insert(key.end(), smooth.begin(), smooth.end());
     for (int tile = 0; tile < HEX_GRID_SIZE; tile++) key.push_back(lightGetTrueTileIntensity(gElevation, tile));
 
-    if (key != gSpreads.key) {
+    const bool spreadsChanged = key != gSpreads.key;
+    if (spreadsChanged) {
         // The engine's light per hex, less its base and the big lights' share.
         SpreadCache cache;
         cache.hexLight.resize(HEX_GRID_SIZE);
@@ -361,6 +364,7 @@ void updateLightsFromGame()
                 if (intensity > 0) static_cast<std::vector<std::pair<int, int>>*>(context)->emplace_back(tile, intensity);
             }, &cache.spreads[index]);
         }
+        for (int& intensity : cache.hexLight) intensity = std::max(intensity, 0);
         cache.key = std::move(key);
         gSpreads = std::move(cache);
     }
@@ -375,24 +379,30 @@ void updateLightsFromGame()
 
     // The colour of the rest, per hex: each light's colour by the light it
     // gives each hex, as the engine spreads it (walls stop it).
-    std::vector<float> color(HEX_GRID_SIZE * 3, 0.0f);
+    std::vector<std::array<float, 3>> smallColors;
     for (int index = 0; index < static_cast<int>(candidates.size()); index++) {
         if (isSmooth[index]) continue;
         borrowColor(&candidates[index], candidates);
         const float* rgb = candidates[index].light.color;
-        for (const auto& [tile, intensity] : gSpreads.spreads[index]) {
-            for (int channel = 0; channel < 3; channel++) {
-                color[tile * 3 + channel] += static_cast<float>(intensity) * rgb[channel];
+        smallColors.push_back({ rgb[0], rgb[1], rgb[2] });
+    }
+    if (spreadsChanged || smallColors != gSpreads.smallColors) {
+        std::vector<float> color(HEX_GRID_SIZE * 3, 0.0f);
+        for (int index = 0; index < static_cast<int>(candidates.size()); index++) {
+            for (const auto& [tile, intensity] : gSpreads.spreads[index]) {
+                for (int channel = 0; channel < 3; channel++) {
+                    color[tile * 3 + channel] += static_cast<float>(intensity) * candidates[index].light.color[channel];
+                }
             }
         }
-    }
-    std::vector<int> hexLight = gSpreads.hexLight;
-    for (int tile = 0; tile < HEX_GRID_SIZE; tile++) {
-        hexLight[tile] = std::max(hexLight[tile], 0);
-        const float top = std::max({ color[tile * 3], color[tile * 3 + 1], color[tile * 3 + 2] });
-        for (int channel = 0; channel < 3; channel++) {
-            color[tile * 3 + channel] = top > 0.0f ? color[tile * 3 + channel] / top : 1.0f;
+        for (int tile = 0; tile < HEX_GRID_SIZE; tile++) {
+            const float top = std::max({ color[tile * 3], color[tile * 3 + 1], color[tile * 3 + 2] });
+            for (int channel = 0; channel < 3; channel++) {
+                color[tile * 3 + channel] = top > 0.0f ? color[tile * 3 + channel] / top : 1.0f;
+            }
         }
+        scene_renderer::setStaticHexLight(gSpreads.hexLight, std::move(color));
+        gSpreads.smallColors = std::move(smallColors);
     }
     for (const Candidate& effect : effects) {
         lights.push_back(effect.light);
@@ -412,7 +422,7 @@ void updateLightsFromGame()
     // lamps, fire and muzzle flashes, or the original game's lighting.
     const int ambient = outdoorAmbientForTime(gameTimeGetTime(), lightGetAmbientIntensity(),
         settings.scene3d.sun && gDaylight);
-    scene_renderer::setStaticLight(ambient, std::move(hexLight), std::move(color), std::move(lights));
+    scene_renderer::setStaticLight(ambient, std::move(lights));
 }
 
 bool effectLightMatches(const Object* object, int tile, int x, int y)

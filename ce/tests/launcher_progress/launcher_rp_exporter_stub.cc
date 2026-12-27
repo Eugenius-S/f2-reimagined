@@ -1,8 +1,10 @@
 // A controllable exporter stand-in for the disposable RP integration fixture.
 #include <cstdlib>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 
 int main(int argc, char** argv)
 {
@@ -21,6 +23,15 @@ int main(int argc, char** argv)
     out << "END\n";
     out.close();
     if (!out || !all || check || root.empty()) return 91;
+    const char* gate = std::getenv("F2R_RP_EXPORT_GATE");
+    if (gate) {
+        using namespace std::chrono_literals;
+        const auto deadline = std::chrono::steady_clock::now() + 30s;
+        while (std::filesystem::exists(gate)) {
+            if (std::chrono::steady_clock::now() >= deadline) return 92;
+            std::this_thread::sleep_for(20ms);
+        }
+    }
     const char* fail = std::getenv("F2R_RP_EXPORT_FAIL");
     if (fail && std::string(fail) == "1") return 17;
     const char* failFile = std::getenv("F2R_RP_EXPORT_FAIL_FILE");

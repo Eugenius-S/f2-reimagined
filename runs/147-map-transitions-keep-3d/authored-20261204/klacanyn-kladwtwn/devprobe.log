@@ -1,0 +1,7 @@
+exit probe placed: source=KLACANYN e0 from=-1 exit=19852 target=kladwtwn/18735/e0 approach=19851 distance=20
+exit probe scan: offset=(16,8) point=(480,240) tile=20052
+exit probe queued: source=KLACANYN/19852 dest=kladwtwn/18735/e0 at (463,232)
+exit click dispatched: map=KLACANYN.MAP hero=19851->19851 busy=0->1 at (463,232)
+probe click: hero busy=1 tile=19851
+exit transition passed: source=KLACANYN/48 exit=19852 target=kladwtwn map=KLADWTWN.MAP index=9 elevation=0 tile=18735 after=32 frames load=3
+probe done: hero tile=18735 busy=0 scene=available

@@ -1,0 +1,15 @@
+stairs scan: ladder up at 13478 destMap=10 destBuiltTile=201340062
+stairs scan: ladder down at 14918 destMap=0 destBuiltTile=1275086090
+stairs selected: source=KLARATCV/e1/14918 id=284 pid=020003d1 approach=15117 dest=map11/e2/17674
+stairs probe queued: source=KLARATCV/11 stairs=14918 dest=map11/e2/17674 at (449,185)
+stairs use target: id=284 pid=020003d1 tile=14918 at (449,185)
+stairs click dispatched: map=KLARATCV.MAP hero=15117->15117 busy=0->1 at (449,185)
+probe click: hero busy=1 tile=15117
+exit transition waiting: map=KLARATCV.MAP elevation=1 hero=15117 busy=1 frames=60
+exit transition waiting: map=KLARATCV.MAP elevation=1 hero=15117 busy=1 frames=120
+exit transition waiting: map=KLARATCV.MAP elevation=1 hero=15117 busy=1 frames=180
+exit transition waiting: map=KLARATCV.MAP elevation=1 hero=15117 busy=1 frames=240
+exit transition waiting: map=KLARATCV.MAP elevation=1 hero=15117 busy=1 frames=300
+exit transition waiting: map=KLARATCV.MAP elevation=1 hero=15117 busy=1 frames=360
+stairs transition passed: source=KLARATCV/11 exit=14918 target=KLARATCV map=KLARATCV.MAP index=11 elevation=2 tile=17674 after=392 frames load=2
+probe done: hero tile=17674 busy=0 scene=not-requested

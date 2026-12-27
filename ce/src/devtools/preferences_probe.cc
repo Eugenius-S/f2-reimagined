@@ -145,6 +145,17 @@ void scriptedInputPump()
         } else if (action == "move" || action == "down" || action == "up") {
             int x, y;
             if (!(input >> x >> y)) { fprintf(stderr, "DEV_INPUT FAIL: invalid coordinates\n"); gInputActive = false; return; }
+            // A down+up pair pushed back to back can be polled within one
+            // input_get_input batch, so the sampled button state never
+            // flips and the click vanishes (the world map screen saw no
+            // clicks at all). The script mouse state is applied here
+            // directly - one pump call per action keeps a pressed state
+            // visible for a whole _mouse_info sample - and the event only
+            // mirrors it for the observers.
+            gInputX = x;
+            gInputY = y;
+            gInputSeen = true;
+            if (action != "move") gInputLeft = action == "down" ? 1 : 0;
             event.type = action == "move" ? SDL_MOUSEMOTION : action == "down" ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
             if (event.type == SDL_MOUSEMOTION) { event.motion.which = kScriptMouse; event.motion.x = x; event.motion.y = y; }
             else { event.button.which = kScriptMouse; event.button.button = SDL_BUTTON_LEFT; event.button.x = x; event.button.y = y; event.button.state = action == "down" ? SDL_PRESSED : SDL_RELEASED; }
@@ -162,6 +173,11 @@ void scriptedInputPump()
 void scriptedInputObserveEvent(const SDL_Event& event)
 {
     if (!gInputActive && !gInputExternal) return;
+    // The script pump applies the mouse state directly (its down+up pair is
+    // polled in one batch, so observing the events would overwrite the
+    // pressed state within the same frame). The observer only feeds the
+    // external bench, which drives the mouse without a pump.
+    if (!gInputExternal) return;
     if (event.type == SDL_MOUSEMOTION && event.motion.which == kScriptMouse) {
         gInputSeen = true; gInputX = event.motion.x; gInputY = event.motion.y;
         printf("DEV_INPUT motion %d %d\n", gInputX, gInputY); fflush(stdout);

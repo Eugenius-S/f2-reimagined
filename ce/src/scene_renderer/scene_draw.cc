@@ -7,6 +7,7 @@
 #include <lodepng.h>
 
 #include "context.h"
+#include "build_wait.h"
 #include "gl_api.h"
 #include "perf.h"
 #include "post.h"
@@ -87,7 +88,13 @@ bool ensureGroundBake(int width, int height)
 
 void drawStaticPreview(bool withWalls, bool withHero)
 {
-    if (!gInitialized || !gFloorLoaded || (withWalls && !gWallsLoaded)) return;
+    if (!gInitialized) return;
+    if (waitPlaneActive()) {
+        drawWaitPlane();
+        return;
+    }
+    if (!gFloorLoaded) return;
+    if (withWalls && !gWallsLoaded) return;
     SDL_GL_GetDrawableSize(gWindow, &gWindowWidth, &gWindowHeight);
     glViewport(0, 0, gWindowWidth, gWindowHeight);
     // The engine shows black where there is no floor and beyond the map.
@@ -186,11 +193,21 @@ void drawStaticPreview(bool withWalls, bool withHero)
     }
     // 241: no card is in a group until its draw says so.
     glUniform1i(gSceneShadowGroupLocation, -1);
-    if (lit) bindShadowGroups(9);
+    bindShadowGroups(lit && shadowed, x, y, width, height);
     glActiveTexture(kTexture0);
     glUniform1i(gSceneTextureLocation, 0);
     glBindVertexArray(gFloorVao);
     glBindTexture(kTexture2D, gFloorTexture);
+    const unsigned int contactTexture = flying && lit ? gFloorContactTexture : 0;
+    if (contactTexture != 0) {
+        constexpr int kFloorContactUnit = 12; // Unit 11 holds composite shadow verdicts through the object pass.
+        glActiveTexture(kTexture0 + kFloorContactUnit);
+        glBindTexture(kTexture2D, contactTexture);
+        glUniform1i(gSceneFloorContactMaskLocation, kFloorContactUnit);
+        glUniform4f(gSceneFloorContactRectLocation, gFloorContactRect[0], gFloorContactRect[1],
+            gFloorContactRect[2], gFloorContactRect[3]);
+        glActiveTexture(kTexture0);
+    }
 
     // 157: the ground's light and sun shadow bake at a quarter of the pixel
     // work; the tiles below sample it (uGroundBakeMode 2) instead of running
@@ -210,6 +227,7 @@ void drawStaticPreview(bool withWalls, bool withHero)
             float mvp[16];
             int width, height;
             int floorTexture;
+            unsigned int contactTexture;
             int receiverGroup;
             bool cloudShadows;
             float shadowDensity;
@@ -226,6 +244,7 @@ void drawStaticPreview(bool withWalls, bool withHero)
         key.width = gGroundBakeWidth;
         key.height = gGroundBakeHeight;
         key.floorTexture = static_cast<int>(gFloorTexture);
+        key.contactTexture = contactTexture;
         // The bake renders before the floor draw binds the receiver, so it
         // reads the group the previous frame set (the same one at a standstill).
         key.receiverGroup = boundFloorReceiverGroup();
@@ -259,6 +278,7 @@ void drawStaticPreview(bool withWalls, bool withHero)
             && std::equal(key.mvp, key.mvp + 16, bakedKey.mvp)
             && key.width == bakedKey.width && key.height == bakedKey.height
             && key.floorTexture == bakedKey.floorTexture && key.receiverGroup == bakedKey.receiverGroup
+            && key.contactTexture == bakedKey.contactTexture
             && key.cloudShadows == bakedKey.cloudShadows && key.shadowDensity == bakedKey.shadowDensity
             && key.shadowPixelSize == bakedKey.shadowPixelSize
             && std::equal(key.sunDirection, key.sunDirection + 3, bakedKey.sunDirection)
@@ -327,6 +347,7 @@ void drawStaticPreview(bool withWalls, bool withHero)
     glDrawArrays(kTriangles, 6,
         (gFloorExtensionFirst > 0 ? gFloorExtensionFirst : gFloorVertexCount) - 6);
     bindFloorReceiver(false);
+    if (contactTexture != 0) glUniform4f(gSceneFloorContactRectLocation, 0, 0, 0, 0);
     if (bakeGround) {
         glUniform1i(gSceneGroundBakeModeLocation, 0);
         glActiveTexture(kTexture0 + 7);
@@ -574,8 +595,7 @@ bool presentFrameForCapture(const unsigned char* rgba, int frameWidth, int frame
     // Reuse the prepared sharp pass from the same frame shown live.
     const PreparedSharpTextFrame& text = preparedSharpTextFrame();
     const bool sharpReady = text.active && text.width == frameWidth && text.height == frameHeight
-        && uploadSharpTextOverlay(text.overlay.pixels.data(), text.overlay.width,
-            text.overlay.height, text.overlay.pitch);
+        && uploadSharpTextOverlay(text.overlay);
     if (text.active && !sharpReady) disableSharpText("OpenGL upload failed during frame capture");
     // The next present clears and redraws the back buffer; nothing is swapped.
     presentFrame(sharpReady ? text.restoredRgba.data() : rgba,
@@ -704,8 +724,7 @@ bool presentStaticPreview(bool withWalls, bool withHero, bool includeOverlay,
         glDisable(kBlend);
         const PreparedSharpTextFrame& text = preparedSharpTextFrame();
         if (text.active) {
-            const bool uploaded = uploadSharpTextOverlay(text.overlay.pixels.data(), text.overlay.width,
-                text.overlay.height, text.overlay.pitch);
+            const bool uploaded = uploadSharpTextOverlay(text.overlay);
             if (!uploaded) disableSharpText("OpenGL upload failed during static preview capture");
             if (uploaded && drawPreparedSharpTextOverlay()) {
                 // The sharp pass completed over the cached game overlay.

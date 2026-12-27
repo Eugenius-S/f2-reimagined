@@ -2,9 +2,9 @@
 id: 271
 title: One command measures every map: load time, frame rate, fallback lines, black frames
 milestone: M1
-status: todo
-owner: glm
-suggested: glm
+status: doing
+owner: gpt
+suggested: gpt
 priority: high
 tier: 1
 claude-only: no
@@ -36,3 +36,5 @@ Fixing what the table shows (272, 273, 275).
 ## Log
 
 - 2026-11-13 claude: cut for glm's weekend queue (the owner: more tasks for glm).
+
+- 2026-12-04 GPT Main: Resume PR #516. Its table has 184 valid rows of 223. Rerun the 39 invalid rows on the same executable in an exclusive measurement slot, or rebuild the whole table for a new SHA. Publish the verified table for #272.

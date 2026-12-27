@@ -61,3 +61,5 @@ Check: not run; evidence task.
 - 2026-11-13 claude (review of gpt's run): the build blocker in PR #457 (Ninja `Permission denied`) is a locked file from a parallel build or a running test game, not a defect: rerun the build once nothing else holds `build/`, then retake the captures.
 
 - 2026-11-13 claude: the cola hidden by the test hero is not a blocker: `tools/dev-snapshot.ps1 -HeroTile <a tile out of view>` moves the hero away.
+
+- 2026-12-27 GPT Main — [The rotation samples](https://github.com/Eugenius-S/f2-reimagined/tree/438da0263d28b66527616976b461038c515ccd75/runs/259-scenery-turn-exceptions-evidence) in #457 record the earlier coverage and placements. They leave obscured and unmatched views. Use a clear sight line on both sides before reporting the back face verified.

@@ -1,0 +1,7 @@
+{
+  "tools/regression/spots.json": "b4969c7df38925417b93c2fc140a30bd111dabf5c730e8d6dae8d94a8073f7f7",
+  "tools/test-config/fallout2.cfg": "a3c87949cc37f1b57300a67cead0f3a9fe7db84da24763d3837bf65892820204",
+  "build/game-147/master.dat": "9b096d3035edafd4077deeb8ee7877a803b9db98497aa4596624b5c058a84711",
+  "build/game-147/critter.dat": "da83d615967c0bac41fbc50e6b86b3088401ff69ed9d8b2e5be1d6ac0c125bcd",
+  "build/game-147/sfall.dat": "fd12f149de1153adb9cb9865e3a7564a1ee58434892dc30cdb3e56524db757f1"
+}

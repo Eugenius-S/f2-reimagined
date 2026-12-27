@@ -111,6 +111,17 @@ int main()
         std::fprintf(stderr, "Leading spaces indented sharp interface text\n");
         return 1;
     }
+    // Reuse the same surface after the text moves, then when the last run disappears.
+    flushLeft.run.y += 12;
+    SharpTextSurface fresh;
+    if (!renderSharpText({ flushLeft }, 256, 32, 256, 32, palette, 256, visibility, &fresh)
+        || !renderSharpText({ flushLeft }, 256, 32, 256, 32, palette, 256, visibility, &surface)
+        || surface.pixels != fresh.pixels || surface.pixels == flushLeftPixels
+        || !renderSharpText({}, 256, 32, 256, 32, palette, 256, {}, &surface)
+        || std::any_of(surface.pixels.begin(), surface.pixels.end(), [](unsigned char value) { return value != 0; })) {
+        std::fprintf(stderr, "Reused sharp text surface retained old glyph pixels\n");
+        return 1;
+    }
     std::vector<fallout::scene::TextRecord> hudLogLines(2);
     std::vector<fallout::scene::TextVisibilityMask> hudLogVisibility(2);
     // The monitor draws its rows flush when the sharp pass is on (193): the

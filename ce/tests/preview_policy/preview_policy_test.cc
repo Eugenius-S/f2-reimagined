@@ -33,14 +33,14 @@ int main()
     CHECK(previewBlockReason(state) == PreviewBlockReason::GameMode);
 
     state = normal;
-    state.isoEnabled = false; // pause window
+    state.isoEnabled = false; // an unclassified pause still hides the scene
     CHECK(!previewMayPresent(state));
     CHECK(previewBlockReason(state) == PreviewBlockReason::IsoDisabled);
 
     state = normal;
     state.isoEnabled = false;
     state.mapVisibleUnderModal = true;
-    CHECK(previewMayPresent(state)); // modal pauses simulation, not the 3D view
+    CHECK(previewMayPresent(state)); // local options and other modals keep 3D
     state.gameNormal = false;
     CHECK(!previewMayPresent(state)); // pending game state still blocks
     state.gameNormal = true;

@@ -1,0 +1,22 @@
+Each first and repeat capture used its own run folder in the designated installation.
+
+den-brothel-upstairs requests denbus2/e1/1110
+Installed map flags 0xc, authored tile floors [0], object counts [2260, 0, 0]
+Attempt 1 main (8e43b362) devtools: startup target denbus2 e1 accepted=0 blocking=0; captured ARTEMPLE.MAP/e0
+Attempt 1 candidate (f8fc847e) devtools: startup target denbus2 e1 accepted=0 blocking=0; captured ARTEMPLE.MAP/e0
+Attempt 2 main (8e43b362) devtools: startup target denbus2 e1 accepted=0 blocking=0; captured ARTEMPLE.MAP/e0
+Attempt 2 candidate (f8fc847e) devtools: startup target denbus2 e1 accepted=0 blocking=0; captured ARTEMPLE.MAP/e0
+
+ncr-ncr1-e1 requests ncr1/e1/20106
+Installed map flags 0xc, authored tile floors [0], object counts [3230, 0, 0]
+Attempt 1 main (8e43b362) devtools: startup target ncr1 e1 accepted=0 blocking=0; captured ARTEMPLE.MAP/e0
+Attempt 1 candidate (f8fc847e) devtools: startup target ncr1 e1 accepted=0 blocking=0; captured ARTEMPLE.MAP/e0
+Attempt 2 main (8e43b362) devtools: startup target ncr1 e1 accepted=0 blocking=0; captured ARTEMPLE.MAP/e0
+Attempt 2 candidate (f8fc847e) devtools: startup target ncr1 e1 accepted=0 blocking=0; captured ARTEMPLE.MAP/e0
+
+encsp-bess-top requests rndbess/e1/20100
+Installed map flags 0xc, authored tile floors [0], object counts [956, 0, 0]
+Attempt 1 main (8e43b362) devtools: startup target rndbess e1 accepted=0 blocking=0; captured ARTEMPLE.MAP/e0
+Attempt 1 candidate (f8fc847e) devtools: startup target rndbess e1 accepted=0 blocking=0; captured ARTEMPLE.MAP/e0
+Attempt 2 main (8e43b362) devtools: startup target rndbess e1 accepted=0 blocking=0; captured ARTEMPLE.MAP/e0
+Attempt 2 candidate (f8fc847e) devtools: startup target rndbess e1 accepted=0 blocking=0; captured ARTEMPLE.MAP/e0

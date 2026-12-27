@@ -104,7 +104,7 @@ Francisco and Navarro, and every random encounter.
 
 - `Ctrl+F10`: switch between the original and the new view
 - `[` and `]`: turn the camera 10 degrees per press, up to 30
-- `Ctrl+F12`: free fly camera over the 3D scene
+- `Ctrl+F11`: free fly camera over the 3D scene
 
 To start with 3D off, set in `fallout2.cfg`:
 

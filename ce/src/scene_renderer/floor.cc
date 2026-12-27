@@ -202,7 +202,7 @@ bool loadStaticFloor(const std::filesystem::path& cacheDirectory, bool withRoof,
     // Version 6 adds, after the runs, the roof squares that have a cell of
     // their own in roof_fringe.png (a mixed tile: its roof, the wall-top part
     // cut out; the band stands up from that part): a count, then per entry the
-    // square index and the cell's x and y in roof_fringe.png (8 bytes).
+    // square index, cell x and y, profile (0 flat, 1 bevel, 2-3 storeys, 4-9 gable columns, 10 parapet, 11 wall cap, 12 contact) in 8 bytes.
     // Version 7 adds, after the patches, a byte per square: 1 where the
     // square's floor tile is water art. A water edge continues past the map
     // as a sea plane (168); the renderer fills the void squares that reach
@@ -424,6 +424,7 @@ bool loadStaticFloor(const std::filesystem::path& cacheDirectory, bool withRoof,
         for (int along = start; along < start + count; along++) {
             RoofSquare::FringePiece piece;
             piece.edge = edge;
+            piece.remaining = start + count - along;
             piece.plane = face - kHalfMap;
             piece.bottom = top;
             // The band's own span: the run's squares, the ends following the wall's.
@@ -439,7 +440,7 @@ bool loadStaticFloor(const std::filesystem::path& cacheDirectory, bool withRoof,
             piece.vBottom = static_cast<float>(y + h) / fringeHeight;
             piece.rows = static_cast<float>(h);
             const int index = alongU ? fixed * 100 + along : along * 100 + fixed;
-            if (fringeOf[index].size() < 2) fringeOf[index].push_back(piece);
+            if (fringeOf[index].size() < 3) fringeOf[index].push_back(piece);
         }
     }
     // The squares drawn from a cell of roof_fringe.png under the free camera.
@@ -448,12 +449,13 @@ bool loadStaticFloor(const std::filesystem::path& cacheDirectory, bool withRoof,
     for (size_t entry = 0; fringeReady && entry < patchCount; entry++) {
         const unsigned char* data = sidecar.data() + patchesAt + 2 + entry * kPatchEntryBytes;
         const int index = readU16(data), x = readU16(data + 2), y = readU16(data + 4);
-        if (index >= 100 * 100 || fringeRgba.empty()
+        const int profile = readU16(data + 6);
+        if (index >= 100 * 100 || profile > 17 || fringeRgba.empty()
             || x + cellSize + 2 * cellMargin > static_cast<int>(fringeWidth)
             || y + cellSize + 2 * cellMargin > static_cast<int>(fringeHeight)) {
             return fail("floor.bin contains a bad roof patch entry");
         }
-        patchCell[index] = 1;
+        patchCell[index] = 1 + profile;
         patchX[index] = x;
         patchY[index] = y;
     }
@@ -477,15 +479,22 @@ bool loadStaticFloor(const std::filesystem::path& cacheDirectory, bool withRoof,
             static_cast<float>(cellX) / imageWidth, static_cast<float>(cellY) / imageHeight,
             static_cast<float>(cellX + cellSize + 2 * cellMargin) / imageWidth,
             static_cast<float>(cellY + cellSize + 2 * cellMargin) / imageHeight };
+        square.tileX = x0;
+        square.tileZ = z0;
         for (const RoofSquare::FringePiece& piece : fringeOf[index]) {
+            // Only a one-square wall cap has both long sides and an end.
+            if (square.pieceCount == 2 && patchCell[index] != 1 + 11) break;
+            if ((patchCell[index] == 1 + 10 && piece.rows != 136)
+                || (patchCell[index] == 1 + 13 && piece.rows != 40)) {
+                return fail("floor.bin contains a bad parapet strip");
+            }
             square.pieces[square.pieceCount++] = piece;
             square.fringe = true;
-            square.tileX = x0;
-            square.tileZ = z0;
         }
         if (inRun[index] != 0) square.fringe = true;
         if (patchCell[index] != 0) {
             square.patch = true;
+            square.profile = patchCell[index] - 1;
             square.patchU0 = static_cast<float>(patchX[index]) / fringeWidth;
             square.patchV0 = static_cast<float>(patchY[index]) / fringeHeight;
             square.patchU1 = static_cast<float>(patchX[index] + cellSize + 2 * cellMargin) / fringeWidth;

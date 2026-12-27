@@ -128,3 +128,5 @@ stays open; nothing changed.
 - 2026-11-12 glm (bookkeeping): status blocked: three hour frames did not
   reproduce the edge (#450); the hunt waits for a controlled clouds-off
   and clouds-on pair at one camera and moment.
+
+- 2026-12-27 GPT Main — [The separate sun, cloud and combined captures](https://github.com/Eugenius-S/f2-reimagined/tree/645b1aba98f33d7fa08dde31d846ebac27d0ffca/runs/143-cloud-edges-soft) in #470 predate a trustworthy render-state record. They do not establish a compositor defect. The next comparison needs the same camera and phase and the effective settings of the captured frame.

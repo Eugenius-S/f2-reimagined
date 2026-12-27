@@ -337,8 +337,12 @@ set(FALLOUT_PLATFORM_SOURCES
     "src/scene/scene_objects.h"
     "src/scene/scene_overlay.cc"
     "src/scene/scene_overlay.h"
+    "src/scene/scene_build.cc"
+    "src/scene/scene_build.h"
     "src/scene/scene_view.cc"
     "src/scene/scene_view.h"
+    "src/scene_renderer/build_wait.cc"
+    "src/scene_renderer/build_wait.h"
     "src/scene/camera_turn.h"
     "src/scene/scene_settings.cc"
     "src/scene/menu_text.cc"
@@ -354,6 +358,7 @@ set(FALLOUT_PLATFORM_SOURCES
     "src/devtools/ui_fixture.h"
     "src/scene_renderer/gl_api.cc"
     "src/scene_renderer/band_span.h"
+    "src/scene_renderer/floor_contact.h"
     "src/scene_renderer/gl_api.h"
     "src/scene_renderer/gl_procs.h"
     "src/scene_renderer/perf.cc"
@@ -481,6 +486,15 @@ if(BUILD_TESTING)
     target_include_directories(launcher_uninstall_tests PRIVATE "src")
     add_test(NAME launcher_uninstall_tests COMMAND launcher_uninstall_tests)
 
+    add_executable(launcher_update_tests
+        "tests/launcher_progress/launcher_update_test.cc"
+    )
+    target_include_directories(launcher_update_tests PRIVATE "src")
+    if (MSVC)
+        target_compile_options(launcher_update_tests PRIVATE /utf-8)
+    endif()
+    add_test(NAME launcher_update_tests COMMAND launcher_update_tests)
+
     add_executable(launcher_rp_tests
         "tests/launcher_progress/launcher_rp_test.cc"
     )
@@ -527,6 +541,7 @@ if(BUILD_TESTING)
     add_subdirectory(tests/map_clip)
     add_subdirectory(tests/fixed_screen_options)
     add_subdirectory(tests/snapshot_rows)
+    add_subdirectory(tests/scene_build)
     add_subdirectory(tests/dev_output)
     add_subdirectory(tests/embedded_fonts)
     add_subdirectory(tests/clean_edges_boundary_mask)
@@ -534,6 +549,7 @@ if(BUILD_TESTING)
     add_subdirectory(tests/muzzle_mask)
     add_subdirectory(tests/sun)
     add_subdirectory(tests/band_span)
+    add_subdirectory(tests/floor_contact)
     add_subdirectory(tests/text_layer)
     add_subdirectory(tests/dialogue_layout)
 endif()
@@ -886,6 +902,14 @@ if((NOT ANDROID) AND (NOT IOS) AND (NOT CMAKE_SYSTEM_NAME MATCHES "Emscripten"))
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_progress/launcher_install_test.py"
             "$<TARGET_FILE:fallout2-ce-3d-launcher>")
         set_tests_properties(launcher_install_tests PROPERTIES TIMEOUT 180)
+        add_test(NAME launcher_recovery_tests COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_progress/launcher_recovery_test.py"
+            "$<TARGET_FILE:fallout2-ce-3d-launcher>")
+        set_tests_properties(launcher_recovery_tests PROPERTIES TIMEOUT 180)
+        add_test(NAME launcher_lock_tests COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_progress/launcher_lock_test.py"
+            "$<TARGET_FILE:fallout2-ce-3d-launcher>" "$<TARGET_FILE:launcher_rp_exporter_stub>")
+        set_tests_properties(launcher_lock_tests PROPERTIES TIMEOUT 180)
         add_executable(launcher_rp_exporter_stub "tests/launcher_progress/launcher_rp_exporter_stub.cc")
         add_test(NAME launcher_rp_install_tests COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/launcher_progress/launcher_rp_install_test.py"

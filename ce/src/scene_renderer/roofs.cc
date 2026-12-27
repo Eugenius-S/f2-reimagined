@@ -37,6 +37,7 @@ int gRoofVertexCount = 0;
 // The wall-top bands (fly camera only) follow the flat squares in the buffer, from their own texture.
 int gRoofFlatVertexCount = 0;
 int gRoofPatchVertexCount = 0;
+int gRoofCapVertexCount = 0;
 unsigned int gRoofFringeTexture = 0;
 // All squares, hidden ones included, for the sun's shadow map (task 045).
 unsigned int gRoofShadowVao = 0;
@@ -87,19 +88,179 @@ void pushFringeBand(std::vector<FloorVertex>& vertices, const RoofSquare& square
     }
 }
 
+// All tiles touching a corner share its outline and inset, including the
+// third tile at a re-entrant corner. Build from the full roof before hiding
+// any squares, so opening a roof never moves the remaining edges.
+struct CapCorner {
+    float x, z, insetX, insetZ;
+    float shiftX, shiftZ, rise;
+};
+
+constexpr int kCapStride = 101;
+constexpr int kCapEdges[4][2] = { { 0, 1 }, { 2, 3 }, { 0, 2 }, { 1, 3 } };
+
+int capIndex(int square, int corner)
+{
+    return (square / 100 + corner / 2) * kCapStride + square % 100 + corner % 2;
+}
+
+std::vector<CapCorner> capCorners()
+{
+    std::vector<CapCorner> corners;
+    for (const RoofSquare& square : gRoofSquares) {
+        if (!square.profile) continue;
+        if (corners.empty()) corners.resize(kCapStride * kCapStride);
+        for (int i = 0; i < square.pieceCount; ++i) {
+            const auto& side = square.pieces[i];
+            const float width = square.profile == 10 ? 0.35f : square.profile == 11 ? 0.09f : 0.25f;
+            const float inset = (side.edge & 1) ? -width : width;
+            for (int c : kCapEdges[side.edge]) {
+                CapCorner& corner = corners[capIndex(square.index, c)];
+                if (square.profile == 10) {
+                    // GROF's rear parapet drops between art columns 108 and 76.
+                    // Its low side only rises again in the last 24 pixels.
+                    const int left = side.remaining - (side.edge < 2 ? c % 2 : c / 2);
+                    if (side.edge == 0) {
+                        if (left == 1) corner.shiftX = 1 - 76.0f / 48;
+                        if (left == 2) corner.shiftX = 2 - 108.0f / 48;
+                    }
+                    if (side.edge == 3 && left == 1) corner.shiftZ = 1 - 24.0f / 32;
+                    const bool low = (side.edge == 0 && left < 2) || (side.edge == 3 && left > 0);
+                    corner.rise = low ? 14.0f : 68.0f;
+                }
+                if (square.profile == 13) corner.rise = 16.0f;
+                if (side.edge < 2) {
+                    corner.z = side.plane;
+                    corner.insetZ = inset;
+                } else {
+                    corner.x = side.plane;
+                    corner.insetX = inset;
+                }
+            }
+        }
+    }
+    return corners;
+}
+
+void pushCap(std::vector<FloorVertex>& vertices, const RoofSquare& square,
+    const std::vector<CapCorner>& corners, float roofY)
+{
+    auto quad = [&](FloorVertex a, FloorVertex b, FloorVertex c, FloorVertex d) {
+        vertices.insert(vertices.end(), { a, b, c, a, c, d });
+    };
+    const bool upright = (square.profile >= 2 && square.profile <= 9) || square.profile >= 14;
+    FloorVertex top[4], rim[4];
+    for (int c = 0; c < 4; ++c) {
+        const CapCorner& corner = corners[capIndex(square.index, c)];
+        const float x = corner.insetX ? corner.x : square.tileX + c % 2 + corner.shiftX;
+        const float z = corner.insetZ ? corner.z : square.tileZ + c / 2 + corner.shiftZ;
+        const bool parapet = square.profile == 10 || square.profile == 13;
+        if (parapet || square.profile == 12) {
+            rim[c] = { x, roofY + (corner.rise - 4) * roofY / 96, z, 0, 0 };
+            top[c] = { x + (parapet ? corner.insetX : 0), roofY, z + (parapet ? corner.insetZ : 0),
+                c % 2 ? square.patchU1 : square.patchU0, c / 2 ? square.patchV1 : square.patchV0 };
+            continue;
+        }
+        if (upright) {
+            // Both spans meet over the middle seam. Tents have four
+            // columns and CHUR has six, with a steeper pitch.
+            float height = roofY * square.profile;
+            if (square.profile >= 4) {
+                const int column = square.profile + c % 2;
+                const int rise = square.profile >= 14 ? 4 - 10 * std::abs(column - 16)
+                                                     : 71 - 21 * std::abs(column - 7);
+                height = roofY * (1.0f + rise / static_cast<float>(kRoofPixels));
+            }
+            top[c] = { x, height, z,
+                c % 2 ? square.patchU1 : square.patchU0, c / 2 ? square.patchV1 : square.patchV0 };
+            continue;
+        }
+        rim[c] = { x, roofY + 0.22f, z, 0, 0 };
+        top[c] = { x + corner.insetX, roofY + 0.38f, z + corner.insetZ,
+            c % 2 ? square.patchU1 : square.patchU0, c / 2 ? square.patchV1 : square.patchV0 };
+    }
+    quad(top[0], top[1], top[3], top[2]);
+    for (int i = 0; i < square.pieceCount; ++i) {
+        const auto& side = square.pieces[i];
+        const int a = kCapEdges[side.edge][0], b = kCapEdges[side.edge][1];
+        if (square.profile == 10 || square.profile == 13) {
+            // The outside, coping and inside sample separate rows of one strip.
+            auto section = [&](int c, float u, float inset, float y, float row) {
+                return FloorVertex { rim[c].x + inset * (top[c].x - rim[c].x), y,
+                    rim[c].z + inset * (top[c].z - rim[c].z), u,
+                    side.vTop + row / side.rows * (side.vBottom - side.vTop) };
+            };
+            auto span = [&](float inset0, float inset1, float y0, float y1, float row0, float row1) {
+                quad(section(a, side.uLow, inset0, rim[a].y + y0, row0),
+                    section(b, side.uHigh, inset0, rim[b].y + y0, row0),
+                    section(b, side.uHigh, inset1, rim[b].y + y1, row1),
+                    section(a, side.uLow, inset1, rim[a].y + y1, row1));
+            };
+            const float rows = (side.rows - 8) / 2;
+            quad(section(a, side.uLow, 0, side.bottom, rows), section(b, side.uHigh, 0, side.bottom, rows),
+                section(b, side.uHigh, 0, rim[b].y, 0), section(a, side.uLow, 0, rim[a].y, 0));
+            const float bevel = roofY / 24;
+            span(0, 0.2f, 0, bevel, rows, rows + 2);
+            span(0.2f, 0.8f, bevel, bevel, rows + 2, rows + 6);
+            span(0.8f, 1, bevel, 0, rows + 6, rows + 8);
+            quad(section(a, side.uLow, 1, rim[a].y, rows + 8), section(b, side.uHigh, 1, rim[b].y, rows + 8),
+                section(b, side.uHigh, 1, roofY, side.rows), section(a, side.uLow, 1, roofY, side.rows));
+            continue;
+        }
+        // The first 12 rows in roof_fringe.py are the original stone bevel.
+        const float split = side.vTop + (side.vBottom - side.vTop) * std::min(1.0f, 12.0f / side.rows);
+        FloorVertex left = upright ? top[a] : rim[a], right = upright ? top[b] : rim[b];
+        left.u = top[a].u = side.uLow;
+        right.u = top[b].u = side.uHigh;
+        left.v = right.v = upright ? side.vTop : split;
+        top[a].v = top[b].v = side.vTop;
+        if (!upright) quad(left, right, top[b], top[a]);
+        // The front of a complete CHUR steeple has two extra texture
+        // bays below the gable. The ridge square owns the whole tower.
+        const bool tower = square.profile >= 4 && square.profile <= 9 && side.edge == 1 && side.rows == 264;
+        const float row = (side.vBottom - side.vTop) / side.rows;
+        const float bottomV = tower ? side.vTop + 72 * row : side.vBottom;
+        quad(left, right, { right.x, side.bottom, right.z, right.u, bottomV },
+            { left.x, side.bottom, left.z, left.u, bottomV });
+        if (tower && square.profile == 7) {
+            const float x = left.x, z = left.z - 0.6f;
+            const float rise = roofY / static_cast<float>(kRoofPixels);
+            auto face = [&](float x0, float z0, float x1, float z1, float u0, float u1) {
+                const float foot = roofY + 55 * rise, eave = roofY + 135 * rise;
+                const FloorVertex l = { x + x0, eave, z + z0, u0, bottomV + 112 * row };
+                const FloorVertex r = { x + x1, eave, z + z1, u1, l.v };
+                quad(l, r, { r.x, foot, r.z, u1, side.vBottom }, { l.x, foot, l.z, u0, side.vBottom });
+                vertices.insert(vertices.end(), { l, r, { x, roofY + 247 * rise, z, (u0 + u1) / 2, bottomV } });
+            };
+            const float u = side.uLow, w = u - side.uHigh;
+            for (float sign : { -1.0f, 1.0f }) {
+                const float dx = sign * 0.625f, dz = sign * 0.5f;
+                face(dx, -dz, dx, dz, u - w, u);
+                face(dx, dz, -dx, dz, u, u + w);
+            }
+        }
+    }
+}
+
 void rebuildRoofBuffer()
 {
     std::vector<FloorVertex> vertices;
     std::vector<FloorVertex> patches;
+    std::vector<FloorVertex> caps;
     std::vector<FloorVertex> bands;
     const float y = static_cast<float>(kRoofPixels / gHeroProjection.hpx);
     const bool flying = staticFlyCameraActive();
+    const auto corners = flying ? capCorners() : std::vector<CapCorner>();
     gRoofBufferFlying = flying;
     for (const RoofSquare& square : gRoofSquares) {
         if (gRoofVisibilityKnown && gRoofVisible[square.index] == 0) continue;
         // Only the fly camera sees the bands: the game's view is slightly
         // in perspective and keeps the game's own pixels on the flat square.
         if ((square.fringe || square.patch) && flying && gRoofFringeTexture != 0) {
+            if (square.profile) {
+                pushCap(caps, square, corners, y);
+                continue;
+            }
             pushFringeBand(bands, square, y);
             if (square.patch) {
                 // The mixed tile's roof, its wall-top part cut out: a flat square
@@ -122,7 +283,9 @@ void rebuildRoofBuffer()
     }
     gRoofFlatVertexCount = static_cast<int>(vertices.size());
     gRoofPatchVertexCount = static_cast<int>(patches.size());
+    gRoofCapVertexCount = static_cast<int>(caps.size());
     vertices.insert(vertices.end(), patches.begin(), patches.end());
+    vertices.insert(vertices.end(), caps.begin(), caps.end());
     vertices.insert(vertices.end(), bands.begin(), bands.end());
     if (gRoofVao == 0) glGenVertexArrays(1, &gRoofVao);
     if (gRoofVbo == 0) glGenBuffers(1, &gRoofVbo);
@@ -246,6 +409,7 @@ void destroyRoofs()
     gRoofFringeTexture = 0;
     gRoofFlatVertexCount = 0;
     gRoofPatchVertexCount = 0;
+    gRoofCapVertexCount = 0;
     setShadowRoofCasters(0, 0);
     gRoofVbo = 0;
     gRoofVao = 0;
@@ -304,10 +468,12 @@ void drawRoofs(int viewportX, int viewportY, int viewportWidth, int viewportHeig
         if (gRoofPatchVertexCount > 0) glDrawArrays(kTriangles, gRoofFlatVertexCount, gRoofPatchVertexCount);
         glBindTexture(kTexture2D, gFloorTexture);
         glDrawArrays(kTriangles, 0, gRoofFlatVertexCount);
-        glDepthMask(0);
         glColorMask(1, 1, 1, 1);
         glBindTexture(kTexture2D, gRoofFringeTexture);
-        const int bandStart = gRoofFlatVertexCount + gRoofPatchVertexCount;
+        const int capStart = gRoofFlatVertexCount + gRoofPatchVertexCount;
+        if (gRoofCapVertexCount > 0) glDrawArrays(kTriangles, capStart, gRoofCapVertexCount);
+        glDepthMask(0);
+        const int bandStart = capStart + gRoofCapVertexCount;
         glDrawArrays(kTriangles, bandStart, gRoofVertexCount - bandStart);
         glBindTexture(kTexture2D, gFloorTexture);
     }

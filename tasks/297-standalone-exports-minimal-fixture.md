@@ -4,9 +4,8 @@ title: The packaged exporter exports one minimal synthetic map in CI
 milestone: M1
 status: todo
 owner: any
-suggested: glm
-priority: normal
-tier: 2
+priority: high
+tier: 1
 claude-only: no
 user-check: no
 depends-on: []

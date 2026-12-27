@@ -63,6 +63,7 @@ struct StaticObjectFrame {
     // 241: the art set of a scenery piece (its file name without the
     // trailing number, TEMPLE01..temple08), interned; 0: none.
     int artSet = 0;
+    bool closedShutter = false;
 };
 
 struct StaticHeroInfo {

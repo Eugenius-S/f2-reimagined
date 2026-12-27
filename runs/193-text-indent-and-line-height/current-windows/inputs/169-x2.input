@@ -1,0 +1,22 @@
+snap
+key 6
+waitms 380
+snap
+key 41
+waitms 380
+snap
+key 12
+waitms 380
+snap
+move 672 365
+down 672 365
+wait 2
+up 672 365
+waitms 420
+snap
+key 19
+waitms 380
+snap
+key 19
+waitms 380
+snap

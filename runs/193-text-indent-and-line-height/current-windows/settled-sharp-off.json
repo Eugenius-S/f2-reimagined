@@ -1,0 +1,20 @@
+[
+  {
+    "image": "scr00000.png",
+    "before_sha256": "5186528ebd742a912ec7a34ff7f780f6dbf1bc8d4789cab21a4cede80438fb2e",
+    "after_sha256": "5186528ebd742a912ec7a34ff7f780f6dbf1bc8d4789cab21a4cede80438fb2e",
+    "different_rgb_pixels": 0
+  },
+  {
+    "image": "scr00001.png",
+    "before_sha256": "dcdacdb7ec5e990e177835f4c97f1eaa2076048479456dadd66da26e6bd06f0a",
+    "after_sha256": "dcdacdb7ec5e990e177835f4c97f1eaa2076048479456dadd66da26e6bd06f0a",
+    "different_rgb_pixels": 0
+  },
+  {
+    "image": "scr00002.png",
+    "before_sha256": "7eb6ea012758943bbc4a85ca79554c73493442671f7aacf7b87ea49476d4db59",
+    "after_sha256": "7eb6ea012758943bbc4a85ca79554c73493442671f7aacf7b87ea49476d4db59",
+    "different_rgb_pixels": 0
+  }
+]

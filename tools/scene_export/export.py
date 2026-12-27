@@ -22,7 +22,9 @@ sys.path.insert(0, str(HERE / "vendor"))
 
 from f2lib import Dat2, GameFiles, MapFile, ids  # noqa: E402
 from f2lib.gamefiles import norm  # noqa: E402
-from fp.scene import SceneBuilder  # noqa: E402
+from f2lib import map as mapfile  # noqa: E402
+from fp import boxes, light, proj, tents, things, walls  # noqa: E402
+from fp.scene import SceneBuilder as DonorSceneBuilder  # noqa: E402
 from baked_sidecar import VERSION as BAKED_SIDECAR_VERSION  # noqa: E402
 FIXED_CARD_FRMS = frozenset(
     name.lower() for name in json.loads(
@@ -31,7 +33,7 @@ from baked_sidecar import baked_objects, decode_baked_sidecar, encode_baked_side
 from floor_sidecar import VERSION as FLOOR_SIDECAR_VERSION  # noqa: E402
 from floor_sidecar import decode_floor_sidecar, encode_floor_sidecar  # noqa: E402
 from floor_receiver import FILENAME as FLOOR_RECEIVER_FILE, floor_receiver, write_floor_receiver  # noqa: E402
-from roof_fringe import belt_art, wall_body, write_fringe_art  # noqa: E402
+from roof_fringe import belt_art, narrow_cap_span, tent_roofs, wall_body, write_fringe_art  # noqa: E402
 from projection_sidecar import VERSION as PROJECTION_SIDECAR_VERSION  # noqa: E402
 from projection_sidecar import decode_projection_sidecar, encode_projection_sidecar  # noqa: E402
 from wall_sidecar import VERSION as WALL_SIDECAR_VERSION  # noqa: E402
@@ -41,7 +43,10 @@ from wall_sidecar import VERTEX as WALL_VERTEX  # noqa: E402
 from shadow_sidecar import VERSION as SHADOW_SIDECAR_VERSION  # noqa: E402
 from shadow_sidecar import decode_shadow_sidecar, encode_shadow_sidecar  # noqa: E402
 
-EXPORTER_VERSION = "1.14.0"
+import seating  # noqa: E402
+import table_models  # noqa: E402
+
+EXPORTER_VERSION = "1.24.1"
 DONOR_REVISION = "0da1cd449f1dc7f2f6986ff7e8728a4b6ae20584"
 DEFAULT_MAP = "kladwtwn"
 # Map groups for --maps: every elevation each map has.
@@ -395,6 +400,168 @@ class ReadOnlyGameFiles(GameFiles):
         return sorted(names)
 
 
+class SceneBuilder(DonorSceneBuilder):
+    def build_objects(self):
+        super().build_objects()
+        self.fly_walls = []
+        self.restore_panels()
+        self.build_seats()
+        self.tables = table_models.fit(self)
+
+    def build_seats(self):
+        # A fitted box still supplies the regular camera, lighting and collision.
+        # A card with no box gets the existing flight-only skip in baked.bin.
+        self.seats = {}
+        hidden = set(self.hidden)
+        fitted = {row[3] for row in self.props}
+        lifted = {row[0] for row in self.lifts}
+        materials = {}
+        first_new_sprite = len(self.sprites)
+
+        def fit(obj, frm):
+            if obj.obj_type != ids.OBJ_TYPE_SCENERY or frm.frame_count != 1 or frm.direction_count != 1:
+                return False
+            name = (self.gf.art.name(obj.fid) or "").lower()
+            profile = seating.SEATS.get(name.removesuffix(".frm"))
+            if not profile or frm.size() != profile.size:
+                return False
+            ox, oy = frm.placement(obj.rotation, 0, obj.x, obj.y)[:2]
+            if name not in materials:
+                rgba = frm.rgba(self.gf.palette.glow_sprite)
+                shadow = light.painted_shadow(frm.frame().array(), frm.placement()[1])
+                if shadow is not None:
+                    rgba[shadow] = 0
+                if not rgba[..., 3].any():
+                    return False
+                materials[name] = seating.material(rgba, profile.kind, profile.feet)
+            sprite = self.sprite(materials[name], ox, oy)
+            # A cutout can reuse a regular sprite. Never move it to the
+            # flight page and repack all the ordinary camera's texels.
+            if sprite >= first_new_sprite:
+                self.fly_sprites.add(sprite)
+            self.seats[self.serial[id(obj)]] = (profile, sprite, *self.anchor(obj))
+            return True
+
+        for board, (obj, frm, _) in enumerate(self.card_info):
+            if board in lifted or board in self.set_boards or (board in hidden and board not in fitted):
+                continue
+            if fit(obj, frm) and board not in hidden:
+                self.forced_boards.add(board)
+        # Some pews are fitted from thin panels. Keep the exact link to their
+        # old anonymous box, including copies cut back by keep_apart.
+        for face, frm, _ in self.panels:
+            wall = self.sheet_rows.get(id(face))
+            if wall is not None and self.walls[wall][10] == 0 and wall not in self.hidden_walls:
+                fit(face.obj, frm)
+        self.seat_props = {i for i, wall in self.prop_sheets.items() if self.walls[wall][8] in self.seats}
+        # A low seat can be laid flat by the paint-order fit, without a
+        # map FLAT flag. Leave its baked mode alone for the regular camera.
+        decals = {row[4] for row in self.decals}
+        for obj, frm, _, _ in self.things:
+            if self.serial[id(obj)] in decals:
+                fit(obj, frm)
+        for obj, frm, _, decal in self.decal_info:
+            # CE's own FLAT flag still controls these in the regular camera.
+            if decal not in self.fly_decals and fit(obj, frm):
+                self.fly_decals.add(decal)
+
+    def restore_panels(self):
+        """FLAT also controls Classic's paint order. Stand full-height sections
+        only where their own art continues a solid wall, in flight alone."""
+        pending = []
+        for obj, frm, order, decal in self.decal_info:
+            if obj.obj_type != ids.OBJ_TYPE_WALL or obj.flags & mapfile.OBJECT_NO_BLOCK or frm.frame_count != 1:
+                continue
+            art, sprite = self.art_of(obj, frm)
+            axis, source, faces = walls.classify(*sprite, self.gf.protos.get(obj.pid).flags_ext)
+            if axis not in ("u", "v") or source != "fit":
+                continue
+            face, = self.faces_of(obj, art, sprite, faces, True, "wall", order)
+            picture = self.panel_cut(face, frm)
+            if picture.clean and proj.ROOF_PX <= picture.rows <= proj.ROOF_PX + boxes.MAX_BAND \
+                    and (picture.image[..., 3] > 0).mean() >= boxes.PLAIN:
+                pending.append((face, face.plane(), frm, decal))
+        if not pending:
+            return
+
+        # Extend from existing ends, one panel at a time. An empty interval alone
+        # (a doorway) and an isolated flat picture never create a wall.
+        anchors = {(c.face.along_u, c.face.obj.tile): c for c in self.cuts
+                   if c.face.kind == "wall" and c.thick >= boxes.MIN_SOLID and c.zc * proj.HPX >= proj.ROOF_PX - 4}
+        occupied = [c.face for c in self.cuts if c.face.kind in ("door", "wall")]
+        restored = {}
+        while pending:
+            deferred = []
+            for face, plane, frm, decal in pending:
+                adjacent = (anchors.get((face.along_u, t)) for t in walls.beside(face.obj.tile, face.along_u))
+                near = [c for c in adjacent if c and abs(c.face.plane() - plane) <= walls.SAME_LINE]
+                for other in sorted(near, key=lambda c: abs(c.face.plane() - plane)):
+                    face.move_to(other.face.plane())
+                    lo, hi = face.span()
+                    a, b = other.face.span()
+                    if min(abs(hi - a), abs(lo - b)) > boxes.JOIN:
+                        continue
+                    if any(d.along_u == face.along_u and abs(d.plane() - face.plane()) < walls.SAME_LINE
+                           and min(hi, d.span()[1]) - max(lo, d.span()[0]) > boxes.JOIN for d in occupied):
+                        continue
+                    cut = self.panel_cut(face, frm)
+                    if abs(cut.z0) > boxes.CRACK or cut.z1 < other.zc:
+                        continue
+                    cut.thick = other.thick
+                    cut.cap = cut.top - other.zc * proj.HPX
+                    anchors[face.along_u, face.obj.tile] = restored[face.obj.tile] = cut
+                    occupied.append(face)
+                    self.add_fly_panel(cut)
+                    self.fly_decals.add(decal)
+                    break
+                else:
+                    deferred.append((face, plane, frm, decal))
+            if len(deferred) == len(pending):
+                break
+            pending = deferred
+
+        # Grilles and the smaller fixtures on them share a repaired panel's
+        # anchor and slope. Keep Classic's paint order in separate layers.
+        for obj, frm, order, decal in self.decal_info:
+            if obj.tile in restored and decal not in self.fly_decals \
+                    and self.attach_panel(restored[obj.tile], obj, frm, order, walls.SKIN):
+                self.fly_decals.add(decal)
+        for board, (obj, frm, order) in enumerate(self.card_info):
+            if obj.tile in restored and board not in self.hidden \
+                    and self.attach_panel(restored[obj.tile], obj, frm, order, 2 * walls.SKIN):
+                self.forced_boards.add(board)
+
+    def attach_panel(self, wall, obj, frm, order, lift):
+        if obj.obj_type != ids.OBJ_TYPE_SCENERY or frm.frame_count != 1 or not obj.flags & mapfile.OBJECT_NO_BLOCK \
+                or self.gf.protos.get(obj.pid).subtype_name == "door":
+            return False
+        axis = "u" if wall.face.along_u else "v"
+        art, sprite = self.art_of(obj, frm)
+        if things.image_axis(*sprite) != axis:
+            return False
+        face, = self.faces_of(obj, art, sprite, [walls.floor_line(*sprite, axis)], True, "panel", order)
+        face.move_to(wall.face.plane() + lift)
+        cut = self.panel_cut(face, frm)
+        if cut.z0 < -.3 or cut.z1 > wall.z1 + .15 or cut.width > abs((proj.SQ_U if face.along_u else proj.SQ_V)[0]):
+            return False
+        self.add_fly_panel(cut)
+        return True
+
+    def panel_cut(self, face, frm):
+        rgba = frm.rgba(self.gf.palette.glow_tile, face.obj.rotation, 0)
+        image, x0, x1, y = walls.unshear(rgba, face.left, face.top, face.slope, face.x_from, face.x_to)
+        return boxes.Cut(face, -1, image, x0, x1, y)
+
+    def add_fly_panel(self, cut):
+        before = len(self.sprites)
+        sprite = self.sprite(cut.image)
+        if sprite == before:
+            self.fly_sprites.add(sprite)
+        obj = cut.face.obj
+        self.fly_walls.append([sprite, *map(float, cut.a + cut.b), float(cut.z0), float(cut.z1),
+                               -1, self.serial[id(obj)], float(cut.zc), float(cut.thick), -1])
+
+
 def live_solids(builder, scene):
     """Solids whose object animates (a locker, a fridge opening) stay live
     cards in the engine: (their boards, their props rows, rests near them).
@@ -514,7 +681,7 @@ def static_inputs(gf, game_root: Path):
     vendor_hashes = {p.relative_to(HERE / "vendor").as_posix(): sha256_file(p) for p in vendor_files}
     adapter_hashes = {name: sha256_file(HERE / name) for name in
                       ("export.py", "floor_sidecar.py", "roof_fringe.py", "wall_sidecar.py", "projection_sidecar.py", "baked_sidecar.py",
-                       "shadow_sidecar.py", "scene_check.py", "solids.py", "floor_receiver.py", "floor_receivers.json")}
+                       "shadow_sidecar.py", "scene_check.py", "solids.py", "seating.py", "table_models.py", "floor_receiver.py", "floor_receivers.json")}
     archives = [{"name": name, "path": source.path.relative_to(game_root).as_posix()
                  if source.path.is_relative_to(game_root) else str(source.path),
                  "size": source.path.stat().st_size, "sha256": sha256_file(source.path)}
@@ -634,6 +801,9 @@ def wall_pages(data: bytes) -> set[str]:
 def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Path):
     """One map elevation into its cache directory (scene_directory)."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    # An interrupted export must not leave its old files marked as current.
+    provenance_path = out_dir / "provenance.json"
+    provenance_path.unlink(missing_ok=True)
     reset_caches(gf)
     gf._reads = {}  # provenance lists what this scene read
     builder = SceneBuilder(gf, map_name, elevation)
@@ -643,16 +813,45 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
     if scene.get("map") != map_name or scene.get("elevation") != elevation:
         raise RuntimeError("SceneBuilder returned an unexpected map/elevation")
     live_boards, skip_props, skip_rests = live_solids(builder, scene)
+    roof_squares = {index: int(tile) for index, (cell, tile) in
+                    enumerate(zip(builder.roof.ravel(), builder.roof_ids.ravel())) if cell}
+    tile_names = {t: builder.water_names[builder.tile_index_of[t] - 1] for t in set(roof_squares.values())}
+
+    def tile_art(tile):
+        return gf.art.load(ids.make_fid(ids.OBJ_TYPE_TILE, tile)).rgba(gf.palette.glow_tile)
+
+    tent_shapes = list(tent_roofs(roof_squares, tile_names, tile_art, builder.hidden_roof))
+    tent_rows, tent_skins = set(), []
+    if tent_shapes:
+        fitted = set(builder.hidden_roof)
+        origins = {frozenset(group): min(cells) for group, cells, *_ in tent_shapes}
+        # build_forms appends three pictures per fitted tent in find order.
+        forms = iter(scene["forms"][-3 * builder.shape_use["tent"]:])
+        for squares, far, near, _ in tents.find(builder.cuts, builder.roof.reshape(100, 100) != 0, builder.is_hide):
+            if not set(squares) <= fitted:
+                continue
+            _, outside, lining = next(forms), next(forms), next(forms)
+            origin = origins.get(frozenset(squares))
+            if origin is not None:
+                tent_rows.update(builder.sheet_rows[id(cut.face)] for cut in far + near)
+                tent_skins.append((origin % 100, origin // 100, outside, lining))
+        if len(tent_skins) != len(tent_shapes):
+            raise ValueError("tent roof and wall groups disagree")
     wall_back_pages = []
     wall_payload = encode_wall_sidecar(scene, skip_props, skip_rests, builder.map.objects[elevation],
                                        builder.atlas.pages, builder.tile_sheet[..., 3],
-                                       wall_back_pages=wall_back_pages, water=builder.water)
+                                       wall_back_pages=wall_back_pages, water=builder.water,
+                                       facade_art=builder.facade_art, art_name=gf.art.name, fly_walls=builder.fly_walls,
+                                       tent_rows=tent_rows, tent_skins=tent_skins, seats=builder.seats,
+                                       seat_props=builder.seat_props, tables_fit=builder.tables)
     for index, page in enumerate(wall_back_pages, start=len(builder.atlas.pages)):
         Image.fromarray(page, "RGBA").save(out_dir / f"sprites{index}.png", optimize=True)
     (out_dir / "walls.bin").write_bytes(wall_payload)
     wall_data = decode_wall_sidecar(wall_payload)
+    locally_lit = builder.seats.keys() | builder.tables.meshes.keys()
     baked_payload = encode_baked_sidecar(baked_objects(scene, builder.map.objects[elevation], live_boards,
-                                                     FIXED_CARD_FRMS, gf.art.name))
+                                                     FIXED_CARD_FRMS, gf.art.name, local_light=locally_lit,
+                                                     flight_parts=builder.tables.members))
     (out_dir / "baked.bin").write_bytes(baked_payload)
     baked_count = len(decode_baked_sidecar(baked_payload))
     projection_payload = encode_projection_sidecar(scene)
@@ -664,16 +863,18 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
 
     fingerprint, adapter_hashes, archives, source_priority = input_fingerprint(gf, game_root, map_name, elevation)
     # The roof's wall tops are unrolled into strips in an image of their own, to stand up as bands (roof_fringe.py).
-    roof_squares = {index: int(tile) for index, (cell, tile) in
-                    enumerate(zip(builder.roof.ravel(), builder.roof_ids.ravel())) if cell}
     slabs = wall_slabs(scene)
     fringe, patches = write_fringe_art(
         out_dir / "roof_fringe.png", roof_squares,
-        lambda tile: gf.art.load(ids.make_fid(ids.OBJ_TYPE_TILE, tile)).rgba(gf.palette.glow_tile),
+        tile_art,
         lambda *run: wall_body(slabs, scene.get("walls") or [], *run),
-        lambda run, wall: belt_art(wall[5], scene.get("walls") or [], scene["sprites"], builder.atlas.pages,
-                                   scene["proj"]["hpx"], run),
-        scene["proj"]["roofPx"] / scene["proj"]["hpx"])
+        lambda run, wall, inset=0: belt_art(wall[5], scene.get("walls") or [], scene["sprites"], builder.atlas.pages,
+                                            scene["proj"]["hpx"], run, inset),
+        scene["proj"]["roofPx"] / scene["proj"]["hpx"],
+        tent_shapes=tent_shapes,
+        narrow_span=lambda wall: narrow_cap_span(wall, scene["walls"], scene["sprites"], builder.atlas.pages,
+                                                   scene["proj"]["hpx"]),
+        tile_names=tile_names)
     scene["_modCache"] = {
         "exporterVersion": EXPORTER_VERSION,
         "inputFingerprintSha256": fingerprint,
@@ -716,7 +917,7 @@ def export_scene(gf, game_root: Path, map_name: str, elevation: int, out_dir: Pa
         "artifacts_sha256": artifact_hashes,
     }
     provenance["inputs_sha256"] = input_fingerprint(gf, game_root, map_name, elevation)[0]  # covers the final resources_read
-    (out_dir / "provenance.json").write_text(json.dumps(provenance, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    provenance_path.write_text(json.dumps(provenance, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(json.dumps({"output": str(out_dir), "files": len(artifact_hashes) + 1,
                       "fingerprint_sha256": fingerprint, "resources_read": len(gf._reads)}, sort_keys=True), flush=True)
 

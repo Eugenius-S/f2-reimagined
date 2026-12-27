@@ -8,6 +8,8 @@
 namespace fallout {
 namespace scene_renderer {
 
+struct SharpTextSurface;
+
 // Takes over presentation of the CE window with an OpenGL context.
 // `logicalWidth/Height` is the size of the game framebuffer (the vanilla
 // SDL_Renderer logical size equivalent): the frame is scaled into the window
@@ -50,7 +52,7 @@ bool readPresentPixels(int windowX, int windowY, int width, int height, std::vec
 // Sharp UI text uses an independent texture so it cannot replace the cached
 // game overlay used by static scene snapshots.
 bool sharpTextOutputSize(int* width, int* height);
-bool uploadSharpTextOverlay(const unsigned char* rgba, int width, int height, int pitch);
+bool uploadSharpTextOverlay(const SharpTextSurface& surface);
 bool drawSharpTextOverlay();
 
 // Swaps after overlay drawing.

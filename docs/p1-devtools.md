@@ -13,8 +13,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File '<worktree>\tools\dev-launch
 The launcher itself sets in `game\fallout2.cfg` a 16:9 window as tall as the
 monitor above the task bar and the ×2 scale (`scale=2`); `-Aspect 21:9`,
 the full monitor width, `-FullScreen`: the whole screen without a frame
-(`windowed=2`). Ctrl+F11 in the game restarts it in the other window format
-(16:9 ↔ 21:9): the engine sets the screen size once at start. Also
+(`windowed=2`). The engine sets the screen size once at start. Also
 `[ui] skip_opening_movies=1`.
 Then it starts straight into the 3D scene:
 
@@ -113,11 +112,11 @@ named it.
 
 ## The fly camera
 
-Ctrl+F12 in the 3D scene takes off: a free camera for looking at a map up
+Ctrl+F11 in the 3D scene takes off: a free camera for looking at a map up
 close and recording videos. The mouse turns it, WASD moves it, Q / E go down
 and up, Shift is faster and Ctrl slower. While it flies it owns the keyboard
 and the mouse and shows the world alone (no interface, no egg); the game keeps
-running. Ctrl+F12 or Esc lands it and puts the game's view back; it lands by
+running. Ctrl+F11 or Esc lands it and puts the game's view back; it lands by
 itself when the 3D scene stops showing (combat, dialog). F9 takes a snapshot
 from the air. `dev-snapshot.ps1 -Fly` (`--dev-fly`) takes one from where the
 camera takes off; `-FlyTurn D -FlyPitch D -FlyDistance U` (`--dev-fly-turn=`,

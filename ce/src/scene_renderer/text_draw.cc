@@ -239,8 +239,9 @@ void drawGlyph(SharpTextSurface& surface, const GlyphBitmap& glyph, int x, int b
     int logicalWidth, int logicalHeight, double sx, double sy)
 {
     for (int by = 0; by < glyph.height; ++by) {
-            const int py = baseline + glyph.yoff + by + offsetY;
+        const int py = baseline + glyph.yoff + by + offsetY;
         if (py < 0 || py >= surface.height) continue;
+        surface.glyphRows[py] = 1;
         const int logicalY = std::min(logicalHeight - 1, static_cast<int>(py / sy));
         for (int bx = 0; bx < glyph.width; ++bx) {
             const int px = x + glyph.xoff + bx + offsetX;
@@ -305,10 +306,20 @@ bool renderSharpText(const std::vector<scene::TextRecord>& records,
     if (output == nullptr || logicalWidth <= 0 || logicalHeight <= 0 || physicalWidth <= 0 || physicalHeight <= 0
         || paletteRgb == nullptr || paletteEntries <= 0 || logicalVisibility.size() != records.size()) return false;
     beginGlyphFrame();
+    if (output->width == physicalWidth && output->height == physicalHeight
+        && output->glyphRows.size() == static_cast<std::size_t>(physicalHeight)) {
+        for (int y = 0; y < physicalHeight; ++y) {
+            if (output->glyphRows[y]) {
+                std::memset(output->pixels.data() + static_cast<std::size_t>(y) * output->pitch, 0, output->pitch);
+            }
+        }
+    } else {
+        output->pixels.assign(static_cast<std::size_t>(physicalWidth) * physicalHeight * 4, 0);
+    }
+    output->glyphRows.assign(physicalHeight, 0);
     output->width = physicalWidth;
     output->height = physicalHeight;
     output->pitch = physicalWidth * 4;
-    output->pixels.assign(static_cast<std::size_t>(output->pitch) * physicalHeight, 0);
     const double sx = static_cast<double>(physicalWidth) / logicalWidth;
     const double sy = static_cast<double>(physicalHeight) / logicalHeight;
     const unsigned char black[3] = { 0, 0, 0 };
@@ -405,7 +416,12 @@ bool renderSharpText(const std::vector<scene::TextRecord>& records,
         }
         const bool monospaced = (run.colorAndFlags & DRAW_TEXT_FLAG_MONOSPACED) != 0
             && run.characterCellX.size() == run.text.size() && run.cellWidth > 0;
-        const double proportionalCondense = naturalWidth <= 0.0 ? 1.0 : std::min(1.0, run.width / naturalWidth);
+        const bool dialogueBullet = run.hangingBullet && !monospaced && codepoints.size() >= 3
+            && run.characterX.size() == codepoints.size();
+        const int prefixWidth = dialogueBullet ? run.characterX[2] - run.x : 0;
+        const double bodyWidth = dialogueBullet ? naturalWidth - advances[0] - advances[1] : naturalWidth;
+        const double proportionalCondense = bodyWidth <= 0.0 ? 1.0
+            : std::clamp((run.width - prefixWidth) / bodyWidth, 0.0, 1.0);
         const unsigned int colorIndex = static_cast<unsigned int>(run.colorAndFlags) & 0xFF;
         if (colorIndex >= static_cast<unsigned int>(paletteEntries)) continue;
         const unsigned char* rgb = nullptr;
@@ -434,6 +450,11 @@ bool renderSharpText(const std::vector<scene::TextRecord>& records,
             cursorX += logOwner->bulletAdvance;
         }
         for (std::size_t index = 0; index < codepoints.size(); ++index) {
+            // The option wrapper already places continuations at this pen position.
+            if (dialogueBullet && index == 1) {
+                cursorX = run.characterX[2];
+                continue;
+            }
             int advanceUnits = 0;
             int bearingUnits = 0;
             stbtt_GetCodepointHMetrics(font, static_cast<int>(codepoints[index]), &advanceUnits, &bearingUnits);
@@ -453,9 +474,9 @@ bool renderSharpText(const std::vector<scene::TextRecord>& records,
                 static_cast<float>(fontScaleY), bold);
             // A full glyph cache returns nullptr; the caller falls back to the pixel text.
             if (glyph == nullptr) return false;
-            if (logBulletLead && index == 0) {
+            if ((logBulletLead || dialogueBullet) && index == 0) {
                 positioned.push_back({ glyph, anchorX - glyph->xoff });
-                cursorX = static_cast<double>(run.characterX[1]);
+                if (logBulletLead) cursorX = run.characterX[1];
                 continue;
             }
             positioned.push_back({ glyph, anchorX });
@@ -547,7 +568,9 @@ bool renderSharpText(const std::vector<scene::TextRecord>& records,
             const int y = inkBottom + static_cast<int>(std::ceil(sy));
             const int left = std::max(0, inkLeft);
             const int right = std::min(physicalWidth, inkRight);
-            for (int px = left; inkBottom > inkTop && px < right && y >= 0 && y < physicalHeight; ++px) {
+            if (inkBottom <= inkTop || left >= right || y < 0 || y >= physicalHeight) continue;
+            output->glyphRows[y] = 1;
+            for (int px = left; px < right; ++px) {
                 const int logicalX = std::min(logicalWidth - 1, static_cast<int>(px / sx));
                 const int logicalY = std::min(logicalHeight - 1, static_cast<int>(y / sy));
                 if (visibility.visibleAt(logicalX, logicalY)) {

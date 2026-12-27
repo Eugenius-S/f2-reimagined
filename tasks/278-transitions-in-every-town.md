@@ -3,8 +3,8 @@ id: 278
 title: Leaving a map, stairs and the world map keep 3D in every town
 milestone: M1
 status: todo
-owner: glm
-suggested: glm
+owner: gpt
+suggested: gpt
 priority: high
 tier: 2
 claude-only: no
@@ -35,3 +35,5 @@ The world map screen itself (it stays 2D).
 ## Log
 
 - 2026-11-13 claude: cut for glm's weekend queue (the owner: more tasks for glm).
+
+- 2026-12-04 GPT Main: Wait for #147 to supply an accepted transition protocol. Use it on the first town outside Klamath, then continue the town matrix. Keep the world map in 2D.

@@ -1,0 +1,273 @@
+{
+  "newr2": {
+    "base": [
+      {
+        "dimensions": [
+          3440,
+          1440
+        ],
+        "rgba_sha256": "b647aa844312b533a4f79a368de83dd6b53659a38886aa3fbb1d0de088bd90ed",
+        "sharp_text": {
+          "setting": true,
+          "active": false,
+          "drawn": false,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        }
+      }
+    ],
+    "rows": [
+      {
+        "dimensions": [
+          3440,
+          1440
+        ],
+        "rgba_sha256": "b647aa844312b533a4f79a368de83dd6b53659a38886aa3fbb1d0de088bd90ed",
+        "sharp_text": {
+          "setting": true,
+          "active": false,
+          "drawn": false,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        }
+      }
+    ],
+    "rgba_equal": [
+      true
+    ]
+  },
+  "kladwtwn": {
+    "base": [
+      {
+        "dimensions": [
+          3440,
+          1440
+        ],
+        "rgba_sha256": "b67d34da5bad0fc67e71ecf5a43e1f201a8334dd75949822cb2a9731c7631854",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": false,
+          "runs": 1,
+          "glyphs": 38,
+          "restored_pixels": 794,
+          "prepare_ms": 6.23
+        }
+      }
+    ],
+    "rows": [
+      {
+        "dimensions": [
+          3440,
+          1440
+        ],
+        "rgba_sha256": "b67d34da5bad0fc67e71ecf5a43e1f201a8334dd75949822cb2a9731c7631854",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": false,
+          "runs": 1,
+          "glyphs": 38,
+          "restored_pixels": 794,
+          "prepare_ms": 4.099
+        }
+      }
+    ],
+    "rgba_equal": [
+      true
+    ]
+  },
+  "bark": {
+    "base": [
+      {
+        "dimensions": [
+          3440,
+          1440
+        ],
+        "rgba_sha256": "91f485b04d3969a6d72177448d25f3bb0f830068dbda9895068a2d046e3927a7",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 3,
+          "glyphs": 67,
+          "restored_pixels": 2104,
+          "prepare_ms": 6.136
+        }
+      },
+      {
+        "dimensions": [
+          3440,
+          1440
+        ],
+        "rgba_sha256": "cb92b9e852149b563073e1c876c57f93f3c2d08da83bdcf0758ee055b0d1b2ef",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 3,
+          "glyphs": 56,
+          "restored_pixels": 1635,
+          "prepare_ms": 4.638
+        }
+      },
+      {
+        "dimensions": [
+          3440,
+          1440
+        ],
+        "rgba_sha256": "bddd49a7634f535e6b0bcb1700727d2380875ca7d13f68bdf8277cb443ab986a",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 1,
+          "glyphs": 38,
+          "restored_pixels": 794,
+          "prepare_ms": 4.7
+        }
+      }
+    ],
+    "rows": [
+      {
+        "dimensions": [
+          3440,
+          1440
+        ],
+        "rgba_sha256": "91f485b04d3969a6d72177448d25f3bb0f830068dbda9895068a2d046e3927a7",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 3,
+          "glyphs": 67,
+          "restored_pixels": 2104,
+          "prepare_ms": 2.384
+        }
+      },
+      {
+        "dimensions": [
+          3440,
+          1440
+        ],
+        "rgba_sha256": "cb92b9e852149b563073e1c876c57f93f3c2d08da83bdcf0758ee055b0d1b2ef",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 3,
+          "glyphs": 56,
+          "restored_pixels": 1635,
+          "prepare_ms": 2.142
+        }
+      },
+      {
+        "dimensions": [
+          3440,
+          1440
+        ],
+        "rgba_sha256": "bddd49a7634f535e6b0bcb1700727d2380875ca7d13f68bdf8277cb443ab986a",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 1,
+          "glyphs": 38,
+          "restored_pixels": 794,
+          "prepare_ms": 1.699
+        }
+      }
+    ],
+    "rgba_equal": [
+      true,
+      true,
+      true
+    ]
+  },
+  "log": {
+    "base": [
+      {
+        "dimensions": [
+          3440,
+          1440
+        ],
+        "rgba_sha256": "9467d42608fb8a33ebe42672ad5e73a4de945c466b3a774ad229f9e43e4a8853",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 4,
+          "glyphs": 88,
+          "restored_pixels": 1713,
+          "prepare_ms": 4.479
+        }
+      }
+    ],
+    "rows": [
+      {
+        "dimensions": [
+          3440,
+          1440
+        ],
+        "rgba_sha256": "9467d42608fb8a33ebe42672ad5e73a4de945c466b3a774ad229f9e43e4a8853",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 4,
+          "glyphs": 88,
+          "restored_pixels": 1713,
+          "prepare_ms": 5.693
+        }
+      }
+    ],
+    "rgba_equal": [
+      true
+    ]
+  },
+  "entrance": {
+    "base": [
+      {
+        "dimensions": [
+          1920,
+          1080
+        ],
+        "rgba_sha256": "bf88670c6dbfdd5d267e2cf2e29a2ebe84902f396c22a025a4cb17706521b9e2",
+        "sharp_text": {
+          "setting": false,
+          "active": false,
+          "drawn": false,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        }
+      }
+    ],
+    "rows": [
+      {
+        "dimensions": [
+          1920,
+          1080
+        ],
+        "rgba_sha256": "bf88670c6dbfdd5d267e2cf2e29a2ebe84902f396c22a025a4cb17706521b9e2",
+        "sharp_text": {
+          "setting": false,
+          "active": false,
+          "drawn": false,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        }
+      }
+    ],
+    "rgba_equal": [
+      true
+    ]
+  }
+}

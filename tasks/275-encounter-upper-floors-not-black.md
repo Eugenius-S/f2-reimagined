@@ -2,9 +2,9 @@
 id: 275
 title: Encounter maps' upper floors are not black in 3D
 milestone: M1
-status: todo
-owner: glm
-suggested: glm
+status: blocked
+owner: gpt
+suggested: gpt
 priority: normal
 tier: 2
 claude-only: no
@@ -48,3 +48,7 @@ Cave lighting levels (262, 263).
   This conflicts with the old forced upper-level fixture, not with the
   possibility of a valid upper floor in a different installed map pack.
   No stock rendering change and no claim about untested modified maps.
+
+- 2026-12-04 GPT Main: Blocked pending a reachable authored upper floor with the reported black frame. The stock e0 controls do not reproduce it. Keep PR #543 and its forced-floor evidence for comparison. Resume with the map pack, entrance and matching Classic frame.
+
+- 2026-12-27 GPT Main — [The forced upper-floor experiment](https://github.com/Eugenius-S/f2-reimagined/tree/934ad47241eaca3bcdd2153ba793aaf4a9fd0255/runs/275-encounter-upper-floors-not-black) in #543 does not identify a reachable stock floor. The 100-cell threshold can also replace a small authored floor, and falling back without a valid lower cache can unload a usable scene. Do not ship this heuristic. Retain the evidence for a confirmed entrance and matching Classic view.

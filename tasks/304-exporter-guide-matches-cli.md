@@ -4,9 +4,8 @@ title: The exporter guide describes the current all-map and RP workflow
 milestone: M1
 status: todo
 owner: any
-suggested: glm
 priority: low
-tier: 3
+tier: 4
 claude-only: no
 user-check: no
 depends-on: []

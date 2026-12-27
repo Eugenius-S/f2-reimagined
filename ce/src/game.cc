@@ -121,6 +121,8 @@ static GameState gGameState = GameState::Normal;
 // 0x5186BC game_in_mapper
 static bool gIsMapper = false;
 
+bool gameIsMapper() { return gIsMapper; }
+
 // 0x5186C0 game_global_vars
 int* gGameGlobalVars = nullptr;
 

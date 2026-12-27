@@ -1,4 +1,5 @@
 #include "dialogue_backdrop.h"
+#include "scene_overlay.h"
 #include "scene_view.h"
 #include "dialogue_fade.h"
 
@@ -16,6 +17,7 @@ namespace {
 int backdropWindow = -1;
 bool fullDialogue = false;
 DialogueFade fade;
+DialogueFade localPanelFade;
 
 void destroyBackdrop()
 {
@@ -66,11 +68,14 @@ void destroyDialogueBackgroundWindow(int window)
     destroyBackdrop();
 }
 
-void drawDialogueBackdrop()
+void drawLocalModalBackdrop()
 {
-    fade.advance(SDL_GetTicks());
-    if (fade.value <= 0.0f) return;
-    const unsigned char pixel[4] = { 0, 0, 0, static_cast<unsigned char>(fade.opacity() * 255.0f) };
+    const auto now = SDL_GetTicks();
+    fade.advance(now);
+    localPanelFade.setOpening(localBackdropPanelVisible(), now);
+    const float opacity = std::max(fade.opacity(), localPanelFade.opacity());
+    if (opacity <= 0.0f) return;
+    const unsigned char pixel[4] = { 0, 0, 0, static_cast<unsigned char>(opacity * 255.0f) };
     scene_renderer::drawOverlay(pixel, 1, 1, 4, 0, 0, screenGetWidth(), screenGetHeight());
 }
 

@@ -119,6 +119,7 @@ void sceneOverlaySynced(bool on);
 void vanillaPresented();
 void sceneOverlayPresented();
 void sceneLiveFrameReady();
+void dialogFixtureBeforePresent();
 bool handleClick(int mouseX, int mouseY);
 
 // Draws the panel into the 8-bit framebuffer (before palette expansion).
@@ -126,7 +127,8 @@ void draw(unsigned char* surface, int width, int height, int pitch);
 
 // Saves a PNG of the current frame plus a JSON sidecar with the metadata
 // of the actual state.
-bool takeSnapshot();
+bool takeSnapshot(bool scriptedInput = false);
+void takeScriptedModalSnapshot();
 // --dev-menu-snapshot[=plain]: capture the main menu and quit.
 bool menuSnapshotRequested();
 bool menuWithoutWideArt();

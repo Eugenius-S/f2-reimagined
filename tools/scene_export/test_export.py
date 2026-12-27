@@ -19,14 +19,17 @@ import numpy as np
 from PIL import Image
 
 from baked_sidecar import (ENTRY as BAKED_ENTRY, GL_MAP_OFFSET, HEADER as BAKED_HEADER, LIFT as BAKED_LIFT,
-                           MAGIC as BAKED_MAGIC,
+                           MAGIC as BAKED_MAGIC, LOCAL_LIGHT,
                            NOCAST as BAKED_NOCAST, SKIP as BAKED_SKIP, FLAT as BAKED_FLAT, FLY_FLAT as BAKED_FLY_FLAT,
                            FIXED_CARD as BAKED_FIXED_CARD, FLY_SKIP as BAKED_FLY_SKIP, PLANE as BAKED_PLANE,
+                           FLY_PLANE as BAKED_FLY_PLANE,
                            baked_objects, decode_baked_sidecar, encode_baked_sidecar)
 import export
+import seating
+import table_models
 from export import MAP_GROUPS, RP_MAPS, MapFile, ReadOnlyGameFiles, choose_source, main, parse_args, patch_paths, scene_directory, stale_reason, validate_output_contents
 from floor_sidecar import HEADER, MAGIC, VERSION, cell_content_rect, decode_floor_sidecar, encode_floor_sidecar
-from roof_fringe import (boundary_edges, components_of, donor_tiles, inner_edge, cut_to_walls, own_strip, donate, foot_cover, lay_donor, roof_sides, whole_sides, BELT_LAP, BELT_ROWS, EDGE_ROWS, STRIP_ROWS, belt_art, compose_band, is_fringe, outward, resolve_runs, runs_of,
+from roof_fringe import (tent_roofs, _upper_footprint, boundary_edges, components_of, donor_tiles, inner_edge, cut_to_walls, own_strip, donate, foot_cover, lay_donor, roof_sides, whole_sides, BELT_LAP, BELT_ROWS, EDGE_ROWS, STRIP_ROWS, belt_art, compose_band, is_fringe, outward, resolve_runs, runs_of,
                          split_tile, tidy_cell, unproject_cell, unroll, wall_under, write_fringe_art)
 import roof_edge_check
 from projection_sidecar import (HEADER as PROJECTION_HEADER, MAGIC as PROJECTION_MAGIC,
@@ -35,6 +38,7 @@ from projection_sidecar import (HEADER as PROJECTION_HEADER, MAGIC as PROJECTION
 from shadow_sidecar import (MAGIC as SHADOW_MAGIC, VERSION as SHADOW_VERSION,
                             decode_shadow_sidecar, encode_shadow_sidecar)
 from solids import Projection, row_plane
+import wall_sidecar as walls3d
 from wall_sidecar import (BATCH, HEADER as WALL_HEADER, MAGIC as WALL_MAGIC, VERTEX,
                           VERSION as WALL_VERSION, decode_wall_sidecar, encode_wall_sidecar)
 from vendor.fp import proj as donor_proj
@@ -566,6 +570,17 @@ class CacheCheckTests(unittest.TestCase):
 
 
 class OutputSafetyTests(unittest.TestCase):
+    def test_interrupted_export_invalidates_previous_provenance(self):
+        with TemporaryDirectory() as temp:
+            out = Path(temp)
+            (out / "provenance.json").write_text("old export", encoding="utf-8")
+            game = SimpleNamespace()
+            with (mock.patch.object(export, "reset_caches"),
+                  mock.patch.object(export, "SceneBuilder", side_effect=OSError("interrupted"))):
+                with self.assertRaisesRegex(OSError, "interrupted"):
+                    export.export_scene(game, out, "kladwtwn", 0, out)
+            self.assertFalse((out / "provenance.json").exists())
+
     def test_accepts_only_known_export_artifact_names(self):
         with TemporaryDirectory() as temp:
             out = Path(temp)
@@ -673,6 +688,16 @@ class FloorSidecarTests(unittest.TestCase):
             encode_floor_sidecar(self.sample_scene(), (), [(0, 1, 40)])
         with self.assertRaisesRegex(ValueError, "truncated"):
             decode_floor_sidecar(payload[:-1])
+
+    def test_raised_roofs_use_the_patch_profile_without_growing_the_record(self):
+        flat = encode_floor_sidecar(self.sample_scene(), patches=[(2, 1, 40)])
+        for profile in range(1, 18):
+            patches = [(2, 1, 40, profile)]
+            raised = encode_floor_sidecar(self.sample_scene(), patches=patches)
+            self.assertEqual(flat[:-2], raised[:-2])
+            self.assertEqual(decode_floor_sidecar(raised)["patches"], patches)
+        with self.assertRaisesRegex(ValueError, "profile"):
+            decode_floor_sidecar(flat[:-2] + b"\x12\x00")
 
     def test_water_flags_round_trip_and_stay_version_6_without_them(self):
         scene = self.sample_scene()
@@ -788,6 +813,185 @@ class RoofFringeTests(unittest.TestCase):
         # blades: a few thin strokes of a dark colour on a mostly empty tile
         blades = [(y, x) for x in range(30, 60, 5) for y in range(8, 20 + x % 7)]
         self.assertTrue(is_fringe(self.art(blades)))
+
+    def test_adobe_roof_closes_outer_and_reentrant_corners_and_keeps_mixed_roofs(self):
+        # A 4x4 field with a 2x2 corner missing, then a separate mixed roof.
+        roof = {100 * z + x: 1 for z in range(1, 5) for x in range(1, 5) if x < 3 or z < 3}
+        roof[202] = 2
+        mixed = {108: 1, 109: 1, 208: 2, 209: 3}
+        art = np.full((36, 80, 4), 180, np.uint8)
+        art[..., 3] = 255
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "roof_fringe.png"
+            runs, patches = write_fringe_art(
+                path, {**roof, **mixed}, lambda t: art, lambda *run: None,
+                tile_names={1: "adb006.frm", 2: "adb028.frm", 3: "other.frm"})
+            self.assertEqual({p[0] for p in patches if len(p) == 4 and p[3] == 1}, set(roof))
+            expected = {(i, e) for i, edges in boundary_edges(roof).items() for e in edges}
+            covered = []
+            for edge, plane, start, count, x, y, w, h, face, bottom, lo, hi in runs:
+                self.assertEqual((lo, hi), (start, start + count))
+                fixed = plane - edge % 2
+                covered.extend((fixed * 100 + a if edge < 2 else a * 100 + fixed, edge)
+                               for a in range(start, start + count))
+            self.assertCountEqual(covered, expected)
+            with Image.open(path) as image:
+                cells = {i: (x, y) for i, x, y, *_ in patches if i in roof}
+                stats = roof_edge_check.bevel_stats(runs, cells, np.asarray(image))
+                self.assertEqual(stats, {"bevel_squares": len(roof), "bevel_bad_edges": 0,
+                                         "bevel_bad_corners": 0, "bevel_clear_texels": 0})
+                broken = roof_edge_check.bevel_stats(runs[1:], cells, np.asarray(image))
+                self.assertGreater(broken["bevel_bad_edges"], 0)
+                self.assertEqual(broken["bevel_bad_corners"], 2)
+
+    def test_stepped_parapet_keeps_star_strip_and_needs_four_supports(self):
+        roof = {100 * z + x: 1 for z in range(10, 19) for x in range(10, 19)}
+        roof.update({1010: 2, 1011: 3, 1811: 4, 1816: 5})
+        names = {1: "grof039.frm", 2: "grof066.frm", 3: "grof000.frm", 4: "grof101.frm", 5: "grof057.frm"}
+        art = {t: np.full((36, 80, 4), (20 * t, 70, 40, 255), np.uint8) for t in names}
+
+        def wall(edge, plane, start, count):
+            return plane - 0.1, plane + 0.1, 1.87, start, start + count, []
+
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "roof_fringe.png"
+            runs, patches = write_fringe_art(path, roof, art.get, wall, tile_names=names)
+            cells = {i: (x, y) for i, x, y, *p in patches if p == [10]}
+            self.assertEqual(set(cells), {100 * z + x for z in range(13, 19) for x in range(12, 18)})
+            self.assertEqual([run[6:8] for run in runs], [(288, 136)] * 2 + [(192, 136)] * 2)
+            with Image.open(path) as image:
+                sheet = np.asarray(image)
+                stats = roof_edge_check.bevel_stats(runs, cells, sheet)
+                self.assertEqual((stats["bevel_bad_edges"], stats["bevel_bad_corners"], stats["bevel_clear_texels"]),
+                                 (0, 0, 0))
+                x, y = runs[1][4:6]
+                self.assertIn(100, sheet[y:y + 64, x:x + 288, 0])
+                self.assertNotIn(100, sheet[y + 72:y + 136, x:x + 288, 0])
+            for labels, support in ((names, lambda e, *args: wall(e, *args) if e else None),
+                                    ({**names, 3: "grof039.frm"}, wall)):
+                _, patches = write_fringe_art(path, roof, art.get, support, tile_names=labels)
+                self.assertFalse(any(len(p) == 4 for p in patches))
+
+    def test_wall_cap_follows_the_solid_end_not_a_projecting_foot_or_thin_trim(self):
+        from roof_fringe import narrow_cap_span
+        page = np.full((30, 48, 4), 255, np.uint8)
+        page[:20, 40:, 3] = 0
+        body = [0, 7, 2, 6, 2, 0, 2, 0, 0, 2, 0.4]
+        trim = [0, 4, 2, 5, 2, 0, 2, 0, 0, 2, 0.06]
+        span = narrow_cap_span((1.6, 2, 2, 4, 7, [0, 1]), [body, trim], [[0, 0, 0, 48, 30]], [page], 50)
+        np.testing.assert_allclose(span, [6 + 8 / 48, 7])
+
+    def test_adobe_wall_cap_has_two_faces_and_both_ends_on_the_body(self):
+        roof = {1010: 1, 1011: 2, 1012: 2}
+        art = np.full((36, 80, 4), 255, np.uint8)
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "roof_fringe.png"
+            runs, patches = write_fringe_art(
+                path, roof, lambda t: art, lambda *args: (10.82, 11.22, 1.9, 10.04, 13.5, []),
+                tile_names={1: "adb024.frm", 2: "adb022.frm"})
+            self.assertEqual([p[3] for p in patches], [11] * 3)
+            self.assertEqual([r[3] for r in runs], [3, 3, 1, 1])
+            np.testing.assert_allclose([r[8] for r in runs], [10.775, 11.265, 9.995, 13.545])
+
+    def test_mixed_adobe_keeps_neighbour_material_and_diagonal_corner(self):
+        roof = {z * 100 + x: 1 if x < 14 and z < 14 else 3 for z in range(10, 15) for x in range(10, 15)}
+        roof[1111] = 2
+        names = {1: "adb006.frm", 2: "adb028.frm", 3: "woodfl01.frm"}
+        art = {t: np.full((36, 80, 4), (t * 40, 30, 10, 255), np.uint8) for t in names}
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "roof_fringe.png"
+            runs, patches = write_fringe_art(
+                path, roof, art.get, lambda e, p, a, n: (p - .2, p + .2, 1.87, a, a + n, []), tile_names=names)
+            self.assertEqual(len(runs), 4)
+            self.assertEqual({p[0] for p in patches if p[3] == 12}, {i for i, t in roof.items() if t == 3})
+            with Image.open(path) as image:
+                sheet = np.asarray(image)
+                for i, x, y, profile in patches:
+                    self.assertTrue(np.all(sheet[y:y + 100, x:x + 100, 0] == (120 if profile == 12 else 80)))
+
+    def test_gable_uses_one_projected_picture_and_keeps_source_openings(self):
+        group = {z * 100 + x: 1 for z in range(10, 22) for x in range(10, 20)}
+        group[1014], group[2119], group[1515] = 2, 3, 4
+        names = {1: "chur012.frm", 2: "chur000.frm", 3: "chur091.frm", 4: "epagh178.frm"}
+        art = {t: np.full((36, 80, 4), (30, 20, 15, 255), np.uint8) for t in names}
+        art[4][12:20, 32:44] = 0
+
+        def wall(edge, plane, start, count):
+            return plane - 0.1, plane + 0.1, 1.87, start, start + count, []
+
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "roof_fringe.png"
+            runs, patches = write_fringe_art(path, group, art.get, wall, tile_names=names)
+            cells = {i: (x, y) for i, x, y, *p in patches if p}
+            self.assertEqual({i: p[0] for i, _, _, *p in patches if p},
+                             {100 * z + x: x - 9 for x in range(13, 19) for z in range(13, 21)})
+            with Image.open(path) as image:
+                sheet = np.asarray(image)
+                stats = roof_edge_check.bevel_stats(runs, cells, sheet)
+                self.assertEqual((stats["bevel_bad_edges"], stats["bevel_bad_corners"]), (0, 0))
+                self.assertGreater(stats["bevel_clear_texels"], 0)
+                for i, (x, y) in cells.items():
+                    if i % 100 in (15, 16):
+                        col = x if i % 100 == 16 else x + 99
+                        self.assertTrue(sheet[y:y + 100, col, 3].all())
+            self.assertEqual(runs[1][7], 72)
+            names.update({5: "chur071.frm", 6: "chur073.frm", 7: "chur080.frm"})
+            group.update({1810: 5, 1811: 6, 1812: 7})
+            tower, _ = write_fringe_art(path, group, lambda t: art[1], wall, tile_names=names)
+            self.assertEqual([r[7] for r in tower], [72, 264, 8, 8])
+            with Image.open(path) as image:
+                x, y = tower[1][4:6]
+                self.assertTrue(np.asarray(image)[y + 72:y + 264, x + 96:x + 192, 3].all())
+            _, flat = write_fringe_art(path, group, lambda t: art[1], lambda *args: None, tile_names=names)
+            self.assertFalse(any(len(p) == 4 for p in flat))
+
+    def test_recessed_entrance_keeps_the_unsupported_canopy_clear(self):
+        # The art leaves a 2x2 notch. The walls stop a bay earlier on both sides.
+        field = {z * 100 + x: 1 for z in range(10, 19) for x in range(10, 19) if z < 17 or x < 17}
+        group = dict.fromkeys({i + 302 for i in field} | set(field))
+
+        def wall(edge, plane, start, count):
+            if (edge, plane) in ((1, 22), (3, 21)):
+                return plane - 0.1, plane + 0.1, 1.87, start, start + count - 1.2, []
+
+        roof, levels = _upper_footprint(field, group, wall)
+        self.assertEqual(levels, 1)
+        self.assertEqual(set(roof), {i + 302 for i in field if i % 100 < 16 or i // 100 < 16})
+
+    def test_support_selects_upper_storeys_and_closes_the_original_facade(self):
+        # The same painted field, one or two storeys above different ground walls.
+        field = {100 * z + x: 1 for z in range(10, 16) for x in range(10, 16)}
+        roof = {100 * z + x: 2 for z in range(10, 22) for x in range(10, 20)}
+        roof.update(field)
+        names = {1: "tp153.frm", 2: "levl031.frm"}
+        art = {t: np.full((36, 80, 4), (10, 20, t * 50, 255), np.uint8) for t in names}
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "roof_fringe.png"
+            for levels in (1, 2):
+                front = (10 + 3 * levels, 16 + 3 * levels, 10 + 2 * levels, 16 + 2 * levels)
+
+                def wall(edge, plane, start, count):
+                    if plane == front[edge]:
+                        return plane - 0.1, plane + 0.1, 1.87, start, start + count, []
+
+                runs, patches = write_fringe_art(path, roof, art.get, wall, tile_names=names)
+                cells = {p[0]: p[1:3] for p in patches if len(p) == 4 and p[3] == levels + 1}
+                self.assertEqual(set(cells), {i + 302 * levels for i in field})
+                self.assertEqual(len(runs), 4)
+                with Image.open(path) as image:
+                    sheet = np.asarray(image)
+                    stats = roof_edge_check.bevel_stats(runs, cells, sheet, "upper")
+                    self.assertEqual(stats, {"upper_squares": 36, "upper_bad_edges": 0,
+                                             "upper_bad_corners": 0, "upper_clear_texels": 0})
+                    for edge, plane, _, _, x, y, w, h, face, *_ in runs:
+                        self.assertEqual(plane, front[edge])
+                        self.assertAlmostEqual(face, plane + (0.105 if edge % 2 else -0.105))
+                        self.assertEqual(h, 96 * levels)
+                        self.assertEqual(sheet[y + h // 2, x + w // 2, 2], 100)
+            for labels, support in ((names, lambda *args: None), ({**names, 2: "levl056.frm"}, wall),
+                                    ({**names, 1: "chur001.frm"}, wall)):
+                _, patches = write_fringe_art(path, roof, art.get, support, tile_names=labels)
+                self.assertFalse(any(len(p) == 4 for p in patches))
 
     def test_whole_roofs_solid_strips_metal_and_light_growth_are_not(self):
         ys, xs = np.mgrid[0:36, 0:80]
@@ -924,6 +1128,12 @@ class RoofFringeTests(unittest.TestCase):
         self.assertTrue(np.array_equal(first_profile, second_profile))
         self.assertGreaterEqual(foot_cover(out[0]), 0.99)
         self.assertGreaterEqual(foot_cover(out[1]), 0.99)
+        # A supported, transparent return has its own sparse strokes. Keep
+        # them in the original columns instead of stretching the other side.
+        native = donate([long_run, short_run], [donor, other], [True, True],
+                        [(long_run, donor, 1), (short_run, other, 1)], {103: 1, 305: 1},
+                        overhangs={103, 305})
+        self.assertTrue(np.array_equal(native[1], other))
 
     def test_shared_edge_profile_uses_the_component_median(self):
         u_tile = int(-donor_proj.SQ_U[0])
@@ -1092,6 +1302,119 @@ class RoofEdgeTests(unittest.TestCase):
         for u0, u1, v0, v1, rgb in parts:
             rgba[(u >= u0) & (u < u1) & (v >= v0) & (v < v1)] = (*rgb, 255)
         return rgba
+
+    def test_only_fitted_tents_get_a_ridge_and_four_edges(self):
+        tiles = {z * 100 + x: 1 for z in range(10, 16) for x in range(10, 15)}
+        tiles[1113] = 2
+        art = np.full((36, 80, 4), (91, 70, 54, 255), np.uint8)
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "rim.png"
+            for names in ({1: "arrf005.frm", 2: "arrf002.frm"}, {1: "yrf1006.frm", 2: "yrf1003.frm"}):
+                runs, patches = write_fringe_art(path, tiles, lambda _: art, lambda *a: None,
+                                                  tile_names=names, tent_shapes=tent_roofs(tiles, names, lambda _: art, set(tiles)))
+                cells = {i: (x, y) for i, x, y, *p in patches if p}
+                self.assertEqual({i: p[0] for i, _, _, *p in patches if p},
+                                 {z * 100 + x: x + 4 for z in range(11, 15) for x in range(10, 14)})
+                self.assertEqual(len(patches), len(tiles))
+                self.assertEqual([run[0] for run in runs], list(range(4)))
+                self.assertTrue(all(runs[e][9] > 1.4 for e in (1, 3)))
+                with Image.open(path) as image:
+                    stats = roof_edge_check.bevel_stats(runs, cells, np.asarray(image))
+                    self.assertEqual(stats["bevel_bad_edges"] + stats["bevel_bad_corners"] + stats["bevel_clear_texels"], 0)
+            for missing in (1113, 1212):
+                _, patches = write_fringe_art(path, tiles, lambda _: art, lambda *a: None,
+                                               tile_names=names, tent_shapes=tent_roofs(tiles, names, lambda _: art, set(tiles) - {missing}))
+                self.assertFalse(any(len(p) == 4 for p in patches))
+
+    def test_low_parapets_require_a_complete_rim_and_support(self):
+        def wall(edge, plane, start, count):
+            return plane - .1, plane + .1, 1.88, start, start + count, []
+
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "rim.png"
+            for family, labels in [
+                    ("wroof", ("15 02 02 01", "05 06 06 04", "05 06 06 04", "12 11 11 10")),
+                    ("redbrk", ("04 03 02 01", "05 tp153 tp153 12", "07 tp153 tp153 13", "08 09 10 11"))]:
+                roof, names = {}, {}
+                for v, row in enumerate(labels):
+                    for u, label in enumerate(row.split()):
+                        i = 100 * (10 + v) + 10 + u
+                        roof[i] = i
+                        names[i] = (family + label if label.isdigit() else label) + ".frm"
+                art = self.tile([(0, 1, 0, 1, (100, 75, 50))])
+                runs, patches = write_fringe_art(path, roof, lambda _: art, wall, tile_names=names)
+                self.assertEqual([run[7] for run in runs], [40] * 4)
+                for run in runs:
+                    edge, plane = run[:2]
+                    lip = (run[8] - plane) * (1 if edge % 2 else -1) - 0.1
+                    if family == "wroof":
+                        # At 111 px, the bevel must clear the attached window.
+                        self.assertGreater(lip - 0.05 * 3 / 4, 0.03)
+                        self.assertLess(lip, 0.08)
+                    else:
+                        self.assertAlmostEqual(lip, 0.02)
+                    self.assertLess(run[9], min(1.88, 96 / 51.06858))
+                self.assertEqual({i for i, _, _, *p in patches if p == [13]},
+                                 {100 * z + x for z in range(11, 14) for x in range(11, 14)})
+                for support, tiles in ((lambda *a: None, roof), (wall, {i: t for i, t in roof.items() if i != 1313})):
+                    _, patches = write_fringe_art(path, tiles, lambda _: art, support, tile_names=names)
+                    self.assertFalse(any(len(p) == 4 for p in patches))
+
+    def test_flat_eaves_and_grates_keep_their_original_cutouts(self):
+        grey = self.tile([(0, 1, 0.65, 1, (15, 15, 15))])
+        names = dict(enumerate(("ruf3001.frm", "plk5000.frm", "jrt2002.frm", "wroof11.frm",
+                                "rofbk035.frm", "vrof001.frm", "epagh100.frm", "extra002.frm")))
+        tiles = {101 + k: k for k in names}
+
+        def wall(edge, plane, start, count):
+            return plane - .1, plane + .1, 1.88, start, start + count, []
+
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "rim.png"
+            # No patch means the renderer uses the unmodified tile atlas.
+            self.assertEqual(write_fringe_art(path, tiles, lambda t: grey, wall, tile_names=names), ([], []))
+            names[1] = "plk5999.frm"
+            entries, patches = write_fringe_art(path, tiles, lambda t: grey, wall, tile_names=names)
+            self.assertEqual([(start, count) for _, _, start, count, *_ in entries], [(2, 1)])
+            self.assertTrue(all(index == 102 for index, *_ in patches))
+
+    def test_shingles_leave_the_rebar_on_the_four_supports_including_overhangs(self):
+        grey = (20, 20, 20)
+        field = (100, 75, 50)
+        brown = (0, 1, 0, 1, field)
+        u, v = (0, 1, 0.68, 1, grey), (0.68, 1, 0, 1, grey)
+        names = {1: "tp069.frm", 2: "tp084.frm", 3: "tp086.frm", 4: "tp110.frm",
+                 5: "tp085.frm", 6: "tp182.frm", 7: "fom1000.frm"}
+        art = {k: self.tile(parts) for k, parts in enumerate(
+            ([u], [v], [brown], [brown, u], [brown, v], [brown, u, v], []), 1)}
+        squares = {100 * z + x: 3 for x in range(20, 25) for z in range(20, 25)}
+        for s in range(20, 25):
+            squares[2000 + s] = 1
+            squares[100 * s + 20] = 2
+            if s > 20:
+                squares[2400 + s] = 4
+                squares[100 * s + 24] = 5
+        squares[2424] = 6
+        squares[2225] = 7
+
+        def support(edge, plane, start, count):
+            if plane in (21, 25) and start + count > 21 and start < 25:
+                return plane - 0.12, plane + 0.1, 1.88, 21.0, 25.0, []
+
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "rim.png"
+            runs, patches = write_fringe_art(path, squares, art.get, support, tile_names=names)
+            self.assertEqual(sorted((e, p) for e, p, *_ in runs), [(1, 21), (1, 25), (3, 21), (3, 25)])
+            for _, plane, *_, face, bottom, lo, hi in runs:
+                self.assertEqual(face, 20.88 if plane == 21 else 25.1)
+                self.assertEqual((lo, hi), (20.88, 25.1))
+            cells = {i: (x, y) for i, x, y in patches}
+            sheet = np.asarray(Image.open(path))
+            for index in (2020, 2224, 2424):
+                x, y = cells[index]
+                cell = sheet[y + 6:y + 94, x + 6:x + 94]
+                self.assertTrue((cell[..., 3] > 0).any())
+                self.assertFalse((cell[..., 0] == grey[0]).any())
 
     def test_a_whole_shingle_tile_is_a_roof_and_a_grey_top_is_a_wall_top(self):
         pieces, roof = split_tile(self.tile([(0, 1, 0, 1, (120, 80, 50))]))
@@ -1308,6 +1631,238 @@ class WallSidecarTests(unittest.TestCase):
             "doors": [[0, 5.0, 6.0, 7.0, 6.0, 0.0, 1.0, 46, 400]],
         }
 
+    def test_tent_skins_only_replace_fitted_sheets_in_flight(self):
+        scene = self.sample_scene()
+        scene.update(doors=[], hiddenWalls=[0])
+        # A genuine opening separates the two front strips. The back
+        # supplies the second extent needed to fit the eaves.
+        def side(x, end, y):
+            return [0, [0, 1, 0], [x, y, 0.0, end, y, 0.0, end, y, 1.0, x, y, 1.0], 0]
+
+        near = [0, 0, 0, [side(1, 2, 5), side(3, 4, 5), side(1, 4, 1)]]
+        far = [0, 0, 0, []]
+        objects = [None, SimpleNamespace(tile=1, fid=3 << 24)]
+        raw = decode_wall_sidecar(encode_wall_sidecar(scene, map_objects=objects))["batches"]
+        fitted = decode_wall_sidecar(encode_wall_sidecar(
+            scene, map_objects=objects, tent_rows={0}, tent_skins=[(10, 10, near, far)]))["batches"]
+        self.assertEqual([v for b in raw if not b["fly_only"] for v in b["vertices"]],
+                         [v for b in fitted if not b["fly_only"] for v in b["vertices"]])
+        skin = [v for b in fitted if b["fly_only"] for v in b["vertices"]]
+        self.assertEqual(len(skin), 18)
+        self.assertAlmostEqual(max(v[1] for v in skin), 76 / scene["proj"]["hpx"], places=5)
+        top = {(round(v[0] + 50, 2), round(v[2] + 50, 2)) for v in skin if v[1] > 0}
+        self.assertIn((10.24, 9.86), top)
+        self.assertIn((13.7, 13.84), top)
+
+    def test_tent_far_wall_has_lining_behind_the_inside_picture(self):
+        scene = self.sample_scene()
+        proj = walls3d.Projection(scene["proj"])
+
+        def panel(z, direction, dim=0):
+            return [dim, [0, direction, 0], [1, z, 0.0, 4, z, 0, 4, z, 1, 1, z, 1], 0]
+
+        # fp.tents puts a second picture just inside the far wall.
+        # Its transparent areas must reveal the reversed hide underneath.
+        near = [0, 0, 0, [panel(1, -1), panel(1, 1, 0.55), panel(5, 1)]]
+        far = [1, 0, 0, [panel(1.01, 1)]]
+        fly = walls3d._Batches()
+        walls3d._tent_skins(fly, proj, scene["sprites"], [(100, 100)], [(1, 1, near, far)])
+
+        # At the top of the wall, sample through the two sprites. Only
+        # sprite zero (the opaque hide) has atlas u below 0.2.
+        hits = []
+        for tri in np.reshape(fly[0], (-1, 3, walls3d.FLOATS)):
+            xyz = tri[:, :3] + [50, 0, 50]
+            if xyz[0, 2] > 2:
+                continue
+            weights = np.linalg.solve(np.vstack((xyz[:, :2].T, np.ones(3))), [2.5, 74.5 / proj.hpx, 1])
+            if min(weights) >= 0:
+                inward = np.cross(xyz[1] - xyz[0], xyz[2] - xyz[0])[2] < 0
+                hits.append((inward, weights @ tri[:, 3] < 0.2, weights @ xyz[:, 2]))
+        self.assertCountEqual([(inside, hide) for inside, hide, _ in hits],
+                              [(False, True), (True, True), (True, False)])
+        self.assertGreater(next(z for _, hide, z in hits if not hide), max(z for _, hide, z in hits if hide))
+
+    def test_flat_wall_needs_a_matching_end_and_must_leave_doors_open(self):
+        builder = export.SceneBuilder.__new__(export.SceneBuilder)
+        builder.gf = SimpleNamespace(protos={1: SimpleNamespace(flags_ext=0x08000000)},
+                                     palette=SimpleNamespace(glow_tile=None))
+        obj = SimpleNamespace(obj_type=3, flags=8, tile=20001, pid=1, x=0, y=0, rotation=0)
+        y, x = np.indices((106, 16))
+        mask = (y + x // 4 >= 4) & (y + x // 4 < 104)
+        rgba = np.full((106, 16, 4), 255, np.uint8)
+        rgba[..., 3] *= mask
+        frm = SimpleNamespace(frame_count=1, rgba=lambda *_: rgba)
+        sprite = mask, 0, -100
+        builder.art_of = lambda *_: ((0, 0, 0), sprite)
+        builder.decal_info, builder.card_info = [(obj, frm, 0, 0)], []
+        builder.fly_decals, builder.forced_boards, builder.hidden = set(), set(), []
+        builder.fly_walls, builder.fly_sprites, builder.sprites = [], set(), []
+        builder.serial, builder.sprite = {id(obj): 0}, lambda image: 0
+        builder.cuts = []
+        builder.restore_panels()
+        self.assertFalse(builder.fly_walls)
+        edge, = builder.faces_of(obj, (), sprite, export.walls.classify(*sprite, 0x08000000)[2], True, "wall", 0)
+        neighbour = edge.part(-16, 0)
+        neighbour.obj = SimpleNamespace(tile=obj.tile + 1)
+        edge.kind = "door"
+        builder.cuts = [SimpleNamespace(face=neighbour, thick=.27, zc=1.88), SimpleNamespace(face=edge)]
+        builder.restore_panels()
+        self.assertFalse(builder.fly_decals)
+        builder.cuts.pop()
+        builder.restore_panels()
+        self.assertEqual(builder.fly_decals, {0})
+        panel, = builder.fly_walls
+        self.assertEqual(panel[9:11], [1.88, .27])
+        scene = self.sample_scene()
+        scene.update(walls=[], doors=[], decals=[[0, 0, 0, 0, 0]], flyDecals=[0])
+        obj.fid = 0x3000000
+        payload = encode_wall_sidecar(scene, map_objects=[obj], fly_walls=[panel])
+        batches = decode_wall_sidecar(payload)["batches"]
+        self.assertTrue(batches and all(b["fly_only"] for b in batches))
+        self.assertEqual(baked_objects(scene, [obj])[0][2], BAKED_FLY_SKIP)
+
+    def test_glass_sheet_stays_live_on_its_plane_without_an_opaque_duplicate(self):
+        scene = self.sample_scene()
+        scene["doors"] = []
+        scene["walls"].append([1, 3, 2.03, 1, 2.03, .7, 1.6, 0, 0, 1.6, 0, -1])
+        objects = [SimpleNamespace(tile=1200, fid=fid, flags=0x20020010) for fid in (0x2000001, 0x3000001)]
+
+        def static_objects():
+            return decode_wall_sidecar(encode_wall_sidecar(scene, map_objects=objects))["objects"]
+
+        self.assertEqual(static_objects(), [(1200, objects[1].fid)])
+        pane, frame = baked_objects(scene, objects)
+        self.assertEqual(pane[2:5], (BAKED_FLY_PLANE | BAKED_NOCAST, -47, -47.97))
+        self.assertAlmostEqual(pane[5], np.pi)
+        self.assertEqual(frame[2], BAKED_SKIP)
+        objects[0].flags = 0x20000010
+        self.assertEqual(len(static_objects()), 2)
+        self.assertEqual(baked_objects(scene, objects)[0][2], BAKED_SKIP)
+
+    def test_facade_window_replaces_a_card_only_on_its_own_wall_in_flight(self):
+        scene = self.sample_scene()
+        scene["doors"] = []
+        tile = 18867
+        u, v = donor_proj.px_to_ground(*donor_proj.hex_px(tile))
+        scene["walls"] = [[0, u + 1, v, u - 1, v, 0, 1.88, 0, 0, 1.88, .4, -1]]
+        scene["boards"] = [[1, u, v, 0, 0, 1]]
+        scene["sprites"][1][5:] = [-5, -60]
+        objects = [SimpleNamespace(tile=tile, fid=i) for i in range(2)]
+        names = ["adb1008.frm", "vcwind03.frm"]
+        art = {1: (names[1], 1)}
+
+        def render():
+            data = encode_wall_sidecar(scene, map_objects=objects, facade_art=art, art_name=names.__getitem__)
+            return [vtx for batch in decode_wall_sidecar(data)["batches"] if batch["fly_only"]
+                    for vtx in batch["vertices"] if vtx[8] == 1]
+
+        objects[0].tile += 1
+        self.assertEqual(render(), [])
+        self.assertEqual(len(baked_objects(scene, objects)), 1)
+        objects[0].tile = tile
+        names[0] = "sign.frm"
+        self.assertEqual(render(), [])
+        self.assertNotIn("flyBoards", scene)
+        names[0] = "adb1008.frm"
+        vertices = render()
+        self.assertEqual(len(vertices), 6)
+        self.assertTrue(all(0 < q[2] + 50 - v < .01 and 0 < q[1] < 1.88 for q in vertices))
+        self.assertEqual(baked_objects(scene, objects)[1][2], BAKED_FLY_SKIP)
+
+    def test_facade_window_moves_past_the_cut_edge_to_a_supported_plane(self):
+        # A raised strip overlaps the start of a longer, recessed wall.
+        rows = [[0, 2., 3., 0., 3., 0., 2., 0, 0, 2., .4],
+                [0, 2., 2.7, .2, 2.7, 0., 2., 0, 1, 2., .4]]
+        corners = walls3d._Corners()
+        corners.keep[0] = (.8, 1.)
+        slabs = walls3d._slabs(rows, set(), (1, 1))
+        fronts = walls3d._facade_fronts(slabs, rows, corners)
+        window = (0, [(x, 3.004, z, 0, 0) for x, z in ((.25, 0), (1., 0), (1., 1), (.25, 1))], False)
+        self.assertIsNone(walls3d._fit_porthole(window, 0, {(0, 3.): fronts[0, 3.]}))
+        _, vertices, _ = walls3d._fit_porthole(window, 0, fronts)
+        self.assertAlmostEqual(min(v[0] for v in vertices), .4)
+        self.assertAlmostEqual(max(v[0] for v in vertices), 1.15)
+        self.assertTrue(all(abs(v[1] - 2.704) < 1e-6 for v in vertices))
+
+    def test_facade_corner_requires_a_positive_run_on_each_side_of_its_fold(self):
+        rows = [[0, 2., 3., 0., 3., 0., 2., 0, 0, 2., .4],
+                [0, 2., 1., 2., 3., 0., 2., 0, 1, 2., .4]]
+        slabs = walls3d._slabs(rows, set(), (1, 1))
+        corners = walls3d._Corners()
+        corners.keep[1] = (.8, 1.)
+        fronts = walls3d._facade_fronts(slabs, rows, corners)
+
+        def fold():
+            return walls3d._facade_corner((0, 0, 0, 68, 90), (2., 3.), 5, slabs, rows, fronts, {0, 1})
+
+        faces, _, _ = fold()
+        self.assertAlmostEqual(min(v[1] for v in faces[1][1]), 2.6)
+        self.assertAlmostEqual(max(v[1] for v in faces[1][1]), 3.004)
+        for spans in ([], [[3., 4.]], [[3.005, 4.]], [[1., 2.8]]):
+            fronts[1, 2.] = spans
+            self.assertIsNone(fold())
+
+    def test_facade_corner_fill_avoids_the_door_opening_only_under_trim(self):
+        image = np.ones((30, 40, 4), dtype=np.uint8) * 255
+        image[3:, 9:32, 3] = 0
+        sprites = [[0, 0, 0, 40, 30, 0, 0]]
+        rows = [[0, 1., 3., 0., 3., 0., 2., 0, 0, 2., .4, -1]]
+        slab = walls3d._slabs(rows, set(), (1, 1))[0]
+
+        def strip(backing):
+            with mock.patch.object(walls3d, "_polygon") as draw:
+                walls3d._corner_fill({}, None, sprites, [(40, 30)], 15, (40, 40),
+                                     rows, [0], slab, 1., 2., False, [image], backing=backing)
+            a, b = draw.call_args.args[4][:2]
+            return image[:, a[3]:b[3], 3]
+
+        self.assertFalse(strip(False).all())
+        self.assertTrue(strip(True).all())
+
+    def test_facade_grille_folds_on_both_wall_ends_and_keeps_game_panel(self):
+        scene = self.sample_scene()
+        scene["doors"] = []
+        tile = 15723
+        u, v = donor_proj.px_to_ground(*donor_proj.hex_px(tile))
+        scene["pages"][0]["size"] = [256, 256]
+        scene["sprites"] = [[0, 0, 0, 60, 124, 0, 0], [0, 64, 0, 34, 121, -19, -105]]
+        scene["walls"] = [
+            [0, u + 1.2, v + .68, u, v + .68, .4, 2.83, 0, 0, 2.83, .06, -1],
+            [0, u - .4, v - 4, u - .4, v - .93, 0, 1.72, 0, 1, 1.31, .4, -1],
+            [1, u + .86, v + .70, u + .16, v + .70, .19, 2.5, 0, 2, 2.5, 0, -1],
+        ]
+        objects = [SimpleNamespace(tile=tile, fid=i) for i in range(3)]
+        names = ["adb1018.frm", "adb1030.frm", "vccorn06.frm"]
+
+        def render(art):
+            data = encode_wall_sidecar(scene, map_objects=objects, facade_art=art, art_name=names.__getitem__)
+            return decode_wall_sidecar(data)["batches"]
+
+        def game(batches):
+            return sorted(q for batch in batches if not batch["fly_only"] for q in batch["vertices"])
+
+        before = render(None)
+        # No second wall or an incompatible replacement frame must keep even the
+        # high support exactly as it was.
+        names[1] = "sign.frm"
+        self.assertEqual(before, render({2: (names[2], 1)}))
+        names[1] = "adb1030.frm"
+        scene["sprites"][1][3] = 10
+        self.assertEqual(render(None), render({2: (names[2], 1)}))
+        scene["sprites"][1][3] = 34
+        after = render({2: (names[2], 1)})
+        self.assertEqual(game(before), game(after))
+        self.assertEqual(scene["walls"][0][5], .4)
+        vertices = [q for batch in after if batch["fly_only"] for q in batch["vertices"] if q[8] == 2]
+        self.assertEqual(len(vertices), 12)
+        self.assertTrue(all(0 < q[1] < 1.31 for q in vertices))
+        xz = {(round(q[0] + 50, 2), round(q[2] + 50, 2)) for q in vertices}
+        self.assertEqual(len(xz), 3)
+        self.assertAlmostEqual(min(x for x, _ in xz), u - .8, delta=.01)
+        self.assertAlmostEqual(max(z for _, z in xz), v + .04, delta=.01)
+
+
     def test_open_stock_chain_link_is_upright_only_in_the_free_camera(self):
         scene = self.sample_scene()
         atlas = np.zeros((100, 100, 4), np.uint8)
@@ -1469,6 +2024,168 @@ class WallSidecarTests(unittest.TestCase):
         for vertex in vertices:
             self.assertTrue(0.1 - 1e-6 <= vertex[3] <= 0.2 + 1e-6)
 
+    def test_sheet_backs_follow_their_own_exterior_and_keep_the_front_mask(self):
+        scene = self.sample_scene()
+        roof = np.zeros((100, 100), "<u2")
+        roof[20:24, 20:25] = roof[30:34, 20:25] = 1
+        scene["roof"] = base64.b64encode(roof).decode()
+        names = ["jas2000.frm", "jas1000.frm", "jcs1000.frm", "jcs3000.frm",
+                 "jcw1000.frm", "jcs2001.frm", "jcs1001.frm", "jas1001.frm"]
+        objects = [SimpleNamespace(fid=i) for i in range(len(names))]
+        atlas = np.zeros((100, 100, 4), np.uint8)
+        scene["walls"], scene["sprites"] = [], []
+        for i, (x, v) in enumerate([(23, 20), (23 - 1 / 6, 20), (23, 24), (23 - 1 / 6, 24),
+                                    (21, 24), (20.5, 34), (24, 24), (23, 22)]):
+            scene["sprites"].append([0, i * 8, 0, 8, 12, 0, 0])
+            scene["walls"].append([i, x, v, x - 1 / 6, v, 0, 1, 0, i, 1, 0.05, -1])
+            atlas[:12, i * 8:i * 8 + 8] = (i, 0, 0, 255)
+        scene["hiddenWalls"] = [6]
+        atlas[5, 3] = 0
+        original = atlas.copy()
+        pages, lookup, sprites = walls3d._mirror_back_atlases(scene, [atlas], objects, names.__getitem__)
+        self.assertTrue(np.array_equal(original, atlas))
+        for i, expected in enumerate([2, 3, 2, 3, 4, 5, 6, 7]):
+            page, x, y, w, h, *_ = sprites[lookup[i]]
+            back = pages[page - 1][y:y + h, x:x + w]
+            self.assertTrue(np.array_equal(back[..., 3], original[:12, i * 8:i * 8 + 8, 3]))
+            self.assertTrue(np.all(back[back[..., 3] > 0, 0] == expected))
+
+    def test_house_backs_follow_panel_order_across_openings_and_keep_the_mix(self):
+        scene = self.sample_scene()
+        roof = np.zeros((100, 100), "<u2")
+        roof[20:24, 20:25] = 1
+        scene.update(roof=base64.b64encode(roof).decode(), walls=[], sprites=[])
+        atlas = np.zeros((100, 100, 4), np.uint8)
+        objects = []
+
+        def panel(name, offset, v, colour):
+            i = len(objects)
+            objects.append(SimpleNamespace(fid=name + ".frm"))
+            x = 24 - offset / 48
+            scene["sprites"].append([0, i * 8, 0, 8, 12, 0, 0])
+            scene["walls"].append([i, x, v, x - 8 / 48, v, 0, 1, 0, i, 1, 0.2, -1])
+            atlas[:12, i * 8:i * 8 + 8] = (colour, 0, 0, 255)
+
+        # Three A panels then two B panels. A two-panel return starts
+        # at the last A to keep both kinds in their original order.
+        for offset in (32, 0, 8, 24, 16):
+            panel("nec008" if offset < 24 else "nec011", offset, 24, 1 if offset < 24 else 2)
+        atlas[6, :40, 1] = 42  # masonry belt at the height of the adjoining window
+        panel("nec098", 32, 20, 3)
+        panel("nec150", 8, 20, 4)  # existing window
+        panel("nec096", 0, 20, 5)
+        panel("nec055", 40, 24, 6)  # emblem
+        panel("nec050", 48, 24, 7)  # corner
+        panel("nec145", 56, 24, 8)  # painted window
+        panel("nec098", 64, 24, 9)  # room lining
+        pages, lookup, sprites = walls3d._mirror_back_atlases(scene, [atlas], objects, lambda fid: fid)
+        for i, colour in ((7, 1), (6, 4), (5, 2)):
+            page, x, y, w, h, *_ = sprites[lookup[i]]
+            back = pages[page - 1][y:y + h, x:x + w]
+            self.assertTrue(np.all(back[..., 0] == colour))
+            if i != 6:
+                self.assertEqual(np.flatnonzero(back[:, 0, 1]).tolist(), [6])
+
+    def test_house_backs_prefer_the_same_axis_then_scale_the_other_facade(self):
+        scene = self.sample_scene()
+        roof = np.zeros((100, 100), "<u2")
+        roof[20:24, 20:25] = 1
+        scene.update(roof=base64.b64encode(roof).decode(), walls=[], sprites=[])
+        atlas = np.zeros((100, 100, 4), np.uint8)
+        names = ["ware005", "ware006", "ware009", "ware010", "ware013", "adb0989", "nec096", "ware011"]
+        objects = [SimpleNamespace(fid=n + ".frm") for n in names]
+        for i, (u, v, vertical) in enumerate([(24, 20, False), (25, 21, True), (24, 24, False),
+                                               (23, 24, False), (22, 24, False), (21, 24, False), (21, 20, False),
+                                               (20.5, 24, False)]):
+            b = (u, v + 8 / 32) if vertical else (u - 8 / 48, v)
+            scene["sprites"].append([0, i * 8, 0, 8, 12, 0, 0])
+            scene["walls"].append([i, u, v, *b, 0, 1, 0, i, 1, 0.2, -1])
+            atlas[:12, i * 8:i * 8 + 8] = (i, 0, 0, 255)
+        atlas[:12, 8:16, 1] = np.arange(8)
+        atlas[4, 7 * 8 + 4] = 0  # opening within an otherwise intact panel
+        scene["walls"][3][5] = 0.8  # fragment on a higher support
+        backs = walls3d._house_backs(scene, [atlas], objects, lambda fid: fid)
+        self.assertEqual(set(backs), {0})
+        self.assertEqual(backs[0][0][0, :, 0].tolist(), [2] * 8)
+        scene["hiddenWalls"] = [2]
+        strip, start = walls3d._house_backs(scene, [atlas], objects, lambda fid: fid)[0]
+        self.assertEqual(start, 0)
+        self.assertEqual(strip[0, :, 1].tolist(), [0, 1, 1, 2, 3, 3, 4, 5, 5, 6, 7, 7])
+        scene["hiddenWalls"] = [1, 2]
+        self.assertFalse(walls3d._house_backs(scene, [atlas], objects, lambda fid: fid))
+
+    def test_house_backs_stop_at_the_nearest_facade_under_a_shared_roof(self):
+        scene = self.sample_scene()
+        roof = np.zeros((100, 100), "<u2")
+        roof[20:26, 20:26] = roof[28:34, 20:26] = 1
+        roof[26:28, 20:23] = 1  # a bridge hides part of the nearer street front
+        scene.update(roof=base64.b64encode(roof).decode(), walls=[], sprites=[])
+        atlas = np.zeros((12, 26 * 48, 4), np.uint8)
+        objects = []
+
+        def panel(name, u, v, vertical=False):
+            i = len(objects)
+            objects.append(SimpleNamespace(fid=f"nec{name:03}.frm"))
+            end = (u, v + 1) if vertical else (u - 1, v)
+            w = 32 if vertical else 48
+            scene["sprites"].append([0, i * 48, 0, w, 12, 0, 0])
+            scene["walls"].append([i, u, v, *end, 0, 1, 0, i, 1, 0.2, -1])
+            atlas[:, i * 48:i * 48 + w] = (name, 0, 0, 255)
+
+        for j in range(6):
+            panel(96, 21 + j, 20)
+            panel(103, 20, 20 + j, True)
+        # The second house is in line with the first through the bridge.
+        panel(30, 23, 34)
+        panel(35, 26, 29, True)
+        bridge = len(objects)
+        for x in range(21, 27):
+            panel(52 + x % 2, x, 26)
+        for y in range(20, 26):
+            panel(60 + y % 3, 26, y, True)
+        backs = walls3d._house_backs(scene, [atlas], objects, lambda fid: fid)
+        self.assertEqual(set(backs[0][0][0, :, 0]), {52, 53})
+        self.assertEqual(set(backs[1][0][0, :, 0]), {60, 61, 62})
+
+        # A stepped facade has no nearer wall across its recessed part.
+        scene["hiddenWalls"] = list(range(bridge, bridge + 3))
+        backs = walls3d._house_backs(scene, [atlas], objects, lambda fid: fid)
+        self.assertEqual(set(backs[0][0][0, :, 0]), {30, 52, 53})
+
+        # A continuous front with only windows exposed still blocks the
+        # second house, even when the covered part is all windows too.
+        scene["hiddenWalls"] = []
+        for covered in (52, 54):
+            with self.subTest(under_bridge=covered):
+                for i in range(bridge, bridge + 6):
+                    name = covered if i < bridge + 3 else 54
+                    objects[i].fid = f"nec{name:03}.frm"
+                    atlas[:, i * 48:(i + 1) * 48, 0] = name
+                backs = walls3d._house_backs(scene, [atlas], objects, lambda fid: fid)
+                self.assertEqual(set(backs[0][0][0, :, 0]), {60, 61, 62})
+
+        # Thin siding reaches the roof. A low rail leaves the view open.
+        for height, expected in ((walls3d._roof_grid(scene).height, {60, 61, 62}), (1, {30})):
+            for row in scene["walls"][bridge:bridge + 6]:
+                row[10] = 0.06
+                row[6] = row[9] = height
+            backs = walls3d._house_backs(scene, [atlas], objects, lambda fid: fid)
+            self.assertEqual(set(backs[0][0][0, :, 0]), expected)
+
+    def test_house_backs_do_not_cross_an_alley_beneath_a_connected_roof(self):
+        cells = {(x, y) for x in range(10, 20) for y in range(10, 20)
+                 if x == 10 or y == 19 or (x != 15 and y not in (15, 16))}
+        # The wings share a roof at the left and bottom. Even collinear
+        # street fronts belong to separate facades across the vertical lane.
+        def edge(x, y):
+            return walls3d._house_edge(cells, [0, x + .5, y, x, y])
+
+        _, _, target = edge(13, 10)
+        for x, y, expected in ((13, 15, True), (17, 15, False), (13, 20, False)):
+            exterior, column, street = edge(x, y)
+            self.assertTrue(exterior)
+            self.assertEqual(walls3d._same_house(cells, target, street, column), expected)
+
     def test_back_alpha_mirrors_front_below_cap_and_darkens_only_newly_opaque_texels(self):
         import numpy as np
         import wall_sidecar
@@ -1519,6 +2236,311 @@ class WallSidecarTests(unittest.TestCase):
         scene["sprites"][0][0] = 2
         with self.assertRaisesRegex(ValueError, "outside scene.pages"):
             encode_wall_sidecar(scene)
+
+    def test_tables_keep_the_game_drum_and_leave_no_stem_card_in_flight(self):
+        scene = self.sample_scene()
+        scene.update(walls=[], doors=[], boards=[[0, 10, 10, 1, 0, 0]], hidden=[0],
+                     props=[[0, 10, 10, 0, 1, 10, 10, .3, .14, .3, .45, .45, .45]],
+                     rests=[[0, 10, 10, 0, .30, 0], [0, 10, 10, .45, 0, 0]],
+                     sprites=[[0, 1, 1, 38, 39, -18, -30], [0, 1, 45, 76, 39, -18, -30]])
+        profile = table_models.TABLES["tbl2000"]
+        fit = table_models.Fit({0: (profile, 1, 10, 10)}, {0}, {0}, {0, 1})
+        obj = SimpleNamespace(tile=1234, fid=2 << 24)
+
+        def vertices(tables):
+            data = encode_wall_sidecar(scene, map_objects=[obj], tables_fit=tables)
+            batches = decode_wall_sidecar(data)["batches"]
+            return ([v for b in batches if not b["fly_only"] for v in b["vertices"]],
+                    [v for b in batches if not b["game_only"] for v in b["vertices"]])
+
+        game, flight = vertices(fit)
+        # Shared sides move to the game-only batch. Preserve each full
+        # triangle, including winding, owner, depth and texture coordinates.
+        def triangles(rows):
+            return sorted(rows[i:i+3] for i in range(0, len(rows), 3))
+        self.assertEqual(triangles(game), triangles(vertices(None)[0]))
+        self.assertTrue(game and flight)
+        self.assertTrue(all(v[8] == 0 and v[4] >= .45 for v in flight))
+        self.assertEqual(min(v[1] for v in flight), 0)
+        self.assertAlmostEqual(max(v[1] for v in flight) * scene["proj"]["hpx"], 22, places=4)
+
+    def test_table_profiles_stay_in_their_atlas_and_rest_on_the_floor(self):
+        proj = Projection(self.sample_scene()["proj"])
+        for name, profile in table_models.TABLES.items():
+            with self.subTest(name=name):
+                w, h = profile.size
+                sprite = (0, 13, 17, 2*w, h, -w//2, -h)
+                mesh = np.asarray(list(table_models.faces(proj, profile, sprite, 10, 10)))
+                self.assertEqual(mesh.shape[1:], (4, 5))
+                self.assertTrue(np.isfinite(mesh).all())
+                self.assertEqual(mesh[..., 2].min(), 0)
+                self.assertTrue(np.all((mesh[..., 3] >= 13.5) & (mesh[..., 3] <= 13+2*w-.5)))
+                self.assertTrue(np.all((mesh[..., 4] >= 17.5) & (mesh[..., 4] <= 17+h-.5)))
+                self.assertTrue(np.any(np.isclose(mesh[..., 2] * proj.hpx, profile.height)))
+                if profile.feet:
+                    self.assertEqual(len(mesh[6:10]), 4)
+                    self.assertTrue(np.all(mesh[6:10, :2, 2] == 0))
+                    index = np.ones((h, w), np.uint8)
+                    rgba = np.full((h, w, 4), 255, np.uint8)
+                    tex = table_models.material(profile, index, rgba)
+                    self.assertEqual(tex.shape, (h, 2*w, 4))
+                    self.assertTrue(tex[:, w:, 3].all())
+                    for x, y in profile.feet:
+                        self.assertTrue(tex[y, x, 3])
+                    self.assertFalse(tex[h-2, w//2, 3])
+
+    def test_table_plinth_uses_dark_metal_above_a_separate_bright_foot(self):
+        proj = Projection(self.sample_scene()["proj"])
+        for name in ("tblmetl2", "tblmetl4", "tblrust2", "tblrust4"):
+            with self.subTest(name=name):
+                profile = table_models.TABLES[name]
+                w, h = profile.size
+                sprite = (0, 0, 0, 2*w, h, 0, 0)
+                mesh = np.asarray(list(table_models.faces(proj, profile, sprite, 0, 0)))
+                # All four frames have dark metal inside the top, black
+                # shadow below it and a bright strip near the floor.
+                uv = mesh[..., 3:].astype(int) - (w, 0)
+                foot, upright = uv[6:12], uv[12:]
+                self.assertGreaterEqual(foot[..., 1].min(), 54)
+                self.assertTrue(np.all(upright.min(axis=(0, 1)) >= (34, 13)))
+                self.assertTrue(np.all(upright.max(axis=(0, 1)) <= (65, 27)))
+
+    def test_table_halves_require_their_exact_seam_and_static_paint(self):
+        from fp import props
+        objects = [SimpleNamespace(tile=1200+i, fid=i, obj_type=2, flags=0) for i in range(4)]
+        frame = SimpleNamespace(frame_count=1, direction_count=1)
+        names = ["ltable3.frm", "ltable4.frm", "tbl1000.frm", "tbl2000.frm"]
+
+        positions = [(0, 0, 43, 61), (43, 1, 62, 86), (50, 0, 50, 48), (5, 2, 38, 39)]
+
+        def piece(obj, frm, order, board):
+            x, y, w, h = positions[order]
+            return props.Piece(obj, np.ones((h, w), np.uint8), np.full((h, w, 4), 255, np.uint8),
+                               x, y, order, "table", board=board)
+
+        cards = [(obj, frame, i) for i, obj in enumerate(objects)]
+        builder = SimpleNamespace(gf=SimpleNamespace(art=SimpleNamespace(name=names.__getitem__)),
+                                  serial={id(obj): i for i, obj in enumerate(objects)}, piece=piece, forms=[],
+                                  hidden=[0, 1], props=[], lifts=[[2, 0, 0, .2]], decals=[], prop_members=[(0, 1)],
+                                  rest_members={3: (0, 1), 5: (2,)}, card_info=cards, set_boards=set(), panels=[],
+                                  things=[], decal_info=[], sprites=[], sprite=lambda *args: 0,
+                                  fly_sprites=set(), forced_boards=set(), occupied_tops={3: {23 / donor_proj.HPX}},
+                                  anchor=lambda obj: (10, 10))
+        fit = table_models.fit(builder)
+        self.assertEqual(set(fit.meshes), {0, 3})
+        self.assertEqual(fit.members, {0, 1, 3})
+        self.assertEqual((fit.props, fit.rests), ({0}, {3}))
+        self.assertEqual(builder.forced_boards, {3})
+        self.assertAlmostEqual(fit.meshes[3][0].height, 23)
+        builder.occupied_tops[3] = {.9}
+        cards[1] = objects[1], SimpleNamespace(frame_count=2), 1
+        self.assertFalse(table_models.fit(builder).meshes)
+        cards[1] = objects[1], frame, 1
+        positions[1] = (43, 2, 62, 86)
+        self.assertFalse(table_models.fit(builder).meshes)
+        positions[1] = (43, 1, 62, 86)
+        builder.prop_members = [(0, 1, 2)]
+        self.assertFalse(table_models.fit(builder).meshes)
+
+    def test_seat_cards_keep_the_game_view_and_skip_unmatched_frames(self):
+        objects = [SimpleNamespace(fid=(2 << 24) + i, tile=1000 + i, obj_type=2,
+                                   x=0, y=0, rotation=0) for i in range(6)]
+        frame = SimpleNamespace(frame_count=1, direction_count=1, size=lambda: (29, 51),
+                                placement=lambda *args: (-13, -45, 29, 51),
+                                rgba=lambda palette: np.full((51, 29, 4), 255, np.uint8),
+                                frame=lambda: SimpleNamespace(array=lambda: np.ones((51, 29), np.uint8)))
+        cards = [(obj, frame, i) for i, obj in enumerate(objects[:5])]
+        cards[2] = objects[2], SimpleNamespace(frame_count=2), 2
+        cards[3] = objects[3], SimpleNamespace(frame_count=1, direction_count=1, size=lambda: (28, 51)), 3
+        gf = SimpleNamespace(art=SimpleNamespace(name=lambda fid: "SS108.FRM"),
+                             palette=SimpleNamespace(glow_sprite=None))
+        builder = SimpleNamespace(gf=gf, hidden=[1], props=[[0, 0, 0, 1]], lifts=[[4, 0, 0, .4]],
+                                  serial={id(obj): n for n, obj in enumerate(objects)},
+                                  card_info=cards, set_boards=set(), decal_info=[], panels=[], prop_sheets={},
+                                  things=[(objects[5], frame, 5, [])], decals=[[0, 10, 10, 0, 5]],
+                                  sprite=lambda *args: 0, anchor=lambda obj: (10, 10),
+                                  forced_boards=set(), sprites=[object()], fly_sprites=set())
+        export.SceneBuilder.build_seats(builder)
+        self.assertFalse(builder.fly_sprites)  # An existing game sprite stays in the same atlas.
+        self.assertEqual(set(builder.seats), {0, 1, 5})
+        scene = self.sample_scene()
+        scene.update(walls=[], doors=[], hidden=[1], flyBoards=list(builder.forced_boards), decals=builder.decals,
+                     boards=[[0, 10, 10, 0, 0, n] for n in range(len(cards))])
+        original = baked_objects(scene, objects)
+        self.assertEqual([r[2] for r in original], [BAKED_FLY_SKIP, BAKED_SKIP, BAKED_FLAT])
+        lit = baked_objects(scene, objects, local_light=builder.seats)
+        self.assertEqual(decode_baked_sidecar(encode_baked_sidecar(lit)),
+                         [(tile, fid, mode | LOCAL_LIGHT, *pos) for tile, fid, mode, *pos in original])
+        partial = baked_objects(scene, objects, local_light=[0])
+        self.assertEqual(partial[1:], original[1:])
+
+    def test_seat_replaces_only_the_flight_box_and_keeps_its_object(self):
+        scene = self.sample_scene()
+        scene.update(walls=[], boards=[[0, 10, 10, 1, 0, 0]], hidden=[0],
+                     props=[[0, 10, 10, 0, 0, 10, 10, .4, .4, 0, .35, 0, .7]],
+                     sprites=[[0, 1, 1, 29, 51, -13, -45], [0, 40, 1, 29, 51, -13, -45]])
+        obj = SimpleNamespace(tile=1234, fid=2 << 24)
+        def batches(seats):
+            return decode_wall_sidecar(encode_wall_sidecar(scene, map_objects=[obj], seats=seats))["batches"]
+
+        old = batches({})
+        new = batches({0: (seating.SEATS["ss108"], 1, 10, 10)})
+        self.assertEqual([v for b in old if not b["fly_only"] for v in b["vertices"]],
+                         [v for b in new if not b["fly_only"] for v in b["vertices"]])
+        flight = [v for b in new if not b["game_only"] for v in b["vertices"]]
+        self.assertTrue(flight)
+        self.assertTrue(all(v[8] == 0 and v[3] >= .40 for v in flight))
+        self.assertEqual(min(v[1] for v in flight), 0)
+        self.assertGreater(max(v[1] for v in flight), .7)
+
+    def test_pew_stands_in_for_both_the_thin_panel_and_its_original_box(self):
+        scene = self.sample_scene()
+        scene.update(doors=[], hiddenWalls=[0], sprites=[[0, 0, 0, 57, 57, -18, -31],
+                                                       [0, 60, 0, 30, 30, -15, -30]],
+                     props=[[1, 2, 2, -1, 0, 2, 2, .5, .5, 0, .3, .5, .3]])
+        scene["walls"][0][10] = 0
+        obj = SimpleNamespace(tile=1234, fid=2 << 24)
+        def vertices(**options):
+            result = decode_wall_sidecar(encode_wall_sidecar(scene, map_objects=[None, obj], **options))
+            return ([v for b in result["batches"] if not b["fly_only"] for v in b["vertices"]],
+                    [v for b in result["batches"] if not b["game_only"] for v in b["vertices"]])
+        game, flight = vertices(seats={1: (seating.SEATS["bspew"], 0, 2, 2)}, seat_props={0})
+        self.assertEqual(game, vertices()[0])
+        self.assertEqual(len(flight), 36 * len(list(seating.parts("pew"))))
+        self.assertTrue(all(v[8] == 0 and v[3] < .57 for v in flight))
+
+    def test_seat_rows_fit_the_nearest_neighbour_on_both_axes(self):
+        proj = Projection(self.sample_scene()["proj"])
+        for name, spacing in (("char05", 32), ("char06", 32), ("pue01", 64),
+                              ("necpew1", 64), ("tempsf04", 64)):
+            with self.subTest(art=name):
+                profile = seating.SEATS[name]
+                x, y = profile.floor
+                sprite = (0, 0, 0, *profile.size, -x, -y)
+                across = 1 if profile.front.endswith("u") else 0
+                seats = {}
+                for i, at in enumerate((0, spacing, 2 * spacing + 4, 256)):
+                    centre = [10, 10]
+                    centre[across] += at / 64
+                    seats[i] = (profile, 0, *centre)
+                layout = list(seating.layout(proj, seats, [sprite]))
+                self.assertEqual([r[-1] for r in layout],
+                                 [spacing - .5, spacing - .5, spacing + 3.5, seating.SIZES[profile.kind][0]])
+                for i, _, _, u, v, width in layout:
+                    self.assertEqual((u, v), seats[i][2:])
+                    mesh = np.asarray(list(seating.faces(proj, profile, sprite, u, v, width)))
+                    self.assertAlmostEqual(np.ptp(mesh[..., across]) * 64, width)
+                    self.assertEqual(mesh[..., 2].min(), 0)
+
+    def test_coincident_seats_keep_their_ids_and_clear_each_other(self):
+        proj = Projection(self.sample_scene()["proj"])
+        seats, sprites = {}, []
+        for i, name in enumerate(("ss112", "ss118")):
+            profile = seating.SEATS[name]
+            x, y = profile.floor
+            sprites.append((0, 0, 0, *profile.size, -x, -y))
+            seats[i] = (profile, i, 10, 10)
+        layout = list(seating.layout(proj, seats, sprites))
+        self.assertEqual([r[:3] for r in layout], [(i, *seats[i][:2]) for i in seats])
+        self.assertAlmostEqual((layout[0][3] + layout[1][3]) / 2, 10)
+        self.assertGreater(abs(layout[0][3] - layout[1][3]) * 64, 21)
+
+    def test_chair_panels_sample_the_original_feet_and_keep_one_back(self):
+        proj = Projection(self.sample_scene()["proj"])
+        for name, profile in seating.SEATS.items():
+            if profile.kind not in seating.CHAIRS:
+                continue
+            with self.subTest(art=name):
+                w, h = profile.size
+                faces = list(seating.faces(proj, profile, (0, 9, 10, w, h, 0, 0), 10, 10))
+                sides, top, back = faces[:4], faces[4], faces[5]
+                self.assertEqual(len(faces), 11 if profile.kind in ("wood", "metal") else 7)
+                self.assertEqual(back, faces[6][::-1])
+                self.assertEqual(back[0][:3], top[0][:3])
+                self.assertEqual(back[1][:3], top[1][:3])
+                self.assertGreater(top[0][2], 0)
+                self.assertTrue(all(p[2] == top[0][2] for p in top))
+                bottom = []
+                for i, side in enumerate(sides):
+                    self.assertEqual(side[1][:3], sides[(i + 1) % 4][0][:3])
+                    self.assertTrue(all(p[2] == 0 for p in side[:2]))
+                    self.assertTrue(all(p[2] == top[0][2] for p in side[2:]))
+                    bottom.extend((x - 9.5, y - 10.5) for *_, x, y in side[:2])
+                self.assertEqual(set(bottom), set(profile.feet))
+                base = np.asarray(sides)[:, 0, :2]
+                self.assertTrue((np.ptp(base, axis=0) < np.ptp(np.asarray(top)[:, :2], axis=0)).all())
+
+    def test_rear_pedestal_back_meets_seat_after_alpha_cutout(self):
+        proj = Projection(self.sample_scene()["proj"])
+        # Opaque spans of both FRMs from 19 to 10 pixels above the floor anchor.
+        spans = [(2, 26), (2, 26), (3, 27), (4, 26), (4, 25),
+                 (5, 23), (6, 19), (7, 17), (8, 15), (8, 12)]
+        for name in ("chrb000", "bvs06"):
+            with self.subTest(art=name):
+                profile = seating.SEATS[name]
+                w, h = profile.size
+                alpha = np.zeros((h, w), bool)
+                for y, (left, right) in enumerate(spans, profile.floor[1] - 19):
+                    alpha[y, left:right + 1] = True
+                faces = seating.faces(proj, profile, (0, 9, 10, w * 2, h, 0, 0), 10, 10)
+                seat, back = np.asarray(next(faces)), np.asarray(next(faces))
+                np.testing.assert_array_equal(seat[:2, :3], back[:2, :3])
+                for face in (seat, back):
+                    uv = np.linspace(face[0, 3:], face[1, 3:], 500)
+                    x, y = (uv - (9, 10)).astype(int).T
+                    self.assertTrue(alpha[y, x].all())
+
+    def test_all_seats_are_grounded_and_solid_components_are_closed(self):
+        proj = Projection(self.sample_scene()["proj"])
+        for name, profile in seating.SEATS.items():
+            with self.subTest(art=name):
+                w, h = profile.size
+                if profile.kind in seating.POST_CHAIRS:
+                    w *= 2
+                faces = list(seating.faces(proj, profile, (0, 0, 0, w, h, 0, 0), 10, 10))
+                self.assertTrue(all(0 < tx < w and 0 < ty < h for q in faces for *_, tx, ty in q))
+                self.assertEqual(np.asarray(faces)[..., 2].min(), 0)
+                if profile.kind in seating.CHAIRS:
+                    continue
+                if profile.kind in seating.POST_CHAIRS:
+                    start = 7 if profile.kind == "swivel" else 3
+                    self.assertEqual(faces[1], faces[2][::-1])
+                    self.assertTrue(all(tx < w / 2 for q in faces[:start] for *_, tx, _ in q))
+                    faces = faces[start:]
+                    self.assertTrue(all(tx > w / 2 for q in faces for *_, tx, _ in q))
+                boxes = np.asarray(faces).reshape(-1, 6, 4, 5)[..., :3]
+                centres = boxes.mean(axis=(1, 2))
+                normals = np.cross(boxes[:, :, 1] - boxes[:, :, 0], boxes[:, :, 2] - boxes[:, :, 0])
+                self.assertTrue(((normals * (boxes.mean(axis=2) - centres[:, None])).sum(axis=2) > 0).all())
+                for box in boxes:
+                    # Every corner is shared by three faces.
+                    self.assertEqual(np.unique(box.reshape(-1, 3), axis=0, return_counts=True)[1].tolist(), [3] * 8)
+
+    def test_chair_cutouts_preserve_dark_rails_and_remove_detached_shadow_flecks(self):
+        rgba = np.zeros((12, 9, 4), np.uint8)
+        rgba[7:, 1] = rgba[8, 2:6] = rgba[9, 6] = [7, 6, 8, 255]
+        rgba[11, 7] = rgba[11, 4] = [8, 7, 6, 255]
+        expected = rgba.copy()
+        expected[11, 4] = 0
+        clean = seating.material(rgba, "slats", ((1, 11), (7, 11)))
+        np.testing.assert_array_equal(clean, expected)
+        self.assertEqual(rgba[11, 4, 3], 255)
+
+    def test_seat_material_extends_only_original_colours_and_preserves_the_card(self):
+        rgba = np.zeros((7, 8, 4), np.uint8)
+        rgba[1, 2] = [30, 70, 20, 255]
+        rgba[5, 6] = [15, 30, 80, 255]
+        for kind in seating.CHAIRS:
+            np.testing.assert_array_equal(seating.material(rgba, kind, ((6, 5),)), rgba)
+        opaque = seating.material(rgba, "couch")
+        for kind in seating.POST_CHAIRS:
+            material = seating.material(rgba, kind)
+            np.testing.assert_array_equal(material[:, :8], rgba)
+            np.testing.assert_array_equal(material[:, 8:], opaque)
+        self.assertTrue((opaque[..., 3] == 255).all())
+        np.testing.assert_array_equal(opaque[0, 0], rgba[1, 2])
+        np.testing.assert_array_equal(opaque[-1, -1], rgba[5, 6])
+        self.assertEqual(np.count_nonzero(rgba[..., 3]), 2)
 
     def test_furniture_solid_shows_its_sprite_from_the_game_camera(self):
         scene = self.sample_scene()
@@ -2098,6 +3120,17 @@ class BakedSidecarTests(unittest.TestCase):
         }
         return scene, objects
 
+    def test_grouped_table_on_a_form_map_keeps_its_cards_only_in_the_game(self):
+        scene, objects = self.sample()
+        scene.update(forms=[[1]], props=[[0, 1, 1, -1]])
+        before = baked_objects(scene, objects)
+        after = baked_objects(scene, objects, flight_parts={2, 3}, local_light={2})
+        self.assertEqual([row for row in after if row[0] not in (300, 400)], before)
+        self.assertEqual([row[2] for row in after if row[0] in (300, 400)],
+                         [BAKED_FLY_SKIP | LOCAL_LIGHT, BAKED_FLY_SKIP])
+        scene["forms"] = []
+        self.assertEqual(baked_objects(scene, objects, flight_parts={2, 3}), baked_objects(scene, objects))
+
     def test_walls_and_solids_are_skipped_and_things_on_them_lifted(self):
         scene, objects = self.sample()
         entries = baked_objects(scene, objects)
@@ -2155,6 +3188,19 @@ class BakedSidecarTests(unittest.TestCase):
         self.assertIn((300, 0x02000099, BAKED_FLY_SKIP, 0.0, 0.0, 0.0), entries)
         self.assertIn((400, 0x00000036, BAKED_SKIP, 0.0, 0.0, 0.0), entries)
         self.assertEqual(decode_baked_sidecar(encode_baked_sidecar(entries)), entries)
+
+    def test_railings_join_along_u_only_in_flight_and_leave_decals_alone(self):
+        objects = [self.MapObject(tile, 0x02000020) for tile in (17280, 17282, 17284, 17286)]
+        scene = {"walls": [], "sprites": [[0, 0, 0, 48, 56, -16, -49]],
+                 "boards": [[0, 40 + i, 43, 0, 0, i] for i in range(3)],
+                 "decals": [[0, 43, 43, 0, 3]]}
+        entries = baked_objects(scene, objects, live_boards={2}, art_name=lambda fid: "SFROAD11.FRM")
+        self.assertEqual([row[2:] for row in entries], [
+            (BAKED_FLY_PLANE, -10, -6.875, 0), (BAKED_FLY_PLANE, -9, -6.875, 0),
+            (BAKED_FLAT, 0, 0, 0)])
+        self.assertEqual(decode_baked_sidecar(encode_baked_sidecar(entries)), entries)
+        for name in ("fence01.frm", "sfroad12.frm"):
+            self.assertEqual(len(baked_objects(scene, objects, art_name=lambda fid: name)), 1)
 
     def test_a_card_on_the_hand_list_keeps_its_plane(self):
         scene, objects = self.sample()
@@ -2386,7 +3432,8 @@ class ThingShapeTests(unittest.TestCase):
 
     def scene(self, rows, boxes=()):
         from types import SimpleNamespace
-        return SimpleNamespace(props=[list(row) for row in rows], boxes=list(boxes))
+        return SimpleNamespace(props=[list(row) for row in rows], boxes=list(boxes), prop_sheets={},
+                               prop_members=[(i,) for i in range(len(rows))])
 
     @staticmethod
     def row(round_, cu, cv, a, b, u=None, v=None, z1=0.5):
@@ -2395,7 +3442,10 @@ class ThingShapeTests(unittest.TestCase):
     def test_two_things_that_overlap_in_plan_are_cut_back_by_half_each(self):
         from vendor.fp import scene
         fake = self.scene([self.row(0, 0.0, 0.0, 1.0, 1.0), self.row(0, 0.8, 0.1, 1.0, 1.0)])
+        fake.prop_sheets[0] = 21
         scene.SceneBuilder.keep_apart(fake, [0, 1])
+        self.assertEqual(fake.prop_sheets, {0: 21, 2: 21})
+        self.assertEqual(fake.prop_members, [(0,), (1,), (0,), (1,)])
         game, cut = fake.props[:2], fake.props[2:]
         self.assertEqual([2, 2, 1, 1], [row[15] for row in fake.props])  # the game's camera keeps them as made
         self.assertEqual(1.0, game[0][7])

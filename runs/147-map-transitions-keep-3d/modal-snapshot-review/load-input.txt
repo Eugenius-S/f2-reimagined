@@ -1,0 +1,10 @@
+waitms 300
+key 41
+waitms 300
+key 15
+waitms 400
+snap
+waitms 300
+key 41
+waitms 300
+key 41

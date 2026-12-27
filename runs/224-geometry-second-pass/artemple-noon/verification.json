@@ -1,0 +1,215 @@
+{
+  "runtime_source": "6bc1c9f118b7a76122a24a4cd93644c462998109",
+  "exe_sha256": "399ffd159e130a36cd9bfd2dddc258392e07586ee2c606ef4f102dc0bd8fae13",
+  "frames": {
+    "classic": {
+      "frame": "scr00000.png",
+      "frame_sha256": "ec808daa49e35b2f1719bc0e43e6d28172eacf7c3820d9e803b08644d0b5a206",
+      "sidecar": "devshot-20261205-065218.json",
+      "sidecar_sha256": "adb9f050b4aa1e3eb255266b08d3788613495edfaa89e880982e14433f7882d0",
+      "run_id": "9a2cb6566a464cbabf5d7e64e5d226a0",
+      "resolution": "1920x1080",
+      "logical_resolution": "960x540",
+      "view": "vanilla-framebuffer",
+      "scene_view": "off",
+      "camera": "center tile 17288"
+    },
+    "parallel": {
+      "frame": "devhero-20261205-065227-000.png",
+      "frame_sha256": "901c1cf7c53d99a85898c11a0b2f2005b94a07d196fc8a9312d4b628ef14e1bc",
+      "sidecar": "devshot-20261205-065227-000.json",
+      "sidecar_sha256": "6a7d25d663a889e5c1a985b4d63deab03a5e75b1ca1f16df22a20db010ebac83",
+      "run_id": "54ccd7a090cc47b9b669340d8315f10b",
+      "resolution": "1920x1080",
+      "logical_resolution": "960x540",
+      "view": "static-wall-plus-hero-preview",
+      "scene_view": "full",
+      "camera": "fixed eye=(4420.72803,4160.77637,6633.59180), target=(-6.04167,0.00000,-6.56250), fov_y=25.0, near=0.1, far=400.0, screen_right=-cross(forward,world_up)"
+    },
+    "perspective": {
+      "frame": "devhero-20261205-065236-000.png",
+      "frame_sha256": "b00b156b4df84ebbb68fb532920ea77298f2224f7e4862326f2db5e9e292c7b5",
+      "sidecar": "devshot-20261205-065236-000.json",
+      "sidecar_sha256": "9a0fae8c1729d34e19258b0ae952c8e521bc81eeebfa6408d8d0327e66a00c6d",
+      "run_id": "8d695ff85ad94201ab402c9860269fc1",
+      "resolution": "1920x1080",
+      "logical_resolution": "960x540",
+      "view": "static-wall-plus-hero-preview",
+      "scene_view": "full",
+      "camera": "fixed eye=(43.14466,46.23085,67.21700), target=(-6.04167,0.00000,-6.56250), fov_y=25.0, near=0.1, far=400.0, screen_right=-cross(forward,world_up)"
+    },
+    "classic-control": {
+      "frame": "scr00000.png",
+      "frame_sha256": "a3b8d3a622cca11336a6ac8843a6474da8aea106aba35b9710362fc8a09ba869",
+      "sidecar": "devshot-20261205-065406.json",
+      "sidecar_sha256": "56539dfd20aef6f10f9c4ebc5e883b7d26396b21407211ea540ea7e941dd2105",
+      "run_id": "4880e46cf10847fea0ab753a60de913d",
+      "resolution": "1920x1080",
+      "logical_resolution": "960x540",
+      "view": "vanilla-framebuffer",
+      "scene_view": "off",
+      "camera": "center tile 17288"
+    },
+    "parallel-control": {
+      "frame": "devhero-20261205-065415-000.png",
+      "frame_sha256": "81bb50110d65d6f80db697cf3509fc5541004fd793a5f49a65223fbb4bc099e9",
+      "sidecar": "devshot-20261205-065415-000.json",
+      "sidecar_sha256": "ad66a95358f90a8bc9b68b15aca883f93491b5f75db26a211a105c49e1af9dc1",
+      "run_id": "5aa56e676a0f4302847603781ab14a31",
+      "resolution": "1920x1080",
+      "logical_resolution": "960x540",
+      "view": "static-wall-plus-hero-preview",
+      "scene_view": "full",
+      "camera": "fixed eye=(4420.72803,4160.77637,6633.59180), target=(-6.04167,0.00000,-6.56250), fov_y=25.0, near=0.1, far=400.0, screen_right=-cross(forward,world_up)"
+    },
+    "perspective-wide": {
+      "frame": "devhero-20261205-065424-000.png",
+      "frame_sha256": "65cb5ec451b4877ed145061fd2a47e40a6229375c99cf8ea548efd7f6dd54af9",
+      "sidecar": "devshot-20261205-065424-000.json",
+      "sidecar_sha256": "566a6753c79a446987e394341937329f63028d9938735d239cdb147b7dbc0e7b",
+      "run_id": "9c313157602949b8a88bef2a3cba1339",
+      "resolution": "2240x1080",
+      "logical_resolution": "1120x540",
+      "view": "static-wall-plus-hero-preview",
+      "scene_view": "full",
+      "camera": "fixed eye=(43.14466,46.23085,67.21700), target=(-6.04167,0.00000,-6.56250), fov_y=25.0, near=0.1, far=400.0, screen_right=-cross(forward,world_up)"
+    },
+    "perspective-wide-control": {
+      "frame": "devhero-20261205-065433-000.png",
+      "frame_sha256": "33d7bccbb576400026038b6645bb38f8a3318e6bd2adcc0cf8cd14de3b3432e3",
+      "sidecar": "devshot-20261205-065433-000.json",
+      "sidecar_sha256": "9ed261fdf06cfdfe0d65f88f1962db051757037e4d8fe0a0b6b34c85332d33f8",
+      "run_id": "3bb1afd232da4a6191502e0c220ae55b",
+      "resolution": "2240x1080",
+      "logical_resolution": "1120x540",
+      "view": "static-wall-plus-hero-preview",
+      "scene_view": "full",
+      "camera": "fixed eye=(43.14466,46.23085,67.21700), target=(-6.04167,0.00000,-6.56250), fov_y=25.0, near=0.1, far=400.0, screen_right=-cross(forward,world_up)"
+    }
+  },
+  "cache": {
+    "original": {
+      "exporter": "1.14.0",
+      "provenance_sha256": "da63b6853c9586fa0cb5e04f59e8658575a84aec8de7d8cbc9b68dc08c6f957e",
+      "fingerprint_sha256": "af16891e7c40ad435efd0a4b28a8e94dcd336422d11b1cdc78fd075ca79b9daa",
+      "map": {
+        "sha256": "c9646a97e83fe1068dd4b7b2fa425f2da40bd1bcc57704f434e1559618317131",
+        "source": "archive:mods/rpu.dat"
+      },
+      "archives": [
+        {
+          "name": "mods/rpu.dat",
+          "path": "mods/rpu.dat",
+          "sha256": "27db830e0fb67d02b60e166e2acb772a92292f5f4dd88f733b740b406a0864ee",
+          "size": 129661747
+        },
+        {
+          "name": "critter_dat",
+          "path": "critter.dat",
+          "sha256": "da83d615967c0bac41fbc50e6b86b3088401ff69ed9d8b2e5be1d6ac0c125bcd",
+          "size": 166951131
+        },
+        {
+          "name": "master_dat",
+          "path": "master.dat",
+          "sha256": "9b096d3035edafd4077deeb8ee7877a803b9db98497aa4596624b5c058a84711",
+          "size": 333177805
+        }
+      ],
+      "artifacts_sha256": {
+        "baked.bin": "7b5d7e6553c56e112a2b7ca1f58ab2d33f8bece64c4317856fecf1deb13b462f",
+        "floor-receiver.bin": "2de21a751069f12ce402988251e723f9ae8b2ef5140e82684733f76c8b8915c3",
+        "floor.bin": "32ba07ddd2d0ca786df4b641abc022962019ba3953d6447c8412e1e0cfc7ea44",
+        "light.png": "982cba5ede8c0d60d7c4c1c28854f29d338c1e3210455e07289f78410684778c",
+        "projection.bin": "16f764c8c14820b57e37ccfe40d70712dae31376b7ac2b9b8a26853e7199c059",
+        "scene.json": "46907b94b79dcb74f1621c57410afd3ec65d04bf330fb2588edc25681630e290",
+        "shadows.bin": "107efa4dd0340f15443b1f28e367f7735625aa27bb27910e17183116fb8ad693",
+        "sprites0.png": "6c185dbb8d1174c5f8950499167003cd924de13baf0adfa9d2f836e596f81bea",
+        "tiles.png": "3c5ae7b985617ec89c70637f4be82648d7af4e64a35c6d91502b02e082a21659",
+        "walls.bin": "03793d46f30c12ad8f052db1308dea445195aa581dc6141e7e7a889dda18ea3e"
+      }
+    },
+    "one_object_removed": {
+      "exporter": "1.14.0",
+      "provenance_sha256": "d9642fe1127580088d56d05defe61a37c70fbb9307ad53ba04b4589738336456",
+      "fingerprint_sha256": "24ae86296e26a6e3ad2f31478d301acaf50b3c2d7ae93e576fe74bd122f53f48",
+      "map": {
+        "sha256": "c2dce574edcbb8245d1fa855a4aa4219fb8d83fcc74d84b66fb82e7255b1c5a4",
+        "source": "directory:master_patches"
+      },
+      "archives": [
+        {
+          "name": "mods/rpu.dat",
+          "path": "mods/rpu.dat",
+          "sha256": "27db830e0fb67d02b60e166e2acb772a92292f5f4dd88f733b740b406a0864ee",
+          "size": 129661747
+        },
+        {
+          "name": "critter_dat",
+          "path": "critter.dat",
+          "sha256": "da83d615967c0bac41fbc50e6b86b3088401ff69ed9d8b2e5be1d6ac0c125bcd",
+          "size": 166951131
+        },
+        {
+          "name": "master_dat",
+          "path": "master.dat",
+          "sha256": "9b096d3035edafd4077deeb8ee7877a803b9db98497aa4596624b5c058a84711",
+          "size": 333177805
+        }
+      ],
+      "artifacts_sha256": {
+        "baked.bin": "7b5d7e6553c56e112a2b7ca1f58ab2d33f8bece64c4317856fecf1deb13b462f",
+        "floor-receiver.bin": "2de21a751069f12ce402988251e723f9ae8b2ef5140e82684733f76c8b8915c3",
+        "floor.bin": "32ba07ddd2d0ca786df4b641abc022962019ba3953d6447c8412e1e0cfc7ea44",
+        "light.png": "ee8b4fae743daa2ef38ebf3a29b89fda94ebf02fbf1607ad6def02ff27012518",
+        "projection.bin": "16f764c8c14820b57e37ccfe40d70712dae31376b7ac2b9b8a26853e7199c059",
+        "scene.json": "44b3e72ef4b02e0accc1db4083f9f5a84c5a3a2fa969a264cc37140ccab7b602",
+        "shadows.bin": "107efa4dd0340f15443b1f28e367f7735625aa27bb27910e17183116fb8ad693",
+        "sprites0.png": "6c185dbb8d1174c5f8950499167003cd924de13baf0adfa9d2f836e596f81bea",
+        "tiles.png": "3c5ae7b985617ec89c70637f4be82648d7af4e64a35c6d91502b02e082a21659",
+        "walls.bin": "03793d46f30c12ad8f052db1308dea445195aa581dc6141e7e7a889dda18ea3e"
+      }
+    }
+  },
+  "projection": {
+    "squ": [
+      -48.0,
+      12.0
+    ],
+    "sqv": [
+      32.0,
+      24.0
+    ],
+    "origin": [
+      4784.0,
+      -1190.0
+    ],
+    "hpx": 51.06858,
+    "bbPx": 57.24334,
+    "rowTilt": 0.0005,
+    "stack": 0.0001
+  },
+  "target": {
+    "map_object_index_e0_zero_based": 773,
+    "map_object_id": 472,
+    "tile": 21281,
+    "pid": "0x0200005A",
+    "fid": "0x020000B1",
+    "prototype": "proto/scenery/00000091.pro",
+    "prototype_sha256": "4f08278f35ab90890136db6bd8ac5f5af41bd5949019b6ad4114c473c15bbec2",
+    "material": "stone",
+    "art": "art/scenery/rock07.frm",
+    "art_sha256": "cff9a07272db94b694a5c11b0a36ce0bdf682cc49234ad1b9e44e5c8cb1eeb94"
+  },
+  "historic_classic_strip_sha256": "602337b2514e11f7d7bf165a50c824769121d87085b4569509d0d0d94bb2edd8",
+  "historic_classic_strip_identical_pixels": 265600,
+  "target_removal_changed_pixels": {
+    "classic_x1600_1920_y0_830": 5200,
+    "parallel_x1600_1920_y0_830": 5122,
+    "perspective_wide_same_1920_viewport_y0_830": 0,
+    "perspective_wide_beyond_right_y0_830": 7572,
+    "perspective_wide_same_1920_viewport_y830_880": 258,
+    "perspective_wide_center_slice_y0_830_matching_pixels": 1593555,
+    "perspective_wide_center_slice_y0_830_total_pixels": 1593600
+  }
+}

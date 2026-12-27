@@ -1,0 +1,24 @@
+correct, run 8bcc73a38e4f, --dev-exit-expected=kladwtwn:0:19659
+exit probe queued: source=KLAGRAZ/22161 dest=kladwtwn/19659/e0 at (463,232)
+exit click dispatched: map=KLAGRAZ.MAP hero=21960->21960 busy=0->1 at (463,232)
+exit transition passed: source=KLAGRAZ/14 exit=22161 target=kladwtwn map=KLADWTWN.MAP index=9 elevation=0 tile=19659 after=24 frames
+
+wrong map, run fd25bc913a11, --dev-exit-expected=klamall:0:19659
+exit probe queued: source=KLAGRAZ/22161 dest=kladwtwn/19659/e0 at (463,232)
+exit click dispatched: map=KLAGRAZ.MAP hero=21960->21960 busy=0->1 at (463,232)
+exit probe failed: wrong arrival map=KLADWTWN.MAP index=9 elevation=0 tile=19659 expected=klamall/19659/e0
+
+wrong floor, run 016b5e150048, --dev-exit-expected=kladwtwn:1:19659
+exit probe queued: source=KLAGRAZ/22161 dest=kladwtwn/19659/e0 at (463,232)
+exit click dispatched: map=KLAGRAZ.MAP hero=21960->21960 busy=0->1 at (463,232)
+exit probe failed: wrong arrival map=KLADWTWN.MAP index=9 elevation=0 tile=19659 expected=kladwtwn/19659/e1
+
+wrong tile, run 126ff6158a61, --dev-exit-expected=kladwtwn:0:19660
+exit probe queued: source=KLAGRAZ/22161 dest=kladwtwn/19659/e0 at (463,232)
+exit click dispatched: map=KLAGRAZ.MAP hero=21960->21960 busy=0->1 at (463,232)
+exit probe failed: wrong arrival map=KLADWTWN.MAP index=9 elevation=0 tile=19659 expected=kladwtwn/19660/e0
+
+world return, wrong tile, run d8a99dea213c, --dev-exit-expected=kladwtwn:0:25076
+exit probe queued: source=KLADWTWN/25666 dest=world/-1/e0 at (448,220)
+exit click dispatched: map=KLADWTWN.MAP hero=25865->25865 busy=0->1 at (448,220)
+exit probe failed: wrong arrival map=KLADWTWN.SAV index=9 elevation=0 tile=25075 expected=kladwtwn/25076/e0

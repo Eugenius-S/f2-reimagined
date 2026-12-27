@@ -2,7 +2,7 @@
 id: 097
 title: A showcase video for GitHub shows the original next to the 3D view and every feature
 milestone: M1
-status: todo
+status: blocked
 owner: none
 suggested: claude
 priority: low
@@ -69,3 +69,5 @@ side by side or one after the other:
 A voice-over, a trailer for anything beyond Klamath, other languages.
 
 ## Log
+
+- 2026-12-04 GPT Main: Blocked until the Klamath slice is ready to film. Resume the existing showcase edit after the final look is available.

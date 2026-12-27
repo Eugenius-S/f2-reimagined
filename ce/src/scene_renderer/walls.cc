@@ -9,6 +9,7 @@
 
 #include <lodepng.h>
 
+#include "floor_contact.h"
 #include "gl_api.h"
 #include "scene_internal.h"
 #include "perf.h"
@@ -24,6 +25,8 @@ namespace internal {
 std::vector<WallBatch> gWallBatches;
 bool gWallsLoaded = false;
 unsigned int gWallSeeThroughTexture = 0;
+unsigned int gFloorContactTexture = 0;
+float gFloorContactRect[4] = {};
 bool gWallSeeThroughAny = false;
 
 } // namespace internal
@@ -38,8 +41,10 @@ struct BakedObject {
     // FlyFlat: a low card, laid flat under the fly camera; FlySkip: a card a
     // solid made by name stands for in flight only.
     // FixedCard: a flat item's card that keeps its game-view plane in flight (task 129).
-    enum Mode { Skip, Lift, Flat, Plane, FlyFlat, FlySkip, FixedCard } mode;
+    // FlyPlane: a standing card with a wall plane and wall lighting only in flight.
+    enum Mode { Skip, Lift, Flat, Plane, FlyFlat, FlySkip, FixedCard, FlyPlane } mode;
     float offset[3]; // GL x, y, z when lifted; a plane's point x, its direction, z
+    bool skipInFlight = false;
     bool noCast = false; // a plant's crown: its cards throw no shadow (task 045's follow-up)
 };
 
@@ -79,9 +84,8 @@ std::vector<unsigned char> gWallSeeThrough;
 std::vector<unsigned char> gWallFullLight;
 std::vector<unsigned char> gWallShadowGroup; // 241: per row, its group + 1 (0: none)
 std::vector<unsigned char> gWallObjectTable; // as uploaded: R, G, B, A per row
-std::vector<bool> gFlyOnlyRows; // rows a fly-only batch references (task 119)
-std::vector<unsigned int> gRowTotalRefs; // triangles per object row
-std::vector<unsigned int> gRowFlyRefs;   // of those, in a fly-only batch
+enum class WallLight : unsigned char { Default, FullFlyOnly, LocalInFlight };
+std::vector<WallLight> gWallLight;
 
 struct WallVertex {
     DepthVertex vertex;
@@ -117,11 +121,11 @@ void destroyStaticWalls()
     gShadowVbo = 0;
     gWallsLoaded = false;
     gBakedObjects.clear();
-    gFlyOnlyRows.clear();
-    gRowTotalRefs.clear();
-    gRowFlyRefs.clear();
+    gWallLight.clear();
     if (gContext != nullptr && gWallSeeThroughTexture != 0) glDeleteTextures(1, &gWallSeeThroughTexture);
     gWallSeeThroughTexture = 0;
+    if (gContext != nullptr && gFloorContactTexture != 0) glDeleteTextures(1, &gFloorContactTexture);
+    gFloorContactTexture = 0;
     gWallSeeThroughAny = false;
     gWallObjectRows.clear();
     gWallSeeThrough.clear();
@@ -150,19 +154,7 @@ bool staticObjectBaked(int tile, int fid)
     if (found == gBakedObjects.end()) return false;
     double rightX, rightZ;
     return found->second.mode == BakedObject::Skip
-        || (found->second.mode == BakedObject::FlySkip && flyCameraRight(&rightX, &rightZ));
-}
-
-bool staticObjectFlyOnly(int tile, int fid)
-{
-    // A fly-only solid (a row the exporter tags for the fly camera alone): the
-    // game's own views draw its card, the fly camera draws the solid. Its card
-    // lights itself; the solid does not - the caller marks it full light.
-    const auto found = gWallObjectRows.find(bakedObjectKey(tile, fid));
-    if (found == gWallObjectRows.end()) return false;
-    const unsigned int row = found->second;
-    return row < gFlyOnlyRows.size() && gFlyOnlyRows[row]
-        && gRowTotalRefs[row] > 0 && gRowFlyRefs[row] == gRowTotalRefs[row];
+        || (found->second.skipInFlight && flyCameraRight(&rightX, &rightZ));
 }
 
 int staticWallObjectRow(int tile, int fid)
@@ -192,10 +184,11 @@ bool staticSoloKeeps(int tile)
     return gSoloTile < 0 || (tile >= 0 && soloHexDistance(tile, gSoloTile) <= gSoloRadius);
 }
 
-bool staticObjectPlane(int tile, int fid, float plane[3])
+bool staticObjectPlane(int tile, int fid, float plane[3], bool includeFlyOnly)
 {
     const auto found = gBakedObjects.find(bakedObjectKey(tile, fid));
-    if (found == gBakedObjects.end() || found->second.mode != BakedObject::Plane) return false;
+    if (found == gBakedObjects.end()) return false;
+    if (found->second.mode != BakedObject::Plane && !(includeFlyOnly && found->second.mode == BakedObject::FlyPlane)) return false;
     for (int index = 0; index < 3; index++) plane[index] = found->second.offset[index];
     return true;
 }
@@ -293,7 +286,7 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
     batches.reserve(batchCount);
     std::vector<bool> seenPages(static_cast<size_t>(pageCount) * 3, false); // by page and flags
     std::vector<bool> decodedPages(pageCount, false);
-    std::vector<bool> flyOnlyRows(objectCount, false); // rows a fly-only batch references
+    std::vector<WallLight> wallLight(objectCount, WallLight::Default);
     std::vector<unsigned int> rowTotalRefs(objectCount, 0);
     std::vector<unsigned int> rowFlyRefs(objectCount, 0);
     // One decode per page (172): the batch loop registers them, the workers
@@ -393,10 +386,7 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
             if (vertex.object < 0.0f) continue;
             const size_t row = static_cast<size_t>(vertex.object);
             rowTotalRefs[row]++;
-            if (batch.flyOnly) {
-                rowFlyRefs[row]++;
-                flyOnlyRows[row] = true;
-            }
+            if (batch.flyOnly) rowFlyRefs[row]++;
         }
         if (decodedPages[page]) {
             for (const WallBatchData& other : batches) {
@@ -523,6 +513,7 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
         const int tile = static_cast<int>(readU32(entry));
         const int fid = static_cast<int>(readU32(entry + 4));
         objectRows[bakedObjectKey(tile, fid)] = row;
+        if (rowTotalRefs[row] > 0 && rowFlyRefs[row] == rowTotalRefs[row]) wallLight[row] = WallLight::FullFlyOnly;
         soloRows[row] = ((fid >> 24) & 0xF) != 3 && staticSoloKeeps(tile); // 3: walls
     }
     if (gSoloTile >= 0) {
@@ -548,13 +539,13 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
         return fail("baked.bin is missing or unreadable; re-run the scene exporter");
     }
     if (baked.size() < kBakedHeaderSize || baked[0] != 'F' || baked[1] != '2' || baked[2] != 'B' || baked[3] != 'K'
-        || readU16(baked.data() + 4) < 2 || readU16(baked.data() + 4) > 7
+        || readU16(baked.data() + 4) < 2 || readU16(baked.data() + 4) > 9
         || readU16(baked.data() + 6) != kBakedHeaderSize) {
         return fail("baked.bin has an invalid header");
     }
     const unsigned int bakedVersion = readU16(baked.data() + 4); // 3 adds Flat, 4 Plane and FlyFlat, 5 FlySkip,
                                                                  // 6 the no-cast flag in the mode's high bit,
-                                                                 // 7 FixedCard
+                                                                 // 7 FixedCard, 8 FlyPlane, 9 local flight lighting
     const unsigned int bakedCount = readU32(baked.data() + 8);
     if (bakedCount > kMaxBakedEntries || baked.size() != kBakedHeaderSize + bakedCount * kBakedEntrySize) {
         return fail("baked.bin has a bad length");
@@ -564,19 +555,33 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
         const unsigned char* entry = baked.data() + kBakedHeaderSize + index * kBakedEntrySize;
         const int tile = static_cast<int>(readU32(entry));
         const unsigned int rawMode = readU32(entry + 8);
-        const unsigned int mode = rawMode & 0x7FFFFFFFu; // the high bit: a plant's crown throws no shadow
+        const bool localLight = bakedVersion >= 9 && (rawMode & 0x40000000u) != 0;
+        const unsigned int mode = rawMode & (bakedVersion >= 9 ? 0x3FFFFFFFu : 0x7FFFFFFFu);
         const float du = readF32(entry + 12);
         const float dv = readF32(entry + 16);
         const float dz = readF32(entry + 20);
         if (tile < 0 || tile >= HEX_GRID_SIZE) return fail("baked.bin names a tile outside the hex grid");
-        const float reach = mode == 3 ? 1000.0f : 10.0f; // a plane's point is on the map, a lift is small
-        if (mode > (bakedVersion >= 4 ? bakedVersion : bakedVersion - 1) || !std::isfinite(du) || !std::isfinite(dv) || !std::isfinite(dz)
+        const float reach = mode == BakedObject::Plane || mode == BakedObject::FlyPlane ? 1000.0f : 10.0f;
+        const unsigned int maxMode = bakedVersion == 4 || bakedVersion == 5 ? bakedVersion : std::min(bakedVersion, 8u) - 1;
+        if (mode > maxMode || !std::isfinite(du) || !std::isfinite(dv) || !std::isfinite(dz)
             || std::abs(du) > reach || std::abs(dv) > reach || std::abs(dz) > 10.0f) {
             return fail("baked.bin has an unknown mode or a bad lift");
         }
+        const auto key = bakedObjectKey(tile, static_cast<int>(readU32(entry + 4)));
+        bool skipInFlight = mode == BakedObject::FlySkip;
+        if (mode == BakedObject::Flat || localLight) {
+            const auto row = objectRows.find(key);
+            // A flat card yields only to its own flight-only mesh.
+            if (mode == BakedObject::Flat) {
+                skipInFlight = row != objectRows.end() && wallLight[row->second] == WallLight::FullFlyOnly;
+            }
+            if (localLight) {
+                if (row == objectRows.end()) return fail("baked.bin requests local light for a missing mesh");
+                wallLight[row->second] = WallLight::LocalInFlight;
+            }
+        }
         // Lifts are donor (u, v, z); GL is (u, z, v).
-        bakedObjects[bakedObjectKey(tile, static_cast<int>(readU32(entry + 4)))]
-            = { static_cast<BakedObject::Mode>(mode), { du, dz, dv }, rawMode > mode };
+        bakedObjects[key] = { static_cast<BakedObject::Mode>(mode), { du, dz, dv }, skipInFlight, (rawMode & 0x80000000u) != 0 };
     }
 
     // The shadow casters (task 045): the walls (object type 3) always, with
@@ -631,10 +636,7 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
     // kFlushGap of a wall face that overlaps it; the cards on kladwtwn sit
     // 0.03 to 0.12 off their walls, the nearest free-standing card 0.16.
     constexpr float kFlushGap = 0.14f;
-    struct WallFace {
-        bool alongZ; // the face's plane is x = at (it runs along z)
-        float at, lo, hi;
-    };
+    std::map<size_t, FloorContact> contacts;
     std::vector<WallFace> wallFaces;
     std::vector<unsigned char> rowPlane(objectCount, 0); // 1 x plane, 2 z plane, 3 neither
     std::vector<float> rowPlaneAt(objectCount, 0.0f);
@@ -662,6 +664,11 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
                 continue;
             }
             const size_t row = static_cast<size_t>(object);
+            // Keep the fitted furniture's horizontal surfaces and floor edges.
+            if (batch.flyOnly && wallLight[row] == WallLight::LocalInFlight
+                && (minY == maxY || (minY == 0 && (xPlane || zPlane)))) {
+                contacts[row].add({ minX, minZ, maxX, maxZ }, minY);
+            }
             const unsigned char plane = xPlane ? 1 : zPlane ? 2 : 3;
             const float at = xPlane ? minX : minZ;
             if (rowPlane[row] == 0) {
@@ -912,10 +919,30 @@ bool loadStaticWalls(const std::filesystem::path& cacheDirectory, std::string* e
         glTexParameteri(kTexture2D, kTextureMagFilter, kNearest);
         if (glGetError() != 0) return fail("OpenGL failed to upload the wall object table");
     }
+    const FloorContactMap contact(contacts, wallFaces);
+    if (!contact.shade.empty()) {
+        glGenTextures(1, &gFloorContactTexture);
+        glBindTexture(kTexture2D, gFloorContactTexture);
+        glPixelStorei(kUnpackAlignment, 1);
+        glPixelStorei(kUnpackRowLength, 0);
+        glTexImage2D(kTexture2D, 0, kR8, contact.width, contact.height, 0, kRed, kUnsignedByte, contact.shade.data());
+        glPixelStorei(kUnpackAlignment, 4);
+        glTexParameteri(kTexture2D, kTextureMinFilter, kLinear);
+        glTexParameteri(kTexture2D, kTextureMagFilter, kLinear);
+        glTexParameteri(kTexture2D, kTextureWrapS, kClampToEdge);
+        glTexParameteri(kTexture2D, kTextureWrapT, kClampToEdge);
+        if (glGetError() != 0) {
+            fprintf(stderr, "scene_renderer: floor contact texture failed, skipping contact shadows\n");
+            glDeleteTextures(1, &gFloorContactTexture);
+            gFloorContactTexture = 0;
+        }
+        gFloorContactRect[0] = static_cast<float>(contact.left) / contact.scale;
+        gFloorContactRect[1] = static_cast<float>(contact.top) / contact.scale;
+        gFloorContactRect[2] = static_cast<float>(contact.width) / contact.scale;
+        gFloorContactRect[3] = static_cast<float>(contact.height) / contact.scale;
+    }
     gWallObjectRows = std::move(objectRows);
-    gFlyOnlyRows = std::move(flyOnlyRows);
-    gRowTotalRefs = std::move(rowTotalRefs);
-    gRowFlyRefs = std::move(rowFlyRefs);
+    gWallLight = std::move(wallLight);
     gWallTriangleCount = totalTriangles;
     gBakedObjects = std::move(bakedObjects);
     gWallsLoaded = true;
@@ -932,10 +959,13 @@ void beginStaticWallSeeThrough()
     std::fill(gWallShadowGroup.begin(), gWallShadowGroup.end(), 0);
 }
 
-void markStaticWallFullLight(int tile, int fid)
+void markStaticWallFullLight(int tile, int fid, bool transWall, bool flyCamera)
 {
     const auto found = gWallObjectRows.find(bakedObjectKey(tile, fid));
-    if (found != gWallObjectRows.end()) gWallFullLight[found->second] = 1;
+    if (found == gWallObjectRows.end()) return;
+    const unsigned int row = found->second;
+    if (flyCamera && gWallLight[row] == WallLight::LocalInFlight) return;
+    if (transWall || gWallLight[row] == WallLight::FullFlyOnly) gWallFullLight[row] = 1;
 }
 
 void markStaticWallEmissive(int tile, int fid)

@@ -78,6 +78,13 @@ int main()
     CHECK(denseLayout.groupGap == 0);
     CHECK(denseLayout.options.back().top == 77);
 
+    const auto tallEnd = [](std::size_t index, int top) { return top + (index == 3 ? 26 : 13); };
+    const auto tallEstimate = [&](std::size_t index, int top) { return tallEnd(index, top) + 2; };
+    const auto wrappedRu = layoutDialogueOptions(7, 5, 112, true, tallEstimate, tallEnd);
+    CHECK(wrappedRu.options.back().accepted);
+    CHECK(wrappedRu.options.back().top == 96);
+    CHECK(!layoutDialogueOptions(7, 5, 112, false, tallEstimate, tallEnd).options.back().accepted);
+
     int skippedDrawCalls = 0;
     const DialogueLayout skippedLayout = layoutDialogueOptions(3, 5, 112, true,
         [](std::size_t index, int top) { return index == 1 ? 200 : top + 12; },
@@ -86,7 +93,7 @@ int main()
     CHECK(!skippedLayout.options[1].accepted);
     CHECK(skippedLayout.options[2].accepted);
     CHECK(skippedLayout.options[2].top == 19);
-    CHECK(skippedDrawCalls == 2);
+    CHECK(skippedDrawCalls == 4);
 
     const DialogueLayout clippedWordLayout = layoutDialogueOptions(2, 5, 112, true,
         [](std::size_t index, int top) { return top + (index == 0 ? 12 : 53); },

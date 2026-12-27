@@ -4,9 +4,10 @@
 // or a plain copy).  First run: find the game, install our build from the
 // rolling `latest` GitHub release and make the 3D scene data with the packed
 // exporter.  Later runs: pull a newer build when the release moved, then
-// start the game.  The player's fallout2.cfg, saves and the original
-// fallout2.exe are never touched.  No network: the installed game starts as
-// it is.
+// start the game.  The player's saves and the original fallout2.exe are
+// never touched; fallout2.cfg is only rewritten by the language switch, and
+// through a temporary file renamed over it, never truncated in place (292).
+// No network: the installed game starts as it is.
 //
 // Only Windows system libraries are used (winhttp, bcrypt, advapi32, shell).
 
@@ -30,6 +31,7 @@
 #include <iterator>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <chrono>
 #include <vector>
 
@@ -37,7 +39,9 @@
 #include "launcher_rp.h"
 #include "launcher_ru.h"
 #include "launcher_uninstall.h"
+#include "launcher_update.h"
 #include "launcher_voices.h"
+#include "launcher_worker.h"
 #include "launcher_translation_urls.h"
 
 namespace fs = std::filesystem;
@@ -61,6 +65,7 @@ constexpr const char* kRpuLatestUrl =
 constexpr const char* kGameExe = "fallout2-ce.exe";
 constexpr const char* kCfg = "fallout2.cfg";
 constexpr const char* kVersionTxt = "version.txt";
+constexpr const char* kLauncherHashTxt = "launcher-sha256.txt";
 constexpr const char* kExporterExe = "scene-exporter.exe";
 // The launcher as the player sees it in the game folder; the release zip carries it under kZipLauncher.
 constexpr const char* kRootLauncher = "Fallout 2 Reimagined.exe";
@@ -85,6 +90,7 @@ struct Options {
     bool forceExport = false;
     bool checkRelease = false;
     bool rollback = false;
+    bool recoverBuildOnly = false;
     bool installRussian = false;
     bool removeRussian = false;
     std::string textTranslation;
@@ -209,52 +215,6 @@ bool sha256File(const fs::path& path, std::string* hex)
     return ok;
 }
 
-// One hash over every file under the directory (paths and contents); saves
-// the player has are caught whatever their names.
-bool sha256Tree(const fs::path& root, std::string* hex)
-{
-    std::vector<fs::path> files;
-    std::error_code error;
-    for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, error), end;
-         !error && it != end; it.increment(error)) {
-        if (it->is_regular_file(error)) files.push_back(it->path());
-    }
-    std::sort(files.begin(), files.end());
-    unsigned char digest[32];
-    BCRYPT_ALG_HANDLE algorithm = nullptr;
-    if (BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0) return false;
-    BCRYPT_HASH_HANDLE hash = nullptr;
-    bool ok = BCryptCreateHash(algorithm, &hash, nullptr, 0, nullptr, 0, 0) == 0;
-    auto feed = [&hash, &ok](const void* data, size_t size) {
-        if (ok) ok = BCryptHashData(hash, const_cast<PUCHAR>(static_cast<const unsigned char*>(data)),
-                        static_cast<ULONG>(size), 0) == 0;
-    };
-    char none = 0;
-    if (files.empty()) feed(&none, 1);
-    for (const fs::path& file : files) {
-        std::string relative = wideToUtf8(fs::relative(file, root).generic_wstring());
-        feed(relative.data(), relative.size());
-        feed(&none, 1);
-        std::ifstream in(file, std::ios::binary);
-        if (!in) {
-            ok = false;
-            break;
-        }
-        char block[65536];
-        while (in.read(block, sizeof(block)) || in.gcount() > 0) {
-            feed(block, static_cast<size_t>(in.gcount()));
-            if (!in) break;
-        }
-        feed(&none, 1);
-    }
-    if (ok) ok = BCryptFinishHash(hash, digest, 32, 0) == 0;
-    if (hash != nullptr) BCryptDestroyHash(hash);
-    BCryptCloseAlgorithmProvider(algorithm, 0);
-    if (!ok) return false;
-    *hex = hashToHex(digest);
-    return true;
-}
-
 // --- HTTP ----------------------------------------------------------------
 
 struct Url {
@@ -294,201 +254,175 @@ DWORD proxyFor(const Url& url)
     return WINHTTP_ACCESS_TYPE_DEFAULT_PROXY;
 }
 
-// GET one url; the failure reason lands in errorText when set.
-bool httpGet(const std::string& urlString, std::string* body, const char** errorText,
-    const wchar_t* headers = WINHTTP_NO_ADDITIONAL_HEADERS)
-{
+// One opened GET request: the session, connect and request setup the three
+// http functions shared, and the handles that must close in order.
+struct HttpGet {
     Url url;
-    if (!crackUrlWide(utf8ToWide(urlString), &url)) {
+    HINTERNET session = nullptr;
+    HINTERNET connect = nullptr;
+    HINTERNET request = nullptr;
+    ~HttpGet() {
+        if (request != nullptr) WinHttpCloseHandle(request);
+        if (connect != nullptr) WinHttpCloseHandle(connect);
+        if (session != nullptr) WinHttpCloseHandle(session);
+    }
+};
+
+// The one opener behind httpGet, httpRedirectLocation and httpDownload:
+// crack the url, open the session with the shared timeouts, connect, open
+// and send the request, and receive the answer. False carries the failure
+// reason in *errorText. disableRedirects keeps the answer's Location for
+// httpRedirectLocation; the status code is the caller's to judge.
+bool httpOpenAndReceive(const std::string& urlString, const wchar_t* headers, bool disableRedirects,
+    HttpGet* http, const char** errorText)
+{
+    if (!crackUrlWide(utf8ToWide(urlString), &http->url)) {
         *errorText = "cannot parse url";
         return false;
     }
     *errorText = nullptr;
-    HINTERNET session = WinHttpOpen(L"fallout2-ce-3d-launcher", proxyFor(url),
+    http->session = WinHttpOpen(L"fallout2-ce-3d-launcher", proxyFor(http->url),
         WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (session == nullptr) {
+    if (http->session == nullptr) {
         *errorText = "WinHttpOpen failed";
         return false;
     }
-    WinHttpSetTimeouts(session, 10000, 15000, 30000, 300000);
-    HINTERNET connect = WinHttpConnect(session, url.host.c_str(), url.port, 0);
-    if (connect == nullptr) {
+    WinHttpSetTimeouts(http->session, 10000, 15000, 30000, 300000);
+    http->connect = WinHttpConnect(http->session, http->url.host.c_str(), http->url.port, 0);
+    if (http->connect == nullptr) {
         *errorText = "cannot connect";
-        WinHttpCloseHandle(session);
         return false;
     }
-    HINTERNET request = WinHttpOpenRequest(connect, L"GET", url.path.c_str(), nullptr, WINHTTP_NO_REFERER,
-        WINHTTP_DEFAULT_ACCEPT_TYPES, url.https ? WINHTTP_FLAG_SECURE : 0);
-    bool ok = request != nullptr;
-    if (!ok) {
+    http->request = WinHttpOpenRequest(http->connect, L"GET", http->url.path.c_str(), nullptr,
+        WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, http->url.https ? WINHTTP_FLAG_SECURE : 0);
+    if (http->request == nullptr) {
         *errorText = "cannot open request";
-    } else {
-        ok = WinHttpSendRequest(request, headers, headers == WINHTTP_NO_ADDITIONAL_HEADERS ? 0 : static_cast<DWORD>(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
-        if (!ok) *errorText = "send failed";
+        return false;
     }
-    if (ok) {
-        ok = WinHttpReceiveResponse(request, nullptr);
-        if (!ok) *errorText = "receive failed";
+    if (disableRedirects) {
+        DWORD disable = WINHTTP_DISABLE_REDIRECTS;
+        WinHttpSetOption(http->request, WINHTTP_OPTION_DISABLE_FEATURE, &disable, sizeof(disable));
     }
+    if (!WinHttpSendRequest(http->request, headers,
+            headers == WINHTTP_NO_ADDITIONAL_HEADERS ? 0 : static_cast<DWORD>(-1L),
+            WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) {
+        *errorText = "send failed";
+        return false;
+    }
+    if (!WinHttpReceiveResponse(http->request, nullptr)) {
+        *errorText = "receive failed";
+        return false;
+    }
+    return true;
+}
+
+// The answer's status must be 200; anything else carries its reason.
+bool httpResponseOk(HINTERNET request, const char** errorText)
+{
     DWORD status = 0;
     DWORD statusSize = sizeof(status);
-    if (ok) {
-        WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-            WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX);
-        ok = status == 200;
-        if (!ok) *errorText = "http status is not 200";
+    WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+        WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX);
+    if (status != 200) {
+        *errorText = "http status is not 200";
+        return false;
     }
-    if (ok) {
-        DWORD available = 0;
-        while (WinHttpQueryDataAvailable(request, &available) && available > 0) {
-            std::vector<char> chunk(available);
-            DWORD read = 0;
-            if (!WinHttpReadData(request, chunk.data(), available, &read) || read == 0) break;
-            body->append(chunk.data(), read);
+    return true;
+}
+
+DWORD httpContentLength(HINTERNET request)
+{
+    DWORD length = 0;
+    DWORD size = sizeof(length);
+    if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
+            WINHTTP_HEADER_NAME_BY_INDEX, &length, &size, WINHTTP_NO_HEADER_INDEX)) return 0;
+    return length;
+}
+
+// GET one url; the failure reason lands in errorText when set. An answer
+// shorter than its Content-Length is a dropped connection, not a body: the
+// same cut-short check #473 gave httpDownload (292).
+bool httpGet(const std::string& urlString, std::string* body, const char** errorText,
+    const wchar_t* headers = WINHTTP_NO_ADDITIONAL_HEADERS)
+{
+    HttpGet http;
+    if (!httpOpenAndReceive(urlString, headers, false, &http, errorText)) return false;
+    if (!httpResponseOk(http.request, errorText)) return false;
+    DWORD contentLength = httpContentLength(http.request);
+    std::string response;
+    char chunk[8192];
+    DWORD read = 0;
+    while (WinHttpReadData(http.request, chunk, sizeof(chunk), &read)) {
+        if (read == 0) {
+            if (launcher_routes::downloadComplete(response.size(), contentLength)) {
+                *body = std::move(response);
+                return true;
+            }
+            break;
         }
-        ok = !body->empty();
-        if (!ok) *errorText = "empty response";
+        response.append(chunk, read);
     }
-    if (request != nullptr) WinHttpCloseHandle(request);
-    if (connect != nullptr) WinHttpCloseHandle(connect);
-    WinHttpCloseHandle(session);
-    return ok;
+    *errorText = response.empty() && contentLength == 0 ? "empty response" : "the response was cut short";
+    return false;
 }
 
 // GET one url without following redirects and return the Location header of the answer.
 bool httpRedirectLocation(const std::string& urlString, std::string* location, const char** errorText)
 {
-    Url url;
-    if (!crackUrlWide(utf8ToWide(urlString), &url)) {
-        *errorText = "cannot parse url";
+    HttpGet http;
+    if (!httpOpenAndReceive(urlString, WINHTTP_NO_ADDITIONAL_HEADERS, true, &http, errorText)) return false;
+    wchar_t buffer[2048] = {};
+    DWORD size = sizeof(buffer) - sizeof(wchar_t);
+    if (!WinHttpQueryHeaders(http.request, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX,
+            buffer, &size, WINHTTP_NO_HEADER_INDEX)) {
+        *errorText = "no redirect from the release page";
         return false;
     }
-    *errorText = nullptr;
-    HINTERNET session = WinHttpOpen(L"fallout2-ce-3d-launcher", proxyFor(url),
-        WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (session == nullptr) {
-        *errorText = "WinHttpOpen failed";
-        return false;
-    }
-    WinHttpSetTimeouts(session, 10000, 15000, 30000, 300000);
-    HINTERNET connect = WinHttpConnect(session, url.host.c_str(), url.port, 0);
-    if (connect == nullptr) {
-        *errorText = "cannot connect";
-        WinHttpCloseHandle(session);
-        return false;
-    }
-    HINTERNET request = WinHttpOpenRequest(connect, L"GET", url.path.c_str(), nullptr, WINHTTP_NO_REFERER,
-        WINHTTP_DEFAULT_ACCEPT_TYPES, url.https ? WINHTTP_FLAG_SECURE : 0);
-    bool ok = request != nullptr;
-    if (!ok) {
-        *errorText = "cannot open request";
-    } else {
-        DWORD disable = WINHTTP_DISABLE_REDIRECTS;
-        WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE, &disable, sizeof(disable));
-        ok = WinHttpSendRequest(request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
-        if (!ok) *errorText = "send failed";
-    }
-    if (ok) {
-        ok = WinHttpReceiveResponse(request, nullptr);
-        if (!ok) *errorText = "receive failed";
-    }
-    if (ok) {
-        wchar_t buffer[2048] = {};
-        DWORD size = sizeof(buffer) - sizeof(wchar_t);
-        ok = WinHttpQueryHeaders(request, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX,
-                 buffer, &size, WINHTTP_NO_HEADER_INDEX)
-            != FALSE;
-        if (ok) *location = wideToUtf8(buffer);
-        else *errorText = "no redirect from the release page";
-    }
-    if (request != nullptr) WinHttpCloseHandle(request);
-    if (connect != nullptr) WinHttpCloseHandle(connect);
-    WinHttpCloseHandle(session);
-    return ok;
+    *location = wideToUtf8(buffer);
+    return true;
 }
 
 bool httpDownload(const std::string& urlString, const fs::path& destination, const char** errorText,
     const wchar_t* headers = WINHTTP_NO_ADDITIONAL_HEADERS)
 {
-    Url url;
-    if (!crackUrlWide(utf8ToWide(urlString), &url)) {
-        *errorText = "cannot parse url";
-        return false;
-    }
-    *errorText = nullptr;
-    HINTERNET session = WinHttpOpen(L"fallout2-ce-3d-launcher", proxyFor(url),
-        WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (session == nullptr) {
-        *errorText = "WinHttpOpen failed";
-        return false;
-    }
-    WinHttpSetTimeouts(session, 10000, 15000, 30000, 300000);
-    HINTERNET connect = WinHttpConnect(session, url.host.c_str(), url.port, 0);
-    HINTERNET request = nullptr;
-    bool ok = connect != nullptr;
-    if (ok) {
-        request = WinHttpOpenRequest(connect, L"GET", url.path.c_str(), nullptr, WINHTTP_NO_REFERER,
-            WINHTTP_DEFAULT_ACCEPT_TYPES, url.https ? WINHTTP_FLAG_SECURE : 0);
-        ok = request != nullptr;
-        if (!ok) *errorText = "cannot open request";
-    }
-    if (ok) {
-        ok = WinHttpSendRequest(request, headers, headers == WINHTTP_NO_ADDITIONAL_HEADERS ? 0 : static_cast<DWORD>(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
-        if (!ok) *errorText = "send failed";
-    }
-    if (ok) {
-        ok = WinHttpReceiveResponse(request, nullptr);
-        if (!ok) *errorText = "receive failed";
-    }
-    DWORD status = 0;
-    DWORD statusSize = sizeof(status);
-    if (ok) {
-        WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-            WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX);
-        ok = status == 200;
-        if (!ok) *errorText = "http status is not 200";
-    }
+    HttpGet http;
+    if (!httpOpenAndReceive(urlString, headers, false, &http, errorText)) return false;
+    if (!httpResponseOk(http.request, errorText)) return false;
     std::ofstream out;
-    if (ok) {
-        out.open(destination, std::ios::binary | std::ios::trunc);
-        ok = static_cast<bool>(out);
-        if (!ok) *errorText = "cannot open the destination file";
+    out.open(destination, std::ios::binary | std::ios::trunc);
+    if (!static_cast<bool>(out)) {
+        *errorText = "cannot open the destination file";
+        return false;
     }
-    if (ok) {
-        DWORD available = 0;
-        size_t total = 0;
-        DWORD contentLength = 0;
-        DWORD lengthSize = sizeof(contentLength);
-        if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
-                WINHTTP_HEADER_NAME_BY_INDEX, &contentLength, &lengthSize, WINHTTP_NO_HEADER_INDEX)) {
-            contentLength = 0;
+    size_t total = 0;
+    DWORD contentLength = httpContentLength(http.request);
+    char chunk[8192];
+    DWORD read = 0;
+    bool complete = false;
+    while (out && WinHttpReadData(http.request, chunk, sizeof(chunk), &read)) {
+        if (read == 0) {
+            complete = launcher_routes::downloadComplete(total, contentLength);
+            break;
         }
-        while (WinHttpQueryDataAvailable(request, &available) && available > 0) {
-            std::vector<char> chunk(available);
-            DWORD read = 0;
-            if (!WinHttpReadData(request, chunk.data(), available, &read) || read == 0) break;
-            out.write(chunk.data(), read);
-            total += read;
-            if (total / (1024 * 1024) != (total - read) / (1024 * 1024)) {
-                if (contentLength > 0) logf("  ... %zu / %lu MB", total / (1024 * 1024), static_cast<unsigned long>(contentLength / (1024 * 1024)));
-                else logf("  ... %zu MB", total / (1024 * 1024));
-            }
+        out.write(chunk, read);
+        total += read;
+        if (total / (1024 * 1024) != (total - read) / (1024 * 1024)) {
+            if (contentLength > 0) logf("  ... %zu / %lu MB", total / (1024 * 1024), static_cast<unsigned long>(contentLength / (1024 * 1024)));
+            else logf("  ... %zu MB", total / (1024 * 1024));
         }
-        out.close();
-        ok = launcher_routes::downloadComplete(total, contentLength);
-        if (ok) {
-            logf("  downloaded %zu bytes", total);
-        } else {
-            *errorText = total == 0 ? "empty download" : "the download was cut short";
-            // A stump left in place would be taken for the whole file by the next run.
-            std::error_code ignored;
-            fs::remove(destination, ignored);
-        }
+        logf("  downloaded %zu bytes", total);
     }
-    if (request != nullptr) WinHttpCloseHandle(request);
-    if (connect != nullptr) WinHttpCloseHandle(connect);
-    WinHttpCloseHandle(session);
-    return ok;
+    out.close();
+    if (out && complete) {
+        logf("  downloaded %zu bytes", total);
+        return true;
+    }
+    *errorText = !out ? "cannot write the destination file"
+                    : total == 0 && contentLength == 0 ? "empty download" : "the download was cut short";
+    // A partial file could be mistaken for a complete download on the next run.
+    std::error_code ignored;
+    fs::remove(destination, ignored);
+    return false;
 }
 
 std::string joinUrl(const std::string& base, const char* name);
@@ -663,6 +597,7 @@ std::string findGameRoot(bool allowPicker)
 // The exit code lands in exitCode: the game may leave by any door, the
 // launcher still reports its own state afterwards.
 // passOutput: the tool writes to this process's stdout/stderr, so the GUI's log pipe sees it.
+// Writer tools also inherit the lock, keeping it alive if the worker dies mid-export.
 // Never for the game: it would keep the pipe open for as long as it runs.
 bool runTool(const std::wstring& command, const std::wstring& workingDirectory, DWORD* exitCode = nullptr,
     bool passOutput = false)
@@ -733,24 +668,205 @@ bool copyIfPresent(const fs::path& stage, const char* name, const fs::path& dest
     return true;
 }
 
-// A running exe cannot be overwritten but can be renamed: the old copy moves aside
-// (deleted on the next run) and the new one takes its name.
+// A loaded image can normally be renamed, but an outside handle that denies
+// sharing deletes blocks it. Refuse that case before mutating the game.
+bool canReplaceLauncher(const fs::path& target)
+{
+    HANDLE file = CreateFileW(target.c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        const DWORD error = GetLastError();
+        if (error == ERROR_FILE_NOT_FOUND) return true;
+        logf("  %s: cannot replace (%lu); close other launcher instances and retry",
+            wideToUtf8(target.filename().wstring()).c_str(), error);
+        return false;
+    }
+    BY_HANDLE_FILE_INFORMATION info = {};
+    bool regular = GetFileInformationByHandle(file, &info)
+        && !(info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT));
+    CloseHandle(file);
+    if (!regular) logf("  %s: not an ordinary file; refusing to replace it", kRootLauncher);
+    return regular;
+}
+
+bool rpContained(const fs::path& root, const fs::path& relative);
+bool ordinaryTree(const fs::path& root, const fs::path& relative);
+constexpr const char* kLauncherWork = "launcher-swap";
+
+constexpr const char* kRecoveryLauncher = "Recover F2R.exe";
+bool publishVerifiedFile(const fs::path& source, const fs::path& target, const std::string& hash, bool replace);
+
+fs::path modulePath()
+{
+    wchar_t path[32768] = {};
+    DWORD length = GetModuleFileNameW(nullptr, path, static_cast<DWORD>(std::size(path)));
+    return length > 0 && length < std::size(path) ? fs::path(path) : fs::path();
+}
+
+// Reserve an unused name on the same volume. Never claim a pre-existing .old.
+fs::path reserveLauncherFile(const fs::path& root, const wchar_t* prefix)
+{
+    wchar_t path[MAX_PATH] = {};
+    if (GetTempFileNameW(root.c_str(), prefix, 0, path) == 0) return {};
+    return path;
+}
+
+// A mapped image may be unlinked only after it exits. Pass exactly the already
+// opened file and a ready event to a bounded helper. It can never delete a
+// later file at the same path, and never inherits the GUI worker's stdout.
+bool deferLauncherRemoval(HANDLE file, HANDLE lock = nullptr)
+{
+    FILE_DISPOSITION_INFO remove = {TRUE};
+    if (SetFileInformationByHandle(file, FileDispositionInfo, &remove, sizeof(remove))) return true;
+    HANDLE inherited = nullptr;
+    if (!DuplicateHandle(GetCurrentProcess(), file, GetCurrentProcess(), &inherited, 0, TRUE, DUPLICATE_SAME_ACCESS))
+        return false;
+    SECURITY_ATTRIBUTES security = {sizeof(security), nullptr, TRUE};
+    HANDLE ready = CreateEventW(&security, TRUE, FALSE, nullptr);
+    HANDLE handles[] = {inherited, ready, lock};
+    SIZE_T bytes = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
+    std::vector<unsigned char> storage(bytes);
+    STARTUPINFOEXW startup = {};
+    startup.StartupInfo.cb = sizeof(startup);
+    startup.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+    bool initialized = ready != nullptr && bytes != 0 && InitializeProcThreadAttributeList(startup.lpAttributeList, 1, 0, &bytes);
+    bool started = false;
+    PROCESS_INFORMATION process = {};
+    if (initialized && UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+            handles, lock != nullptr ? sizeof(handles) : 2 * sizeof(HANDLE), nullptr, nullptr)) {
+        wchar_t system[MAX_PATH] = {};
+        UINT length = GetSystemDirectoryW(system, MAX_PATH);
+        fs::path helper = fs::path(system) / L"WindowsPowerShell" / L"v1.0" / L"powershell.exe";
+        // Only constant code and numeric inherited handles enter the command.
+        // Replace Q after argument parsing to quote the P/Invoke DLL names.
+        std::wstring command =
+            LR"PS(powershell.exe -NoLogo -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop';)PS"
+            LR"PS($src='using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading;)PS"
+            LR"PS(public static class F2RDelete {)PS"
+            LR"PS([DllImport(Qkernel32.dllQ)] static extern bool SetEvent(IntPtr e);)PS"
+            LR"PS([DllImport(Qkernel32.dllQ)] static extern bool SetFileInformationByHandle(IntPtr f,int c,ref byte d,int n);)PS"
+            LR"PS(public static void Run(long f,long e) {)PS"
+            LR"PS(if(!SetEvent(new IntPtr(e))) return; var timer=Stopwatch.StartNew(); byte delete=1;)PS"
+            LR"PS(while(timer.Elapsed.TotalMinutes<10) {)PS"
+            LR"PS(if(SetFileInformationByHandle(new IntPtr(f),4,ref delete,1)) return; Thread.Sleep(150);)PS"
+            LR"PS(} } }';Add-Type -TypeDefinition ($src.Replace('Q',[string][char]34));)PS";
+        command += L"[F2RDelete]::Run(" + std::to_wstring(reinterpret_cast<uintptr_t>(inherited)) + L","
+            + std::to_wstring(reinterpret_cast<uintptr_t>(ready)) + L")\"";
+        started = length > 0 && length < MAX_PATH && CreateProcessW(helper.c_str(), command.data(), nullptr, nullptr,
+            TRUE, CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, system, &startup.StartupInfo, &process);
+    }
+    if (initialized) DeleteProcThreadAttributeList(startup.lpAttributeList);
+    bool acknowledged = false;
+    if (started) {
+        HANDLE wait[] = {ready, process.hProcess};
+        acknowledged = WaitForMultipleObjects(2, wait, FALSE, 10000) == WAIT_OBJECT_0;
+        if (!acknowledged) TerminateProcess(process.hProcess, 1);
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+    }
+    if (ready != nullptr) CloseHandle(ready);
+    CloseHandle(inherited);
+    return acknowledged;
+}
+
+HANDLE openOwnedLauncher(const fs::path& path)
+{
+    HANDLE file = CreateFileW(path.c_str(), DELETE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return file;
+    BY_HANDLE_FILE_INFORMATION info = {};
+    if (!GetFileInformationByHandle(file, &info)
+        || (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) {
+        CloseHandle(file);
+        SetLastError(ERROR_ACCESS_DENIED);
+        return INVALID_HANDLE_VALUE;
+    }
+    return file;
+}
+
+bool renameOpenedLauncher(HANDLE file, const fs::path& destination, BOOL replace)
+{
+    const DWORD nameBytes = static_cast<DWORD>(destination.native().size() * sizeof(wchar_t));
+    std::vector<unsigned char> storage(sizeof(FILE_RENAME_INFO) + nameBytes);
+    auto* rename = reinterpret_cast<FILE_RENAME_INFO*>(storage.data());
+    rename->ReplaceIfExists = replace != FALSE;
+    rename->FileNameLength = nameBytes;
+    std::memcpy(rename->FileName, destination.c_str(), nameBytes);
+    return SetFileInformationByHandle(file, FileRenameInfo, rename, static_cast<DWORD>(storage.size()));
+}
+
+// Copy in full next to the destination before changing its name. Never copy
+// into the running image, including after a failed move-aside.
 bool copyLauncher(const fs::path& source, const fs::path& target)
 {
     std::error_code error;
-    fs::path aside = target;
-    aside += ".old";
-    fs::remove(aside, error);
-    bool moved = false;
-    if (fs::exists(target, error)) {
-        fs::rename(target, aside, error);
-        moved = !error;
+    const fs::path root = target.parent_path();
+    const fs::path work = launcher_update::backupsRoot(root) / kLauncherWork;
+    if (!rpContained(root, work.lexically_relative(root))) return false;
+    fs::create_directories(work, error);
+    if (error) return false;
+    const fs::path temporary = reserveLauncherFile(work, L"f2s");
+    if (temporary.empty()) {
+        logf("  %s: cannot stage update (%lu)", kRootLauncher, GetLastError());
+        return false;
     }
-    fs::copy_file(source, target, fs::copy_options::overwrite_existing, error);
-    if (error) logf("  %s: copy failed (%s)", kRootLauncher, error.message().c_str());
-    if (error && moved) {
+    fs::copy_file(source, temporary, fs::copy_options::overwrite_existing, error);
+    // The ordinary case can publish atomically. Windows refuses that rename
+    // over a mapped image, whose old copy must move aside first.
+    if (!error && MoveFileExW(temporary.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        return true;
+    const fs::path rescue = work / kRecoveryLauncher;
+    fs::path aside;
+    HANDLE oldFile = INVALID_HANDLE_VALUE;
+    bool stagedRescue = false;
+    bool moved = false;
+    bool keepRescue = false;
+    if (!error) {
+        // Windows needs two renames for a mapped EXE. Prepare the runnable
+        // copy before opening the installed image for deletion.
+        const fs::path self = modulePath();
+        const bool alreadyRescuing = launcher_uninstall::samePath(self, rescue);
+        if (!alreadyRescuing) {
+            std::string digest;
+            stagedRescue = rpContained(root, rescue.lexically_relative(root)) && sha256File(self, &digest)
+                && publishVerifiedFile(self, rescue, digest, true);
+            if (!stagedRescue) {
+                log("  cannot prepare Recover F2R.exe; the installed launcher was kept");
+                error = std::make_error_code(std::errc::io_error);
+            }
+        }
+        if (!error) {
+            oldFile = openOwnedLauncher(target);
+            const DWORD openError = GetLastError();
+            if (oldFile == INVALID_HANDLE_VALUE && openError != ERROR_FILE_NOT_FOUND)
+                error = std::error_code(openError, std::system_category());
+            if (oldFile != INVALID_HANDLE_VALUE) {
+                aside = reserveLauncherFile(work, L"f2r");
+                if (aside.empty() || !renameOpenedLauncher(oldFile, aside, TRUE))
+                    error = std::error_code(GetLastError(), std::system_category());
+                else moved = true;
+            }
+        }
+    }
+    if (!error && !MoveFileExW(temporary.c_str(), target.c_str(), MOVEFILE_WRITE_THROUGH))
+        error = std::error_code(GetLastError(), std::system_category());
+    if (error) {
+        logf("  %s: staged replacement failed (%s)", kRootLauncher, error.message().c_str());
+        if (moved && !renameOpenedLauncher(oldFile, target, FALSE)) {
+            keepRescue = true;
+            log("  start f2reimagined-backups/launcher-swap/Recover F2R.exe to recover the previous build");
+        }
         std::error_code ignored;
-        fs::rename(aside, target, ignored);
+        fs::remove(temporary, ignored);
+        if (!moved && !aside.empty()) fs::remove(aside, ignored);
+    } else if (moved && !deferLauncherRemoval(oldFile)) {
+        logf("  previous launcher cleanup could not be scheduled; it remains at %s", wideToUtf8(aside.filename().wstring()).c_str());
+    }
+    if (oldFile != INVALID_HANDLE_VALUE) CloseHandle(oldFile);
+    if (stagedRescue && !keepRescue) {
+        std::error_code ignored;
+        fs::remove(rescue, ignored);
     }
     return !error;
 }
@@ -811,11 +927,12 @@ bool canReplaceBuildVersion(const fs::path& root)
     return writable;
 }
 
-bool writeBuildVersion(const fs::path& root, const std::string& version)
+bool writeBuildVersion(const fs::path& root, const std::string& version, bool journaling)
 {
     fs::path target = root / kVersionTxt;
-    fs::path temporary = target;
-    temporary += ".new-" + std::to_string(GetCurrentProcessId());
+    fs::path temporary = journaling
+        ? launcher_update::backupsRoot(root) / launcher_update::kPendingVersionName
+        : root / (std::string(kVersionTxt) + ".new-" + std::to_string(GetCurrentProcessId()));
     std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
     file << version;
     file.close();
@@ -836,40 +953,261 @@ const std::vector<std::string>& buildFiles()
     return names;
 }
 
-bool backupInstalledBuild(const fs::path& root, const std::string& version, std::string* folderName)
+// The release-owned asset trees the update overwrites whole; the backup
+// carries them now too, so a restore can put every replaced file back (307).
+const std::vector<std::string>& buildTrees()
+{
+    static const std::vector<std::string> names = {"user-assets", "data/art/splash", "data/art/russian/splash"};
+    return names;
+}
+
+std::string readWholeFile(const fs::path& path);
+bool rpRelativePath(const std::string& path);
+bool validSha256(const std::string& value);
+
+constexpr const char* kAssetOriginals = "asset-originals";
+using launcher_update::kAssetReceipt;
+
+struct AssetRecord {
+    std::string installed;
+    std::string original;
+};
+using AssetReceipt = std::map<std::string, AssetRecord>;
+
+// Exact legacy inventory from the fixed wide-art release asset.
+constexpr std::pair<const char*, const char*> kLegacyArt[] = {
+    {"data/art/russian/splash/splash0.rix", "b5a21b9ee1509643210c63098343d4c0a0c62857003213823b65c73d2abfd765"},
+    {"data/art/russian/splash/splash1.rix", "0b5a29249507072805f3cec1481d4cd95a7fd6e442d8279b29f9b5a885c6ce03"},
+    {"data/art/russian/splash/splash2.rix", "17243feefb8219d21655b92e77279259f938a6e5291139d900cce4d297ff5999"},
+    {"data/art/russian/splash/splash3.rix", "ed20a222b5c36b681396c03a66e3510459a175e95a7d0cb3a2671c2af390a36a"},
+    {"data/art/russian/splash/splash4.rix", "3aa3d9332f922cf399a8a8a79ec7b51a7cba8648e63a8836edd619b9d233da99"},
+    {"data/art/russian/splash/splash5.rix", "d5f5ffc96cc03803fea3e71ae45a268f42feca60b679285606611c9acae2e030"},
+    {"data/art/russian/splash/splash6.rix", "c25da12b566c83bdc4207711cb932da3be763cd871d4a814f4d35e664d10891f"},
+    {"data/art/splash/splash0.rix", "2546d8eab48b1c9d330fc7057b0e43dd6d4c487c9565c3ee683e0dc324e67768"},
+    {"data/art/splash/splash1.rix", "b17645a40eb24c071741800882fdb64f0ccd24fc0f6d5dc25fdcf270cfa77a7f"},
+    {"data/art/splash/splash2.rix", "995843271e679e730ac94adfa6fcd71f6bb56b2defd7cf27c720cfe00a58a876"},
+    {"data/art/splash/splash3.rix", "36c7d5ab3f59fbcf345eeb713363f3675e855700bdbee0c3110020fcec6b7fd2"},
+    {"data/art/splash/splash4.rix", "127fa55acef08acd213e6fa63e5eab181cd1a9401e9b9b7b732641019f708161"},
+    {"data/art/splash/splash5.rix", "b4b59a3e6585e2fd56c6e5255853ccd1ccc5861167ffbad315637287db988320"},
+    {"data/art/splash/splash6.rix", "83660ae32c768e002ad5329079027cb60a82a941fc847db281b7bb34b0cb0bc5"},
+    {"user-assets/fullscreen-20261028/wallpapers-selected/common/death/death.png", "086eb6704ab3e48d69c24ae0de6baa35dd7100335d3e5602cfcf43c75c695cdf"},
+    {launcher_uninstall::kWideMenuArt, "95bab3c4fe6bbd2cfa3b29812597bfd976fd1e553d62b141ef5ede2dc4bfd943"},
+};
+
+bool validAssetPath(const std::string& name)
+{
+    return rpRelativePath(name) && std::any_of(buildTrees().begin(), buildTrees().end(),
+        [&](const std::string& folder) { return name.rfind(folder + "/", 0) == 0; });
+}
+
+bool readAssetReceipt(const fs::path& root, AssetReceipt* assets)
+{
+    if (!rpContained(root, kAssetReceipt)) return false;
+    std::error_code error;
+    if (!fs::exists(root / kAssetReceipt, error)) return !error;
+    std::ifstream file(root / kAssetReceipt, std::ios::binary);
+    std::string line;
+    if (!std::getline(file, line) || line != "F2R assets 1") return false;
+    std::set<std::wstring> paths;
+    while (std::getline(file, line)) {
+        size_t first = line.find(' ');
+        size_t second = first == std::string::npos ? first : line.find(' ', first + 1);
+        if (second == std::string::npos) return false;
+        std::string installed = line.substr(0, first);
+        std::string original = line.substr(first + 1, second - first - 1);
+        std::string name = line.substr(second + 1);
+        if (!validSha256(installed) || (original != "-" && !validSha256(original)) || !validAssetPath(name)
+            || !paths.insert(launcher_uninstall::normalizedPath(fs::u8path(name))).second) return false;
+        assets->emplace(std::move(name), AssetRecord{std::move(installed), std::move(original)});
+    }
+    return file.eof();
+}
+
+bool writeAssetReceipt(const fs::path& root, const AssetReceipt& assets)
+{
+    std::string receipt = "F2R assets 1\n";
+    for (const auto& [name, record] : assets) receipt += record.installed + " " + record.original + " " + name + "\n";
+    return launcher_uninstall::writeFileAtomic(root / kAssetReceipt, receipt, nullptr);
+}
+
+bool matchesHash(const fs::path& file, const std::string& expected)
+{
+    std::string actual;
+    return sha256File(file, &actual) && actual == expected;
+}
+
+bool publishVerifiedFile(const fs::path& source, const fs::path& target, const std::string& hash, bool replace)
+{
+    if (matchesHash(target, hash)) return true;
+    const fs::path temporary = reserveLauncherFile(target.parent_path(), L"f2s");
+    if (temporary.empty()) return false;
+    std::error_code error;
+    fs::copy_file(source, temporary, fs::copy_options::overwrite_existing, error);
+    const DWORD flags = MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0);
+    if (!error && matchesHash(temporary, hash) && MoveFileExW(temporary.c_str(), target.c_str(), flags)) return true;
+    fs::remove(temporary, error);
+    return false;
+}
+
+bool removeIdentifiedLauncherAlias(const fs::path& root, const fs::path& reference)
+{
+    std::string identity;
+    if (!sha256File(reference, &identity)) return true;
+    const fs::path alias = root / kZipLauncher;
+    if (!rpContained(root, kZipLauncher) || !matchesHash(alias, identity)) return true;
+    std::error_code error;
+    fs::remove(alias, error);
+    if (error) logf("  cannot remove %s (%s)", kZipLauncher, error.message().c_str());
+    return !error;
+}
+
+bool recordAsset(const fs::path& root, const fs::path& stage, const std::string& name, AssetReceipt* assets)
+{
+    const fs::path relative = fs::u8path(name);
+    if (!validAssetPath(name) || !rpContained(root, relative)) return false;
+    std::string incoming;
+    if (!sha256File(stage / relative, &incoming)) return false;
+    std::string original = "-";
+    std::error_code error;
+    if (fs::exists(root / relative, error)) {
+        std::string current;
+        if (!sha256File(root / relative, &current)) return false;
+        const auto previous = assets->find(name);
+        if (previous != assets->end() && previous->second.installed == current) {
+            original = previous->second.original;
+        } else if (!std::any_of(std::begin(kLegacyArt), std::end(kLegacyArt),
+                [&](const auto& legacy) { return name == legacy.first && current == legacy.second; })) {
+            original = current;
+            const fs::path stored = launcher_update::backupsRoot(root) / kAssetOriginals / original;
+            if (!rpContained(root, stored.lexically_relative(root))) return false;
+            fs::create_directories(stored.parent_path(), error);
+            if (error) return false;
+            if (!publishVerifiedFile(root / relative, stored, original, false)) return false;
+        }
+    } else if (error) {
+        return false;
+    }
+    (*assets)[name] = {std::move(incoming), std::move(original)};
+    return true;
+}
+
+bool removeOwnedAssets(const fs::path& root)
+{
+    AssetReceipt assets;
+    if (!readAssetReceipt(root, &assets)) {
+        log("  asset receipt is unreadable; owned art cleanup cannot continue");
+        return false;
+    }
+    for (const auto& [name, hash] : kLegacyArt) assets.try_emplace(name, AssetRecord{hash, "-"});
+    for (const auto& [name, record] : assets) {
+        const fs::path relative = fs::u8path(name);
+        if (!rpContained(root, relative)) continue;
+        const fs::path target = root / relative;
+        std::error_code error;
+        const bool present = fs::exists(target, error);
+        std::string actual;
+        if (error || (present && !sha256File(target, &actual))) {
+            logf("  cannot read %s during removal", name.c_str());
+            return false;
+        }
+        if (record.original != "-" && actual != record.original) {
+            const auto original = launcher_update::backupsRoot(root) / kAssetOriginals / record.original;
+            fs::path destination = target;
+            const bool edited = present && actual != record.installed;
+            if (edited) {
+                // Keep the user's current edit at its path and return the original alongside it.
+                destination += ".before-f2r-" + record.original.substr(0, 12);
+            }
+            fs::create_directories(destination.parent_path(), error);
+            if (error || !rpContained(root, original.lexically_relative(root))
+                || !rpContained(root, destination.lexically_relative(root))
+                || !publishVerifiedFile(original, destination, record.original, present && !edited)) {
+                logf("  cannot restore the original %s during removal; the backup is kept", name.c_str());
+                return false;
+            }
+            if (edited) logf("  kept the edited %s and restored its original alongside it", name.c_str());
+        } else if (present && record.original == "-" && actual == record.installed) {
+            if (!fs::remove(target, error) && error) {
+                logf("  cannot remove %s (%s)", name.c_str(), error.message().c_str());
+                return false;
+            }
+            for (auto dir = target.parent_path(); dir != root; dir = dir.parent_path()) {
+                if (!fs::is_empty(dir, error) || error || !fs::remove(dir, error)) break;
+            }
+        }
+    }
+    std::error_code error;
+    fs::remove(root / kAssetReceipt, error);
+    return !error;
+}
+
+bool backupInstalledBuild(const fs::path& root, const std::string& version,
+    const std::vector<launcher_update::PendingPath>& intended, std::string* folderName)
 {
     std::string backupVersion = version.empty() ? "manual" : version;
     for (char& ch : backupVersion) {
         if (!(std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '-' || ch == '_')) ch = '_';
     }
     if (backupVersion.size() > 100) backupVersion.resize(100);
-    fs::path backup = root / "f2reimagined-backups" / backupVersion;
-    *folderName = backupVersion;
+    if (backupVersion == "." || backupVersion == "..") backupVersion = "manual";
+    fs::path backups = root / launcher_update::kBackupsFolder;
+    fs::path backup = backups / backupVersion;
     std::error_code error;
-    fs::create_directories(backup, error);
-    if (error) {
+    std::string bad;
+    if (fs::exists(backup, error)) {
+        bool matches = launcher_update::validateBackup(backup, buildFiles(), sha256File, &bad)
+            && std::all_of(intended.begin(), intended.end(), [&](const auto& entry) {
+                auto path = fs::u8path(entry.relative);
+                std::error_code statusError;
+                if (!entry.existed) return !fs::exists(backup / path, statusError) && !statusError;
+                std::string current, saved;
+                return sha256File(root / path, &current) && sha256File(backup / path, &saved) && current == saved;
+            });
+        if (matches) {
+            *folderName = backupVersion;
+            logf("backup %s already stands complete, kept", backupVersion.c_str());
+            return true;
+        }
+        // A changed same-version install or a legacy snapshot needs a new recovery point.
+        backupVersion += "-" + std::to_string(GetCurrentProcessId()) + "-" + std::to_string(GetTickCount64());
+        backup = backups / backupVersion;
+    } else if (error) {
+        return false;
+    }
+    *folderName = backupVersion;
+    fs::create_directories(backups, error);
+    if (error || !fs::create_directory(backup, error)) {
         logf("cannot create build backup: %s", error.message().c_str());
         return false;
     }
-    bool savedAny = false;
-    for (const std::string& name : buildFiles()) {
+    auto files = buildFiles();
+    files.push_back(kAssetReceipt);
+    for (const std::string& name : files) {
         fs::path source = root / name;
-        if (!fs::is_regular_file(source, error)) continue;
-        fs::copy_file(source, backup / name, fs::copy_options::overwrite_existing, error);
+        if (!fs::exists(source, error) && !error) continue;
+        if (!error) fs::copy_file(source, backup / name, fs::copy_options::none, error);
         if (error) {
             logf("cannot back up %s: %s", name.c_str(), error.message().c_str());
             return false;
         }
-        savedAny = true;
     }
-    if (!savedAny) {
-        log("no installed build files were available to back up");
+    // The package overlays these paths. Other files in the same player
+    // directories were never part of this transaction.
+    for (const auto& entry : intended) {
+        if (!entry.existed || !validAssetPath(entry.relative)) continue;
+        const fs::path name = fs::u8path(entry.relative);
+        fs::create_directories((backup / name).parent_path(), error);
+        if (!error) fs::copy_file(root / name, backup / name, fs::copy_options::none, error);
+        if (error) {
+            logf("cannot back up %s: %s", entry.relative.c_str(), error.message().c_str());
+            return false;
+        }
+    }
+    // The receipt is the last write: from here the backup is known-good.
+    std::string receiptBlocked;
+    if (!launcher_update::writeBackupReceipt(backup, buildFiles(), sha256File, &receiptBlocked)) {
+        logf("cannot write the backup receipt (%s)", receiptBlocked.c_str());
         return false;
-    }
-    if (!fs::exists(backup / kVersionTxt)) {
-        std::ofstream versionFile(backup / kVersionTxt, std::ios::binary | std::ios::trunc);
-        versionFile << backupVersion;
-        if (!versionFile) return false;
     }
     logf("backed up build %s to f2reimagined-backups", version.c_str());
     return true;
@@ -882,25 +1220,108 @@ void cleanOlderBuildLeftovers(const fs::path& root, const std::string& keptBacku
 {
     std::error_code error;
     for (const fs::path& gone : launcher_uninstall::staleBackups(root / "f2reimagined-backups", keptBackup)) {
+        if (gone.filename() == kAssetOriginals || gone.filename() == kLauncherWork
+            || !ordinaryTree(root, gone.lexically_relative(root))) continue;
         fs::remove_all(gone, error);
         logf("  older backup %s: %s", gone.filename().string().c_str(), error ? error.message().c_str() : "removed");
     }
-    // Fails quietly while it is the running program; the next start takes it.
-    if (fs::remove(root / kZipLauncher, error)) logf("  %s: removed (the launcher is %s now)", kZipLauncher, kRootLauncher);
+    removeIdentifiedLauncherAlias(root, root / kRootLauncher);
+    if (!keptBackup.empty())
+        removeIdentifiedLauncherAlias(root, launcher_update::backupsRoot(root) / fs::u8path(keptBackup) / kRootLauncher);
+}
 
-    char tempPath[MAX_PATH] = {};
-    GetTempPathA(MAX_PATH, tempPath);
-    std::string own = std::to_string(GetCurrentProcessId());
-    auto dayAgo = fs::file_time_type::clock::now() - std::chrono::hours(24);
-    for (fs::directory_iterator it(tempPath, error), end; !error && it != end; it.increment(error)) {
-        std::string name = it->path().filename().string();
-        if (name.rfind("f2ce3d-", 0) != 0 || name.substr(name.rfind('-') + 1) == own) continue;
+void removeAbandonedLauncherSwaps(const fs::path& root)
+{
+    const fs::path work = launcher_update::backupsRoot(root) / kLauncherWork;
+    if (!rpContained(root, work.lexically_relative(root))) return;
+    std::error_code error;
+    for (fs::directory_iterator it(work, error), end; !error && it != end; it.increment(error)) {
+        const auto name = it->path().filename();
+        const bool temp = (name.native().rfind(L"f2s", 0) == 0 || name.native().rfind(L"f2r", 0) == 0)
+            && name.extension() == L".tmp";
+        if ((!temp && name != kRecoveryLauncher) || !rpContained(root, it->path().lexically_relative(root))) continue;
         std::error_code ignored;
-        if (!it->is_directory(ignored) || fs::last_write_time(it->path(), ignored) > dayAgo) continue;
-        fs::remove_all(it->path(), ignored);
+        if (it->is_regular_file(ignored)) fs::remove(it->path(), ignored);
     }
 }
 
+bool removeAbandonedUpdateDownloads(const fs::path& root)
+{
+    std::error_code error;
+    const fs::path temp = fs::temp_directory_path(error);
+    bool ok = !error;
+    for (fs::directory_iterator it(temp, error), end; !error && it != end; it.increment(error)) {
+        const fs::path filename = it->path().filename();
+        if (filename.native().rfind(L"f2ce3d-", 0) != 0
+            || !rpContained(temp, filename / "game-root.txt")) continue;
+        if (readWholeFile(it->path() / "game-root.txt") != root.generic_u8string()) continue;
+        if (!ordinaryTree(temp, filename)) {
+            ok = false;
+            continue;
+        }
+        std::error_code removed;
+        fs::remove_all(it->path(), removed);
+        if (removed) ok = false;
+    }
+    return ok && !error;
+}
+
+// 307: an update that died between replacement steps leaves newer files mixed
+// with old ones.  The marker written before the first copy survives it; the
+// next start restores the saved build before anything can launch or mutate
+// the half-installed state.  False: the restore is blocked, the marker and
+// the backup stay so nothing pretends the game is whole.
+bool recoverInterruptedUpdate(const fs::path& root)
+{
+    std::string backupFolder = launcher_update::readMarker(root);
+    // An existing marker that names nothing is a pending state too: block on
+    // it instead of sailing past a half-installed build.
+    if (backupFolder.empty()) {
+        log("recovery blocked: f2reimagined-backups/update-in-progress.txt does not name a readable backup; "
+            "the recovery files stay");
+        return false;
+    }
+    logf("an update was interrupted; restoring the saved build from f2reimagined-backups/%s",
+        backupFolder.c_str());
+    std::error_code error;
+    fs::path backup = root / launcher_update::kBackupsFolder / fs::u8path(backupFolder);
+    if (!ordinaryTree(root, backup.lexically_relative(root)) || !fs::is_directory(backup, error)) {
+        logf("recovery blocked: the backup f2reimagined-backups/%s is not there", backupFolder.c_str());
+        return false;
+    }
+    std::string bad;
+    std::vector<launcher_update::PendingPath> paths;
+    if (!launcher_update::readUpdatePaths(launcher_update::backupsRoot(root) / launcher_update::kManifestName, &paths)) {
+        log("recovery blocked: f2reimagined-backups/update-manifest.txt is missing, damaged or incomplete; "
+            "the marker and the backup stay");
+        return false;
+    }
+    if (!launcher_update::validateBackup(backup, buildFiles(), sha256File, &bad)) {
+        logf("recovery blocked: the backup %s is not known-good (%s); the marker and the backup stay",
+            backupFolder.c_str(), bad.c_str());
+        return false;
+    }
+    std::string blocked;
+    for (const auto& entry : paths) {
+        if (!rpRelativePath(entry.relative) || !rpContained(root, fs::u8path(entry.relative))) {
+            logf("recovery blocked: %s is not a safe update target", entry.relative.c_str());
+            return false;
+        }
+    }
+    if (!launcher_update::validateRecoveryPaths(backup, buildFiles(), buildTrees(), paths, &blocked)
+        || !launcher_update::restoreSavedBuild(root, backup, buildFiles(), sha256File, std::move(paths), &blocked, copyLauncher)) {
+        logf("recovery blocked: %s could not be restored; the f2reimagined-backups folder is kept as it is",
+            blocked.c_str());
+        return false;
+    }
+    if (!launcher_update::clearMarker(root)) {
+        log("the build was restored but the marker could not be removed; recovery stays pending "
+            "and repeats the same idempotent restore on the next start");
+        return false;
+    }
+    logf("the interrupted update was rolled back; the saved build %s stands", backupFolder.c_str());
+    return true;
+}
 bool rollbackInstalledBuild(const fs::path& root)
 {
     std::string currentVersion;
@@ -909,57 +1330,70 @@ bool rollbackInstalledBuild(const fs::path& root)
         if (file) currentVersion = trim(std::string((std::istreambuf_iterator<char>(file)),
             std::istreambuf_iterator<char>()));
     }
-    fs::path backupRoot = root / "f2reimagined-backups";
-    fs::path selected;
     std::string selectedVersion;
-    fs::file_time_type selectedTime = fs::file_time_type::min();
-    std::error_code error;
-    if (!fs::is_directory(backupRoot, error)) {
-        log("no previous build backup is available");
-        return false;
-    }
-    for (fs::directory_iterator it(backupRoot, error), end; !error && it != end; it.increment(error)) {
-        if (!it->is_directory(error)) continue;
-        std::ifstream versionFile(it->path() / kVersionTxt);
-        if (!versionFile) continue;
-        std::string version = trim(std::string((std::istreambuf_iterator<char>(versionFile)),
-            std::istreambuf_iterator<char>()));
-        if (version.empty() || version == currentVersion) continue;
-        fs::file_time_type time = fs::last_write_time(it->path(), error);
-        if (error) { error.clear(); continue; }
-        if (selected.empty() || time > selectedTime) {
-            selected = it->path();
-            selectedVersion = version;
-            selectedTime = time;
-        }
-    }
+    fs::path selected = launcher_update::repairBackup(root, currentVersion, &selectedVersion);
     if (selected.empty()) {
         log("no build different from the installed version is available for rollback");
         return false;
     }
-    for (const std::string& name : buildFiles()) {
-        fs::path source = selected / name;
-        if (!fs::is_regular_file(source, error)) continue;
-        if (name == kRootLauncher) {
-            if (!copyLauncher(source, root / name)) {
-                logf("rollback failed for %s", name.c_str());
-                return false;
-            }
-            continue;
-        }
-        fs::copy_file(source, root / name, fs::copy_options::overwrite_existing, error);
-        if (error) {
-            logf("rollback failed for %s: %s", name.c_str(), error.message().c_str());
+    if (!ordinaryTree(root, selected.lexically_relative(root))) {
+        log("rollback refused: the backup is redirected");
+        return false;
+    }
+    fs::path manifest = selected / launcher_update::kCommittedManifestName;
+    std::error_code error;
+    bool hasManifest = fs::exists(manifest, error);
+    if (error) {
+        logf("rollback blocked: %s could not be read", launcher_update::kCommittedManifestName);
+        return false;
+    }
+    if (hasManifest) {
+        std::string bad;
+        std::vector<launcher_update::PendingPath> paths;
+        if (!launcher_update::validateBackup(selected, buildFiles(), sha256File, &bad)
+            || !launcher_update::readUpdatePaths(manifest, &paths)
+            || !launcher_update::validateRecoveryPaths(selected, buildFiles(), buildTrees(), paths, &bad)) {
+            if (bad.empty()) bad = launcher_update::kCommittedManifestName;
+            logf("rollback refused: the backup %s is not known-good (%s)",
+                selected.filename().string().c_str(), bad.c_str());
             return false;
         }
+        if (!launcher_update::writeIntendedSet(root, paths)
+            || !launcher_update::writeMarker(root, selected.filename().string())) {
+            log("rollback blocked: cannot publish its recovery journal and marker");
+            return false;
+        }
+        return recoverInterruptedUpdate(root);
+    }
+
+    // Earlier launchers kept only the core build files and no ownership journal.
+    // Use their original rollback scope, without touching asset trees.
+    if (!fs::is_regular_file(selected / kGameExe, error)) {
+        logf("rollback refused: the backup is missing %s", kGameExe);
+        return false;
+    }
+    if (fs::exists(selected / launcher_update::kReceiptName, error) || error) {
+        logf("rollback refused: the backup is missing %s", launcher_update::kCommittedManifestName);
+        return false;
+    }
+    std::string blocked;
+    if (!launcher_update::restoreSavedBuild(root, selected, buildFiles(), sha256File, {}, &blocked, copyLauncher)) {
+        logf("rollback failed: %s could not be restored; the backup stays as it is", blocked.c_str());
+        return false;
     }
     logf("restored previous build %s", selectedVersion.c_str());
     return true;
 }
 
+bool safeTranslationTarget(const fs::path& path);
+
 bool setLanguage(const fs::path& root, const char* language)
 {
     fs::path path = root / kCfg;
+    if (!safeTranslationTarget(path)) {
+        log("cannot set the game language: fallout2.cfg is not a regular file");
+        return false;
+    }
     std::ifstream in(path, std::ios::binary);
     if (!in) {
         log("cannot set the game language: fallout2.cfg is missing");
@@ -973,10 +1407,11 @@ bool setLanguage(const fs::path& root, const char* language)
         log("cannot set the game language: [system].language was not found");
         return false;
     }
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    out.write(output.data(), static_cast<std::streamsize>(output.size()));
-    if (!out) {
-        log("cannot write fallout2.cfg");
+    // The cfg is the player's file: a truncated in-place write would lose it,
+    // so the new text lands in a temporary file renamed over the old one (292).
+    std::string error;
+    if (!launcher_uninstall::writeFileAtomic(path, output, &error)) {
+        logf("cannot write fallout2.cfg: %s", error.c_str());
         return false;
     }
     return true;
@@ -1188,6 +1623,18 @@ bool rpContained(const fs::path& root, const fs::path& relative)
         } else if (attributes & FILE_ATTRIBUTE_REPARSE_POINT) return false;
     }
     return true;
+}
+
+bool ordinaryTree(const fs::path& root, const fs::path& name)
+{
+    if (!rpContained(root, name)) return false;
+    std::error_code error;
+    if (!fs::exists(root / name, error)) return !error;
+    for (fs::recursive_directory_iterator it(root / name, error), end; !error && it != end; it.increment(error)) {
+        const DWORD attributes = GetFileAttributesW(it->path().c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
+    }
+    return !error;
 }
 
 bool rpPresent(const fs::path& path)
@@ -1725,6 +2172,10 @@ bool removeRussianTranslation(const fs::path& root)
         }
         log("  kept the unowned mods/rpu_russian.dat");
     }
+    if (launcher_uninstall::languageOf(readWholeFile(root / kCfg)) == "russian") {
+        if (!setLanguage(root, "english")) return false;
+        log("  game language set back to English");
+    }
     fs::path orderPath = root / "mods" / "mods_order.txt";
     if (fs::exists(orderPath, error)) {
         bool removed = false;
@@ -1744,10 +2195,6 @@ bool removeRussianTranslation(const fs::path& root)
         }
     }
     fs::remove(root / "mods", error); // only when empty
-    if (launcher_uninstall::languageOf(readWholeFile(root / kCfg)) == "russian") {
-        if (setLanguage(root, "english")) log("  game language set back to English");
-        else ok = false;
-    }
     return ok;
 }
 
@@ -1801,8 +2248,15 @@ bool recoverTextTransaction(const fs::path& root)
         fs::path staged = work / ("new" + std::to_string(i));
         if (!safeTranslationTarget(backup) || !safeTranslationTarget(staged)) return false;
         if (journal[i] == '1' && fs::exists(backup, error)) {
-            fs::remove(dest, error);
-            if (error) return false;
+            if (i == 0) {
+                // If the replacement never happened, the original is still in place.
+                bool pending = fs::exists(staged, error) && fs::exists(dest, error);
+                if (error) return false;
+                if (pending) continue;
+            } else {
+                fs::remove(dest, error);
+                if (error) return false;
+            }
             fs::rename(backup, dest, error);
             if (error) return false;
         } else if (journal[i] == '0' && !fs::exists(staged, error)) {
@@ -2182,13 +2636,15 @@ bool changeTextTranslation(const fs::path& root, const std::string& choice, cons
         journal += fs::exists(root / translationTargets()[i], error) ? '1' : '0';
         if (error) return abandon();
     }
+    if (journal[0] == '1' && !fs::copy_file(root / kCfg, work / "old0", error)) return abandon();
     if (!writeTextFile(work / "journal.tmp", journal)) return abandon();
     fs::rename(work / "journal.tmp", work / "journal", error);
     if (error) return abandon();
     for (size_t i = 0; i < replace.size(); ++i) {
         if (!replace[i]) continue;
         fs::path dest = root / translationTargets()[i];
-        if (journal[i] == '1') fs::rename(dest, work / ("old" + std::to_string(i)), error);
+        // Keep the original config in place until the staged file replaces it.
+        if (i != 0 && journal[i] == '1') fs::rename(dest, work / ("old" + std::to_string(i)), error);
         if (!error && fs::exists(work / ("new" + std::to_string(i))))
             fs::rename(work / ("new" + std::to_string(i)), dest, error);
         if (error) { recoverTextTransaction(root); return false; }
@@ -2204,16 +2660,80 @@ bool changeTextTranslation(const fs::path& root, const std::string& choice, cons
     return true;
 }
 
+// Saves and the original game executable are kept. The cfg's [system] language
+// can return to English through a staged file. The backups folder only holds older
+// mod builds, so it goes with the mod.
 // Gives the game back as it was before the mod.  Saves (data/), the original game files
 // and fallout2.cfg are never touched.  The folder f2reimagined-backups only holds older
 // mod builds, so it goes with the mod.
-bool uninstallMod(const fs::path& root)
+bool removeLauncherSettings(const fs::path& root)
 {
+    wchar_t appData[32768] = {};
+    DWORD size = GetEnvironmentVariableW(L"APPDATA", appData, static_cast<DWORD>(std::size(appData)));
+    if (size == 0 || size >= std::size(appData)) return true;
+    const fs::path relative = launcher_uninstall::settingsDirectory({}) / "launcher.ini";
+    if (!rpContained(fs::path(appData), relative)) {
+        log("  preserving redirected launcher settings");
+        return true;
+    }
+    const fs::path settings = fs::path(appData) / relative;
+    wchar_t configuredRoot[32768] = {};
+    GetPrivateProfileStringW(L"launcher", L"game_root", L"", configuredRoot,
+        static_cast<DWORD>(std::size(configuredRoot)), settings.c_str());
+    if (configuredRoot[0] == L'\0') return true;
+    std::error_code pathError;
+    const fs::path canonicalRoot = fs::canonical(configuredRoot, pathError);
+    if (pathError || !launcher_uninstall::samePath(root, canonicalRoot)) {
+        log("  preserving launcher settings because they point to a different game folder");
+        return true;
+    }
+    bool removed = false;
+    std::error_code error;
+    if (!launcher_uninstall::removeLauncherSettings(fs::path(appData), &removed, &error)) {
+        logf("  cannot remove launcher settings at %s (%s)",
+            wideToUtf8(launcher_uninstall::settingsDirectory(fs::path(appData)).wstring()).c_str(), error.message().c_str());
+        return false;
+    }
+    if (removed) log("  launcher settings removed");
+    return true;
+}
+
+bool uninstallMod(const fs::path& root, const RootWriterLock& rootLock)
+{
+    if (!canReplaceLauncher(root / kRootLauncher)) return false;
+    for (const char* path : {"fallout2.cfg", "mods", "backup", "mod-cache", "f2reimagined-backups"}) {
+        if (!rpContained(root, path)) {
+            if (std::string_view(path) == "mods" && rpPresent(root / kRpManifest))
+                log("invalid installer manifest: the mods folder is redirected");
+            else
+                logf("  cannot remove the mod through redirected path %s", path);
+            return false;
+        }
+    }
+    for (const auto& name : launcher_uninstall::installedFiles()) {
+        if (!rpContained(root, fs::u8path(name))) {
+            logf("  cannot remove redirected file %s", name.c_str());
+            return false;
+        }
+    }
+    for (const auto& name : translationTargets()) {
+        if (!rpContained(root, fs::u8path(name))) {
+            logf("  cannot remove redirected translation file %s", name.c_str());
+            return false;
+        }
+    }
     if ((fs::exists(root / "mods/f2r-text-choice.txt") || fs::exists(root / "mods/f2r-voice-choice.txt"))
         && !changeTextTranslation(root, fs::exists(root / "mods/f2r-text-choice.txt") ? "original" : "", {},
             fs::exists(root / "mods/f2r-voice-choice.txt") ? "original" : "", true)) return false;
     if (!removeRestorationProject(root)) return false;
-    bool ok = true;
+    for (const auto& name : launcher_uninstall::installedFolders()) {
+        if (!ordinaryTree(root, fs::u8path(name))) {
+            logf("  cannot remove %s: the folder is redirected or unreadable", name.c_str());
+            return false;
+        }
+    }
+    if (!removeOwnedAssets(root)) return false;
+    bool ok = removeIdentifiedLauncherAlias(root, root / kRootLauncher);
     std::error_code error;
     log("removing the mod from the game folder:");
     for (const std::string& name : launcher_uninstall::installedFiles()) {
@@ -2236,40 +2756,56 @@ bool uninstallMod(const fs::path& root)
             logf("  removed the folder %s", name.c_str());
         }
     }
-    fs::remove(root / "user-assets", error); // only when nothing of the player's is left in it
-    if (!removeRussianTranslation(root)) ok = false;
+    bool legacyRussian = false;
+    launcher_uninstall::removeModLine(readWholeFile(root / "mods/mods_order.txt"), "rpu_russian.dat", &legacyRussian);
+    const fs::path russianDat = root / "mods/rpu_russian.dat";
+    if (legacyRussian && (!rpPresent(russianDat) || matchesHash(russianDat, kOfficialRussianHash))
+        && !removeRussianTranslation(root)) ok = false;
+    if (ok && !removeAbandonedUpdateDownloads(root)) {
+        log("  cannot clear the launcher download workspace");
+        ok = false;
+    }
+    if (ok && !removeLauncherSettings(root)) ok = false;
+    if (!ok) {
+        log("the mod is only partly removed; see the lines above and retry");
+        return false;
+    }
 
-    // The launcher itself, last: if it is the running program, it moves aside and a helper deletes it after we close.
-    fs::path launcher = root / kRootLauncher;
-    if (fs::exists(launcher, error)) {
-        fs::remove(launcher, error);
-        if (!error) {
+    // The launcher itself, last. Never assume that an ordinary .old file belongs to us.
+    const fs::path launcher = root / kRootLauncher;
+    bool deferredLauncherRemoval = false;
+    HANDLE file = openOwnedLauncher(launcher);
+    if (file == INVALID_HANDLE_VALUE) {
+        const DWORD openError = GetLastError();
+        if (openError != ERROR_FILE_NOT_FOUND) {
+            logf("  cannot open %s for removal (%lu); close other instances and retry", kRootLauncher, openError);
+            ok = false;
+        }
+    } else {
+        FILE_DISPOSITION_INFO remove = {TRUE};
+        if (SetFileInformationByHandle(file, FileDispositionInfo, &remove, sizeof(remove))) {
             logf("  removed %s", kRootLauncher);
         } else {
-            fs::path aside = launcher;
-            aside += ".old";
-            fs::remove(aside, error);
-            fs::rename(launcher, aside, error);
-            if (error) {
-                logf("  cannot remove %s (%s)", kRootLauncher, error.message().c_str());
+            const fs::path aside = reserveLauncherFile(root, L"f2r");
+            if (aside.empty() || !renameOpenedLauncher(file, aside, TRUE)) {
+                logf("  cannot move %s aside for removal (%lu)", kRootLauncher, GetLastError());
+                if (!aside.empty()) fs::remove(aside, error);
+                ok = false;
+            } else if (!deferLauncherRemoval(file, rootLock.handle())) {
+                logf("  could not start launcher cleanup");
+                if (!renameOpenedLauncher(file, launcher, FALSE))
+                    logf("  the previous launcher remains at %s", wideToUtf8(aside.filename().wstring()).c_str());
                 ok = false;
             } else {
-                // cmd repeats the delete until the running copy is closed; it stops by itself at the latest after ten minutes.
-                std::wstring command = L"cmd.exe /c \"for /l %i in (1,1,600) do @(del /f /q \"" + aside.wstring()
-                    + L"\" 2>nul & if not exist \"" + aside.wstring() + L"\" exit & ping -n 2 127.0.0.1 >nul)\"";
-                STARTUPINFOW startup = {};
-                startup.cb = sizeof(startup);
-                PROCESS_INFORMATION process = {};
-                if (CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | DETACHED_PROCESS,
-                        nullptr, root.c_str(), &startup, &process)) {
-                    CloseHandle(process.hThread);
-                    CloseHandle(process.hProcess);
-                }
-                logf("  %s: removed (the last file goes when this window closes)", kRootLauncher);
+                deferredLauncherRemoval = true;
+                logf("  %s: removal scheduled for after it closes", kRootLauncher);
             }
         }
+        CloseHandle(file);
     }
-    log(ok ? "the mod is removed; your saves and the original Fallout 2 files were not touched"
+    log(ok ? (deferredLauncherRemoval
+            ? "mod files removed; launcher removal is pending until the launcher closes"
+            : "the mod is removed; your saves and the original Fallout 2 files were not touched")
            : "the mod is only partly removed; see the lines above");
     return ok;
 }
@@ -2336,14 +2872,34 @@ std::string shortNotes(const std::string& body)
     return result;
 }
 
+bool validSha256(const std::string& value)
+{
+    return value.size() == 64 && std::all_of(value.begin(), value.end(), [](unsigned char ch) {
+        return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+    });
+}
+
+bool fetchLauncherHash(const std::string& updateBase, std::string* hash)
+{
+    std::string body;
+    std::string error;
+    hash->clear();
+    if (!fetchRoutes(releaseRoutes(updateBase, kLauncherHashTxt), &body, nullptr, &error)) return false;
+    body = trim(body);
+    if (!validSha256(body)) return false;
+    *hash = body;
+    return true;
+}
+
 bool fetchReleaseInfo(const std::string& updateBase, const std::string& releaseInfoUrl,
-    std::string* version, std::string* notes, std::string* routeError)
+    std::string* version, std::string* notes, std::string* launcherHash, std::string* routeError)
 {
     const char* error = nullptr;
     std::string versionBody;
     if (!fetchRoutes(releaseRoutes(updateBase, kVersionTxt), &versionBody, nullptr, routeError)) return false;
     *version = trim(versionBody);
     notes->clear();
+    fetchLauncherHash(updateBase, launcherHash);
     if (!releaseInfoUrl.empty()) {
         std::string response;
         if (httpGet(releaseInfoUrl, &response, &error)) {
@@ -2402,6 +2958,8 @@ Options parseOptions(int argc, char** argv)
             options.forceExport = true;
         } else if (arg == "--rollback") {
             options.rollback = true;
+        } else if (arg == "--recover-update") {
+            options.recoverBuildOnly = true;
         } else if (arg == "--russian") {
             options.installRussian = true;
         } else if (arg == "--remove-russian") {
@@ -2497,11 +3055,13 @@ bool knownActiveManualVoice(const std::filesystem::path& root)
 // The folder of this exe when it is a game root (the launcher installed there), else empty.
 std::string ownGameRoot()
 {
-    wchar_t path[MAX_PATH] = {};
-    if (GetModuleFileNameW(nullptr, path, MAX_PATH) == 0) return std::string();
-    fs::path folder = fs::path(path).parent_path();
+    const fs::path executable = modulePath();
+    fs::path folder = executable.parent_path();
+    const bool rescue = executable.filename() == kRecoveryLauncher && folder.filename() == kLauncherWork
+        && folder.parent_path().filename() == launcher_update::kBackupsFolder;
+    if (rescue) folder = folder.parent_path().parent_path();
     std::error_code error;
-    if (!looksLikeFallout2(folder) || !fs::exists(folder / kVersionTxt, error)) return std::string();
+    if (!looksLikeFallout2(folder) || (!rescue && !fs::exists(folder / kVersionTxt, error))) return {};
     return wideToUtf8(folder.wstring());
 }
 
@@ -2520,14 +3080,20 @@ int runConsole(Options options)
     if (options.checkRelease) {
         std::string version;
         std::string notes;
+        std::string launcherHash;
         std::string routeError;
-        if (!fetchReleaseInfo(options.updateBase, options.releaseInfoUrl, &version, &notes, &routeError)) {
+        if (!fetchReleaseInfo(options.updateBase, options.releaseInfoUrl, &version, &notes, &launcherHash, &routeError)) {
             logf("RELEASE_ERROR:%s", routeError.c_str());
             log("release check failed: GitHub does not answer");
             return 1;
         }
         logf("RELEASE_VERSION:%s", version.c_str());
         logf("RELEASE_NOTES:%s", notes.c_str());
+        logf("RELEASE_LAUNCHER_SHA256:%s", launcherHash.c_str());
+        fs::path checkRoot = options.gameRoot.empty() ? fs::path(utf8ToWide(ownGameRoot())) : fs::path(utf8ToWide(options.gameRoot));
+        std::string installedLauncherHash;
+        if (!checkRoot.empty()) sha256File(checkRoot / kRootLauncher, &installedLauncherHash);
+        logf("RELEASE_INSTALLED_LAUNCHER_SHA256:%s", installedLauncherHash.c_str());
         return 0;
     }
 
@@ -2550,25 +3116,25 @@ int runConsole(Options options)
         root = fs::canonical(root, error);
         if (error) { log("cannot resolve the game folder"); return 1; }
     }
-    // Other launcher instances must not recover or mutate this root mid-swap.
-    std::wstring rootKey = root.wstring();
-    CharLowerBuffW(rootKey.data(), static_cast<DWORD>(rootKey.size()));
-    unsigned char rootDigest[32];
-    std::string rootBytes = wideToUtf8(rootKey);
-    if (!sha256Data(reinterpret_cast<const unsigned char*>(rootBytes.data()), rootBytes.size(), rootDigest)) return 1;
-    std::wstring mutexName = L"Local\\F2R-" + utf8ToWide(hashToHex(rootDigest));
-    HANDLE mutex = CreateMutexW(nullptr, FALSE, mutexName.c_str());
-    if (!mutex) return 1;
-    DWORD lockResult = WaitForSingleObject(mutex, 0);
-    if (lockResult != WAIT_OBJECT_0 && lockResult != WAIT_ABANDONED) {
-        CloseHandle(mutex);
-        log("another launcher is already working on this game folder");
+    RootWriterLock rootLock(root);
+    if (rootLock.error() == ERROR_SHARING_VIOLATION) {
+        log("game folder is busy: another launcher is already working there");
+        return kGameFolderBusy;
+    }
+    if (rootLock.error() != ERROR_SUCCESS) {
+        logf("cannot lock the game folder (f2reimagined.lock, Windows error %lu)",
+            static_cast<unsigned long>(rootLock.error()));
         return 1;
     }
-    struct RootLock {
-        HANDLE handle;
-        ~RootLock() { ReleaseMutex(handle); CloseHandle(handle); }
-    } rootLock{ mutex };
+    if (!rpContained(root, launcher_update::kBackupsFolder)) {
+        log("f2reimagined-backups is redirected; close the launcher and remove the redirection before retrying");
+        return 1;
+    }
+    bool recoveredPendingUpdate = launcher_update::markerExists(root);
+    if (recoveredPendingUpdate && !recoverInterruptedUpdate(root)) return 1;
+    removeAbandonedLauncherSwaps(root);
+    if (options.recoverBuildOnly || (options.rollback && recoveredPendingUpdate)) return 0;
+
     if (!options.installRp && !options.removeRp && !options.uninstall) {
         fs::path receiptPath = root / kRpManifest;
         DWORD attributes = GetFileAttributesW(receiptPath.c_str());
@@ -2588,12 +3154,6 @@ int runConsole(Options options)
             log("finish Restoration Project recovery before continuing");
             return 1;
         }
-    }
-    {
-        std::error_code ignored;
-        fs::path old = root / kRootLauncher;
-        old += ".old";
-        fs::remove(old, ignored);
     }
     if (!recoverTextTransaction(root)) { log("cannot recover the previous translation change"); return 1; }
     if (rpPresent(root / kVoiceRpTransition)) {
@@ -2719,7 +3279,7 @@ int runConsole(Options options)
         { std::error_code markerError; fs::remove(root / kVoiceRpTransition, markerError); if (markerError) return 1; }
         return 0;
     }
-    if (options.uninstall) return uninstallMod(root) ? 0 : 1;
+    if (options.uninstall) return uninstallMod(root, rootLock) ? 0 : 1;
     if (options.removeRussian) {
         log("removing the Russian translation:");
         return changeTextTranslation(root, "original") ? 0 : 1;
@@ -2751,6 +3311,12 @@ int runConsole(Options options)
         remoteVersion = trim(remoteVersion);
         logf("release build: %s", remoteVersion.c_str());
     }
+    std::string remoteLauncherHash;
+    fetchLauncherHash(options.updateBase, &remoteLauncherHash);
+    std::string installedLauncherHash;
+    bool installedLauncherReadable = sha256File(root / kRootLauncher, &installedLauncherHash);
+    bool launcherNeedsUpdate = !remoteLauncherHash.empty()
+        && (!installedLauncherReadable || installedLauncherHash != remoteLauncherHash);
 
     if (remoteVersion.empty()) {
         if (installedVersion.empty() && !installedGamePresent) {
@@ -2765,19 +3331,21 @@ int runConsole(Options options)
     // The picture itself, not its folder: an install over an older build left the folders empty.
     std::error_code artError;
     bool wideArtMissing = fs::file_size(root / launcher_uninstall::kWideMenuArt, artError) == 0 || artError;
-    if (!remoteVersion.empty() && (remoteVersion != installedVersion || wideArtMissing)) {
+    if (!remoteVersion.empty() && (remoteVersion != installedVersion || wideArtMissing || launcherNeedsUpdate)) {
         // --- download and unpack ---
         if (installedVersion.empty()) logf("installing: none -> %s", remoteVersion.c_str());
         else logf("updating: %s -> %s", installedVersion.c_str(), remoteVersion.c_str());
-        char tempPath[MAX_PATH] = {};
-        GetTempPathA(MAX_PATH, tempPath);
-        fs::path work = fs::path(tempPath) / ("f2ce3d-" + std::to_string(GetCurrentProcessId()));
         std::error_code error;
-        fs::remove_all(work, error);
-        fs::create_directories(work, error);
-        fs::path zip = work / kZipAsset;
-        fs::path stage = work / "stage";
-        fs::create_directories(stage, error);
+        const fs::path temp = fs::temp_directory_path(error);
+        const fs::path work = temp / ("f2ce3d-" + std::to_string(GetCurrentProcessId())
+            + "-" + std::to_string(GetTickCount64()));
+        if (error || !fs::create_directory(work, error)) die("cannot create the update download workspace");
+        const fs::path zip = work / kZipAsset;
+        const fs::path stage = work / "stage";
+        if (!writeTextFile(work / "game-root.txt", root.generic_u8string()) || !fs::create_directory(stage, error)) {
+            fs::remove_all(work, error);
+            die("cannot prepare the update download workspace");
+        }
 
         std::string downloadError;
         logf("downloading %s", kZipAsset);
@@ -2790,7 +3358,7 @@ int runConsole(Options options)
             fs::remove_all(work, error);
             die("the downloaded file could not be unpacked; try the install again");
         }
-        for (const char* name : { kGameExe, "ce.dat", kExporterExe, kVersionTxt }) {
+        for (const char* name : { kGameExe, "ce.dat", kExporterExe, kVersionTxt, kZipLauncher }) {
             if (!fs::is_regular_file(stage / name, error)) {
                 fs::remove_all(work, error);
                 die("the downloaded package is damaged (required file %s is missing); nothing was changed", name);
@@ -2810,6 +3378,26 @@ int runConsole(Options options)
             die("the downloaded package has an invalid version.txt; nothing was changed");
         }
         versionFile.close();
+        std::string packageLauncherHash;
+        fs::path packageHashPath = stage / kLauncherHashTxt;
+        if (fs::exists(packageHashPath, error)) {
+            std::ifstream hashFile(packageHashPath, std::ios::binary);
+            std::string packagedHash((std::istreambuf_iterator<char>(hashFile)), std::istreambuf_iterator<char>());
+            packagedHash = trim(packagedHash);
+            if (!validSha256(packagedHash) || !sha256File(stage / kZipLauncher, &packageLauncherHash)
+                || packageLauncherHash != packagedHash || (!remoteLauncherHash.empty() && remoteLauncherHash != packagedHash)) {
+                fs::remove_all(work, error);
+                die("the downloaded launcher hash metadata is invalid or does not match the official release; nothing was changed");
+            }
+        } else if (!remoteLauncherHash.empty()) {
+            fs::remove_all(work, error);
+            die("the downloaded package is missing its official launcher hash metadata; nothing was changed");
+        }
+
+        if (!canReplaceLauncher(root / kRootLauncher)) {
+            fs::remove_all(work, error);
+            die("the launcher could not be replaced; nothing was changed");
+        }
 
         if (!canReplaceBuildVersion(root)) {
             fs::remove_all(work, error);
@@ -2818,24 +3406,85 @@ int runConsole(Options options)
 
         constexpr const char* kOptionalTrees[] = {"user-assets", "data/art/splash", "data/art/russian/splash"};
         for (const char* name : kOptionalTrees) {
-            if (!canInstallTreeIfPresent(stage, name, root)) {
+            if ((fs::exists(stage / name, error) && !ordinaryTree(root, name))
+                || error || !canInstallTreeIfPresent(stage, name, root)) {
                 fs::remove_all(work, error);
                 die("optional art folder is unavailable (%s); no game files were changed", name);
             }
         }
 
-        std::string keptBackup;
-        // A refill of the wide art at the same version is no update: the older build stays the one to roll back to.
-        if (installedGamePresent && packageVersion != installedVersion && !backupInstalledBuild(root,
-            installedVersion.empty() ? std::string("manual") : installedVersion, &keptBackup)) {
+        AssetReceipt assets;
+        if (!readAssetReceipt(root, &assets)) {
             fs::remove_all(work, error);
-            die("could not save the current build before updating; nothing was changed");
+            die("the installed asset receipt is unreadable; no game files were changed");
+        }
+        bool hasArt = false;
+        std::vector<std::string> artPaths;
+        for (const std::string& tree : buildTrees()) {
+            const auto source = stage / fs::u8path(tree);
+            if (!fs::exists(source, error) && !error) continue;
+            for (fs::recursive_directory_iterator it(source, error), end; !error && it != end; it.increment(error)) {
+                if (!it->is_regular_file(error)) continue;
+                const auto name = it->path().lexically_relative(stage).generic_u8string();
+                if (!recordAsset(root, stage, name, &assets)) {
+                    fs::remove_all(work, error);
+                    die("cannot keep the original asset for %s; no game files were changed", name.c_str());
+                }
+                hasArt = true;
+                artPaths.push_back(name);
+            }
+            if (error) {
+                fs::remove_all(work, error);
+                die("cannot read the package art inventory; no game files were changed");
+            }
+        }
+        std::string keptBackup;
+        bool refill = installedGamePresent && packageVersion == installedVersion;
+        bool journaling = installedGamePresent || hasArt;
+        std::vector<launcher_update::PendingPath> intended;
+        if (journaling) {
+            auto add = [&](const std::string& name) {
+                auto target = root / fs::u8path(name);
+                bool existed = fs::exists(target, error);
+                if (error || (existed && !fs::is_regular_file(target, error))) {
+                    logf("  %s: the update target is unavailable", name.c_str());
+                    return false;
+                }
+                intended.push_back({name, existed});
+                return true;
+            };
+            bool ready = add(kGameExe) && add("ce.dat") && add(kExporterExe) && add(kVersionTxt);
+            if (ready && fs::exists(stage / kZipLauncher, error)) ready = add(kRootLauncher);
+            ready = ready && !error;
+            for (const auto& name : artPaths) {
+                if (ready) ready = add(name);
+            }
+            if (ready && hasArt) ready = add(kAssetReceipt);
+            if (ready && !fs::exists(root / kCfg, error) && !error && fs::exists(stage / kCfg, error)) {
+                intended.push_back({kCfg, false});
+            }
+            if (!ready || error || !backupInstalledBuild(root, installedVersion, intended, &keptBackup)) {
+                fs::remove_all(work, error);
+                die("could not save the current build before updating; nothing was changed");
+            }
+            // Publish the marker last, after the complete journal is available.
+            if (!launcher_update::writeIntendedSet(root, intended)
+                || !launcher_update::writeMarker(root, keptBackup)) {
+                fs::remove_all(work, error);
+                die("could not write the update recovery journal and marker; nothing was changed");
+            }
         }
 
-        // --- into the game folder; the player's things stay theirs ---
         log("installing into the game folder:");
         auto stopUpdate = [&]() {
             fs::remove_all(work, error);
+            if (journaling && recoverInterruptedUpdate(root)) {
+                die("the update could not be installed; the previous build was restored in full");
+            }
+            if (journaling) {
+                die("the update could not be installed and the restore could not finish; "
+                    "remove the obstruction listed above and retry");
+            }
             die("the update could not be installed (see the lines above); the build version was not changed");
         };
         if (!copyIfPresent(stage, kGameExe, root, true, "installed")
@@ -2851,15 +3500,41 @@ int runConsole(Options options)
         for (const char* name : kOptionalTrees) {
             if (!copyTreeIfPresent(stage, name, root)) stopUpdate();
         }
+        if (hasArt && !writeAssetReceipt(root, assets)) {
+            log("  could not write the installed asset receipt");
+            stopUpdate();
+        }
         if (fs::exists(root / kCfg)) {
             log("  fallout2.cfg: kept (the player's file is never overwritten)");
         } else {
             if (!copyIfPresent(stage, kCfg, root, false, "installed (default)")) stopUpdate();
         }
-        if (!writeBuildVersion(root, packageVersion)) stopUpdate();
+        if (!writeBuildVersion(root, packageVersion, journaling)) stopUpdate();
         logf("  version.txt: %s", packageVersion.c_str());
+        if (journaling) {
+            // After a successful update a newly created config belongs to the player.
+            intended.erase(std::remove_if(intended.begin(), intended.end(), [](const auto& path) {
+                return path.relative == kCfg;
+            }), intended.end());
+            fs::path backups = launcher_update::backupsRoot(root);
+            fs::path manifest = backups / fs::u8path(keptBackup) / launcher_update::kCommittedManifestName;
+            if (!launcher_update::writeUpdatePaths(manifest, backups / launcher_update::kPendingCommitName, intended)) {
+                logf("could not save %s for rollback", launcher_update::kCommittedManifestName);
+                stopUpdate();
+            }
+        }
+        if (journaling && !launcher_update::clearMarker(root)) {
+            die("f2reimagined-backups/update-in-progress.txt could not be removed; "
+                "close the program holding it and retry recovery");
+        }
         fs::remove_all(work, error);
-        cleanOlderBuildLeftovers(root, keptBackup);
+        if (journaling && !installedGamePresent) {
+            // The pre-install snapshot is for crash recovery and has no playable mod to roll back to.
+            fs::remove_all(launcher_update::backupsRoot(root) / fs::u8path(keptBackup), error);
+        }
+        // A refill keeps every backup there was: it changed no version, so
+        // no older rollback point becomes stale because of it.
+        if (!refill) cleanOlderBuildLeftovers(root, keptBackup);
         updated = true;
         installedVersion = packageVersion;
     } else if (!remoteVersion.empty()) {
@@ -2968,15 +3643,9 @@ int runConsole(Options options)
         return 0;
     }
 
-    // --- hashes of the player's things, before the run ---
-    std::string cfgBefore = "<missing>";
-    std::string savesBefore;
-    if (fs::exists(root / kCfg)) sha256File(root / kCfg, &cfgBefore);
-    sha256Tree(root / "data" / "savegame", &savesBefore);
-    logf("fallout2.cfg sha256 before: %s", cfgBefore.c_str());
-    logf("data/savegame sha256 before: %s", savesBefore.c_str());
-
     // --- start the game ---
+    // (292: the 091-acceptance hash check around the run is gone; it printed
+    // CHANGED whenever the player saved, which is what saves are for.)
     fs::path game = root / kGameExe;
     if (!fs::exists(game)) die("the game is not installed yet; press Install first");
     std::string command = "\"" + game.string() + "\"";
@@ -2992,15 +3661,6 @@ int runConsole(Options options)
     }
     logf("the game exited with code %lu", static_cast<unsigned long>(gameExitCode));
 
-    // --- and after: must be byte for byte the same ---
-    std::string cfgAfter = "<missing>";
-    std::string savesAfter;
-    if (fs::exists(root / kCfg)) sha256File(root / kCfg, &cfgAfter);
-    sha256Tree(root / "data" / "savegame", &savesAfter);
-    logf("fallout2.cfg sha256 after:  %s (%s)", cfgAfter.c_str(),
-        cfgAfter == cfgBefore ? "unchanged" : "CHANGED");
-    logf("data/savegame sha256 after:  %s (%s)", savesAfter.c_str(),
-        savesAfter == savesBefore ? "unchanged" : "CHANGED");
     log("bye");
     return 0;
 }

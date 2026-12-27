@@ -235,6 +235,8 @@ extern int gSceneShadowGroundLocation;
 extern int gSceneShadowFeetLocation;
 extern int gSceneShadowGroupLocation; // 241: a card's composite sprite group, -1: none
 extern int gSceneShadowGroupsLocation; // 241: the groups' anchors and casters
+extern int gSceneGroupBakeLocation;
+extern int gSceneGroupVerdictsLocation;
 // The drifting cloud shadows: whether they shade the ambient sun light and
 // their world-space wind offset.
 extern int gSceneCloudOnLocation;
@@ -244,6 +246,10 @@ extern int gSceneCloudOffsetLocation;
 // usual per-pixel path for everything else.
 extern int gSceneGroundBakeModeLocation;
 extern int gSceneGroundBakeMapLocation;
+extern int gSceneFloorContactRectLocation;
+extern int gSceneFloorContactMaskLocation;
+extern unsigned int gFloorContactTexture;
+extern float gFloorContactRect[4];
 extern int gSceneFloorReceiverGroupLocation;
 extern int gSceneFloorReceiverRectLocation;
 extern int gSceneFloorReceiverMaskLocation;
@@ -292,13 +298,15 @@ struct RoofSquare {
         float uLow = 0, uHigh = 0, vTop = 0, vBottom = 0;
         // The band's height in strip rows (art pixels, one row a pixel of the game's wall).
         float rows = 0;
+        int remaining = 0; // squares to the high end of the run, including this one
     };
-    FringePiece pieces[2];
+    FringePiece pieces[3];
     int pieceCount = 0;
     // A mixed tile's roof under the free camera: the flat square comes from a
     // cell of roof_fringe.png (the wall-top part cut out), drawn with that
     // texture, in these coordinates.
     bool patch = false;
+    int profile = 0; // 1: bevel, 2-3: storeys, 4-9: gable columns, 10: parapet, 11: wall cap, 12: contact, 13: low parapet, 14-17: tent columns
     float patchU0 = 0, patchV0 = 0, patchU1 = 0, patchV1 = 0;
 };
 
@@ -456,7 +464,7 @@ extern unsigned int gHeroVao;
 extern unsigned int gHeroTexture;
 extern bool gHeroLoaded;
 // 241: binds this frame's composite sprite groups (uShadowGroups) to `unit`.
-void bindShadowGroups(int unit);
+void bindShadowGroups(bool bake, int x, int y, int width, int height);
 extern int gHeroPickId;
 
 void destroyStaticHero();

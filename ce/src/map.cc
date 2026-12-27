@@ -37,6 +37,7 @@
 #include "proto_instance.h"
 #include "queue.h"
 #include "random.h"
+#include "scene/scene_overlay.h"
 #include "scene_renderer/perf.h"
 #include "script_sound.h"
 #include "scripts.h"
@@ -172,6 +173,8 @@ static char _scratchStr[40];
 
 static int mapLoadTimerDepth = 0;
 static unsigned int mapLoadStartTime = 0;
+// Counts maps whose view and hero are in place (mapLoad).
+static int gMapLoadSerial = 0;
 
 // CE: Basically the same problem described in |gMapLocalPointers|, but this
 // time Olympus folks use global map variables to store objects (looks like
@@ -658,6 +661,7 @@ int mapScroll(int dx, int dy)
         });
     // Preserve the edge cursor response when tileSetCenter redrew an EDG boundary.
     if (accepted.attempt != MapScrollAttempt::Blit) return -1;
+    if (scene::refreshOverlayAfterScroll()) return 0;
     const int screenDx = accepted.step.x;
     const int screenDy = accepted.step.y;
 
@@ -809,6 +813,11 @@ void mapNewMap()
     _square_reset();
     _map_place_dude_and_mouse();
     tileWindowRefresh();
+}
+
+int mapGetLoadSerial()
+{
+    return gMapLoadSerial;
 }
 
 // 0x482A68 map_load
@@ -1044,6 +1053,8 @@ static int mapLoad(File* stream)
     objectSetLocation(gDude, gEnteringTile, gElevation, nullptr);
     objectSetRotation(gDude, gEnteringRotation, nullptr);
     gMapHeader.index = wmMapMatchNameToIdx(gMapHeader.name);
+    // The view and the hero are on the loaded map from here on.
+    gMapLoadSerial++;
 
     if ((gMapHeader.flags & MAP_HEADER_SAVED) == MAP_HEADER_NONE) {
         char path[COMPAT_MAX_PATH];
@@ -1644,6 +1655,15 @@ static void mapMakeMapsDirectory()
 static void isoWindowRefreshRect(Rect* rect)
 {
     windowRefreshRect(gIsoWindow, rect);
+}
+
+// 273: the whole map painted back into its window buffer, for the scene's
+// waiting state to show while a map's scene cache builds (the tick leaves
+// the buffer empty while the 3D view presents).
+void mapRenderWholeIsoWindow()
+{
+    if (gIsoWindow == -1) return;
+    _map_scroll_refresh(&gIsoWindowRect);
 }
 
 // 0x483EE4 map_scroll_refresh_game

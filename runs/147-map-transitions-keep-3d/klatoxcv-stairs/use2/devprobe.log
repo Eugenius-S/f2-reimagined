@@ -1,0 +1,36 @@
+stairs scan: ladder down at 20879 destMap=0 destBuiltTile=738212852
+stairs probe queued: source=KLATOXCV/12 stairs=20879 dest=e1/15348 at (464,208)
+stairs click dispatched: map=KLATOXCV.MAP hero=21079->21079 busy=0->1 at (464,208)
+probe click: hero busy=1 tile=21079
+exit transition waiting: map=KLATOXCV.MAP elevation=0 hero=21079 busy=1 frames=60
+exit transition waiting: map=KLATOXCV.MAP elevation=0 hero=21079 busy=1 frames=120
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=180
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=240
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=300
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=360
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=420
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=480
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=540
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=600
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=660
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=720
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=1 frames=780
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=1 frames=840
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=1 frames=900
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=1 frames=960
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=1020
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=1080
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=1140
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=1200
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=1260
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=1320
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=1380
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=1440
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=1500
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=1560
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=1620
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=1680
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=1740
+exit transition waiting: map=KLATOXCV.MAP elevation=1 hero=15348 busy=0 frames=1800
+outside probe failed: exit transition timed out at map=KLATOXCV.MAP elevation=1 hero=15348
+probe done: hero tile=15348 busy=0 scene=available

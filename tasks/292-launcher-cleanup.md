@@ -2,15 +2,15 @@
 id: 292
 title: The launcher loses its duplicate download code and the save hash check
 milestone: M1
-status: todo
-owner: any
+status: done
+owner: gpt
 suggested: any
 priority: high
-tier: 1
+tier: 0
 claude-only: no
 user-check: no
 depends-on: [289]
-reviewed: no
+reviewed: yes
 ---
 
 ## Goal
@@ -39,3 +39,9 @@ New launcher features.
 ## Log
 
 - 2026-11-15 claude: cut from the repo audit of 2026-11-15 (find 8, 9 and 10).
+
+- 2026-12-04 GPT Main: Continue the existing PR #518. Check the three refactors against current main, then run the isolated install, update and Russian install cases.
+
+- 2026-12-04 gpt: PR #518 retains the original commit and integrates main at `720b5d74`. One WinHTTP opener handles the three GET paths. Short replies fail before their content is used. `git grep -n -E 'sha256Tree|savegame sha256|fallout2\.cfg sha256|saves sha256' -- ce tools .github` found no remaining function, log line or reader.
+- Windows Release at `238c9f91bba8580231aac91ddebc7f230bc3daf8`: CTest 35/35. The real launcher completed a fresh install, an update and a Russian install from loopback HTTP with a verified RPU v2.4.34 DAT. The package used the Release game binary and a fixture exporter. Redirects worked, short version and ZIP replies failed, and the config, custom mod and save fixtures retained their expected bytes.
+- Independent Terra review found a mismatch between reading and writing formatted `[system]` headers. Both now use the same parser. Tests cover a locked config in both callers, a failed change after config replacement, recovery with old and new translation journals, and retry after unlocking.

@@ -33,8 +33,8 @@ int dialogueOptionTextOffset(bool firstLine, bool bulletLead,
 int dialogueOptionGroupGap(const std::vector<DialogueOptionLayoutProbe>& options,
     int bottom, bool enabled);
 
-// Runs the baseline fit simulation, then allocates a modern-only gap while
-// preserving the exact set of options accepted by the baseline layout.
+// Simulates fit before drawing. Sharp text can reclaim gaps between options
+// on a dense page and add spacing on a page with room.
 DialogueLayout layoutDialogueOptions(std::size_t optionCount, int top, int bottom,
     bool enabled,
     const std::function<int(std::size_t, int)>& estimateBottom,

@@ -1,0 +1,30 @@
+[
+  {
+    "scene": "NEWR2/e0 midnight",
+    "build": "verified-rows",
+    "width": 3440,
+    "height": 1440,
+    "rgba_sha256": "99d8fe462a736f289129fe5acaee984a9245cfd905247f9a7fc5cb35b806057d"
+  },
+  {
+    "scene": "stock entrance",
+    "build": "verified-rows",
+    "width": 1920,
+    "height": 1080,
+    "rgba_sha256": "bf88670c6dbfdd5d267e2cf2e29a2ebe84902f396c22a025a4cb17706521b9e2"
+  },
+  {
+    "scene": "NEWR2/e0 midnight",
+    "build": "candidate-clean",
+    "width": 3440,
+    "height": 1440,
+    "rgba_sha256": "99d8fe462a736f289129fe5acaee984a9245cfd905247f9a7fc5cb35b806057d"
+  },
+  {
+    "scene": "stock entrance",
+    "build": "candidate-clean",
+    "width": 1920,
+    "height": 1080,
+    "rgba_sha256": "bf88670c6dbfdd5d267e2cf2e29a2ebe84902f396c22a025a4cb17706521b9e2"
+  }
+]

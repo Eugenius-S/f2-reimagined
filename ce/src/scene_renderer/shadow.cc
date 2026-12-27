@@ -64,9 +64,8 @@ unsigned int gShadowFbo = 0;
 unsigned int gShadowFilledTexture = 0;
 unsigned int gShadowFilledIdTexture = 0;
 unsigned int gShadowDilateFbo = 0;
-// One texel per kOccupancyBlock x kOccupancyBlock map texels: r is 1 where the
-// filled map holds a caster, g the depth of the farthest one (155). The receivers' tap disk skips the map when
-// its blocks are all empty.
+// Nearest and farthest caster depths in each block of the filled shadow map.
+// The receivers skip comparisons only when these depths bound the whole disk.
 unsigned int gShadowOccupancyTexture = 0;
 unsigned int gShadowOccupancyFbo = 0;
 unsigned int gShadowOccupancyProgram = 0;
@@ -142,18 +141,18 @@ uniform sampler2D uDepthMap; // the filled depth (unit 0)
 layout(location = 0) out vec4 outOccupied;
 void main() {
     ivec2 block = ivec2(gl_FragCoord.xy) * 16;
-    float occupied = 0.0;
+    float nearest = 1.0;
     float farthest = 0.0;
     for (int y = 0; y < 16; y++) {
         for (int x = 0; x < 16; x++) {
             float depth = texelFetch(uDepthMap, block + ivec2(x, y), 0).r;
             if (depth < 0.999) {
-                occupied = 1.0;
+                nearest = min(nearest, depth);
                 farthest = max(farthest, depth);
             }
         }
     }
-    outOccupied = vec4(occupied, farthest, 0.0, 1.0);
+    outOccupied = vec4(nearest, farthest, 0.0, 1.0);
 }
 )";
 

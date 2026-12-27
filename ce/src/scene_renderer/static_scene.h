@@ -73,13 +73,12 @@ struct StaticPointLight {
 // and the big lights, each lit from its own point. The scene adds them up as
 // the engine does, in their colours; big lights have no hex steps and walls
 // take more of one they face. Roofs keep the ambient level.
-void setStaticLight(int ambient, std::vector<int> hexLight, std::vector<float> hexColor,
-    std::vector<StaticPointLight> lights);
+void setStaticHexLight(const std::vector<int>& hexLight, std::vector<float> hexColor);
+void setStaticLight(int ambient, std::vector<StaticPointLight> lights);
 void clearStaticLight();
 
 // Objects walls.bin already draws (baked.bin): the caller only picks them.
 bool staticObjectBaked(int tile, int fid);
-bool staticObjectFlyOnly(int tile, int fid);
 // The object's row in walls.bin, -1 when walls.bin has none (its casters
 // write row + 1 into the shadow map's id channel).
 int staticWallObjectRow(int tile, int fid);
@@ -91,7 +90,7 @@ bool staticObjectLift(int tile, int fid, float lift[3]);
 bool staticObjectFlat(int tile, int fid);
 // Doors and gates: GL x and z of a point of their wall's plane and its
 // direction (radians); under the fly camera they lie on it.
-bool staticObjectPlane(int tile, int fid, float plane[3]);
+bool staticObjectPlane(int tile, int fid, float plane[3], bool includeFlyOnly = false);
 // Low cards (a cabbage, a tin): flat under the fly camera.
 bool staticObjectFlyFlat(int tile, int fid);
 // A card on the hand list of flat items (task 129): it keeps its game-view plane in flight.
@@ -109,8 +108,8 @@ bool staticSoloKeeps(int tile);
 // cuts them as the game does: begin, mark each, end (uploads on a change).
 void beginStaticWallSeeThrough();
 void markStaticWallSeeThrough(int tile, int fid);
-// A baked object the engine paints at full light (OBJECT_TRANS_WALL), this frame.
-void markStaticWallFullLight(int tile, int fid);
+// Full light for OBJECT_TRANS_WALL and legacy flight-only solids.
+void markStaticWallFullLight(int tile, int fid, bool transWall, bool flyCamera);
 // Known luminous sign: only its colored tubes shine, not the backing board.
 void markStaticWallEmissive(int tile, int fid);
 void endStaticWallSeeThrough();

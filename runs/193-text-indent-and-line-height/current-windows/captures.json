@@ -1,0 +1,1906 @@
+{
+  "baseline-169-x2": {
+    "route_sha256": "642e4ec5a26d59ccdaca22dc3345690341f742bf3bfaf5a35345c19143fc61f7",
+    "stdout_sha256": "902d06f4db30313f2c6120ab4208276a2cfafd17d60bdf471b3aee3051b98271",
+    "frames": [
+      {
+        "image": "devhero-20261205-072813-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "881ab25779e9406d954e6b14c464e68a",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 2,
+          "glyphs": 45,
+          "restored_pixels": 847,
+          "prepare_ms": 1.72
+        },
+        "sidecar": "devshot-20261205-072813-000.json",
+        "sidecar_sha256": "685d61fafcbc4f8a42f5ae4b525c47042aa1ffb65084b18416d01360331eaebf",
+        "image_sha256": "3c66f322a6848ef152ad35a6c297e8b1e508d2b5ad17053d24ae7ed923b9097f"
+      },
+      {
+        "image": "scr00000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "881ab25779e9406d954e6b14c464e68a",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072814.json",
+        "sidecar_sha256": "8414a6c117a8d2d8a025a8c2d2003406a0ea4e90b18ae5b6c21665f815ffd2c4",
+        "image_sha256": "cb2f899313c3232ee4f81bd9a6902bfb748776aac463184ff26d7ff238781345"
+      },
+      {
+        "image": "devhero-20261205-072815-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "881ab25779e9406d954e6b14c464e68a",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072815-000.json",
+        "sidecar_sha256": "73a5752355a230ebfc84ae1c8decc40816687ef6d4f83335bb5a39f0cf572279",
+        "image_sha256": "040a476bb4ec58d2ffe6969cbcc3b8d52c0b4204bfba344fad022feff7eee697"
+      },
+      {
+        "image": "scr00001.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "881ab25779e9406d954e6b14c464e68a",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072815.json",
+        "sidecar_sha256": "69916b25349e1ab414a6a4ae3d4f9160203323f95ef9b9cdddc5d6a8100c6624",
+        "image_sha256": "3a253f35dbd8db713d3ec0a13dd4f977d86303c31a74f387986ae6050a8821e5"
+      },
+      {
+        "image": "devhero-20261205-072816-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "881ab25779e9406d954e6b14c464e68a",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072816-000.json",
+        "sidecar_sha256": "0ef3df423108cb9b22869e0c71143cca81a55f4cba3aae6314a5fc8e77008238",
+        "image_sha256": "37785fba6263df1b26a9cde2af780f86bd7efb2db0e06fda1d575f4161ab78d1"
+      },
+      {
+        "image": "scr00002.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "881ab25779e9406d954e6b14c464e68a",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072817.json",
+        "sidecar_sha256": "29847d618e9d03683847e10178dc8e45414270436b4df45ce88cda55fc0c092c",
+        "image_sha256": "5ec39710c7c95393295c54492433e867175b6c5e235881f82b735c685aaac621"
+      },
+      {
+        "image": "devhero-20261205-072818-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "881ab25779e9406d954e6b14c464e68a",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072818-000.json",
+        "sidecar_sha256": "52045bd461ba86bef7092f002cdd72bd95ab8ca08ae5c84952de7444859e27de",
+        "image_sha256": "8245e5f705dff45b9f829036aa7a28bb07bb0800edfeea1b0f6b099921c241cb"
+      }
+    ]
+  },
+  "candidate-169-x2": {
+    "route_sha256": "642e4ec5a26d59ccdaca22dc3345690341f742bf3bfaf5a35345c19143fc61f7",
+    "stdout_sha256": "b26a8f99a29b3e260b71e1eb5644940f915bf3d33f271371a3c1dc3c676298e4",
+    "frames": [
+      {
+        "image": "devhero-20261205-072828-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "ca31682dea1a4a67afedb8b4a5b37890",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 2,
+          "glyphs": 45,
+          "restored_pixels": 847,
+          "prepare_ms": 1.794
+        },
+        "sidecar": "devshot-20261205-072828-000.json",
+        "sidecar_sha256": "b15db190cfc6c27305c95a14b5e1500567910fff4726238c2842614e3d77a340",
+        "image_sha256": "3c66f322a6848ef152ad35a6c297e8b1e508d2b5ad17053d24ae7ed923b9097f"
+      },
+      {
+        "image": "devhero-20261205-072829-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "ca31682dea1a4a67afedb8b4a5b37890",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072829-000.json",
+        "sidecar_sha256": "2fdd966e90ff1dad6d48ee412a62a9ff360768598cd5dd21f5a83c4a5837b173",
+        "image_sha256": "040a476bb4ec58d2ffe6969cbcc3b8d52c0b4204bfba344fad022feff7eee697"
+      },
+      {
+        "image": "scr00000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "ca31682dea1a4a67afedb8b4a5b37890",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072829.json",
+        "sidecar_sha256": "b317962f22b5294db6c36a8cc7a9869aca9b3e824db1d0558df5b9a010e19156",
+        "image_sha256": "c48197830c1ba0cab2a958d1a88b47d15af2f3040a61775eabe8ca413efc348b"
+      },
+      {
+        "image": "scr00001.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "ca31682dea1a4a67afedb8b4a5b37890",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072830.json",
+        "sidecar_sha256": "7e8f1db58a4c649027e690c5b9f67e2a399da992e1045980475dac30215a4ed2",
+        "image_sha256": "78fb8cfbb7a5978869400413a0e048e5aa61a117ca5363f08ad5b272ff85f7e7"
+      },
+      {
+        "image": "devhero-20261205-072831-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "ca31682dea1a4a67afedb8b4a5b37890",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072831-000.json",
+        "sidecar_sha256": "9233f8f691bbba3e20873d21853f55495ae3be82d9c16442df95f86dd02ea490",
+        "image_sha256": "33d4510582dc8d06c5f4dbf52a5b1eff4c18510dbc5bda29171d6a078fb4d905"
+      },
+      {
+        "image": "devhero-20261205-072832-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "ca31682dea1a4a67afedb8b4a5b37890",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072832-000.json",
+        "sidecar_sha256": "82f674dcc4aed113d90f85a5e39666de955e10df6b26c9d7cbfd1761576513f5",
+        "image_sha256": "14585b1bfd0aa32caf2cb503fbccd27341ec8acad5abc7e8015a88192354cc57"
+      },
+      {
+        "image": "scr00002.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "ca31682dea1a4a67afedb8b4a5b37890",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1920x1080",
+        "logical_resolution": "960x540",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072832.json",
+        "sidecar_sha256": "639887552d8c0fac9a874ed246f81c1b16d14a357c767cbb9e5819e6296f63cc",
+        "image_sha256": "86f98020c07e2ea6ad3a184c96c2810ce13a145c4700b1424bab3e810f49fb0d"
+      }
+    ]
+  },
+  "baseline-219-x2": {
+    "route_sha256": "416a44e2e2dbd053d534bd775abadd6cce85e2d5436ae0f1645dadb91b99e73e",
+    "stdout_sha256": "3ce0a60d43f929d8a0e4834ba663f157ea7bb4fcbc3c34bcde6d028852cb4920",
+    "frames": [
+      {
+        "image": "devhero-20261205-072843-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "bfac3352760146fab5271ccf860f6040",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 2,
+          "glyphs": 45,
+          "restored_pixels": 847,
+          "prepare_ms": 4.096
+        },
+        "sidecar": "devshot-20261205-072843-000.json",
+        "sidecar_sha256": "fff0f8688e22e9ff5b1a59f22f555d53afef07b65a8f2c13911c2f56e2340e65",
+        "image_sha256": "8d94d253580269b6112fbe630919349182b8c371a6adeb2efc7c7f06ec06d5c6"
+      },
+      {
+        "image": "scr00000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "bfac3352760146fab5271ccf860f6040",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072844.json",
+        "sidecar_sha256": "250a2e7e3961d76eabf15719bf7887459d5b87d642f4e5f038fcdab5f1a47770",
+        "image_sha256": "d3541c4b75bdfafa2f6add3b7e501360ba3f79f937534663b36c8863e4d35d1b"
+      },
+      {
+        "image": "devhero-20261205-072845-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "bfac3352760146fab5271ccf860f6040",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072845-000.json",
+        "sidecar_sha256": "73eeb90dec1479052c21df43944cd74857b65c4292316814ee6f925f1a8ea6fb",
+        "image_sha256": "64b3f3f2404a07119cf059adec53714c3d708ec226e7ad151501446ae1835219"
+      },
+      {
+        "image": "scr00001.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "bfac3352760146fab5271ccf860f6040",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072846.json",
+        "sidecar_sha256": "68fcc07aafb57ea8f9cdb86e1a032ee174ca231b9b82235a1b821ccae43432f6",
+        "image_sha256": "280a5546a27c71a54895ddc2dac2c13a607559e22c123448b64e475aa18705b8"
+      },
+      {
+        "image": "devhero-20261205-072848-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "bfac3352760146fab5271ccf860f6040",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072848-000.json",
+        "sidecar_sha256": "f4b6253c74c231212dd345b48ceaa8b02fbc99ef4675f5f24256993ad02f84a6",
+        "image_sha256": "4843e83cb41ed1d8c34a908f8c7545f669e586370dcc542a44ec3bed901f7e9a"
+      },
+      {
+        "image": "scr00002.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "bfac3352760146fab5271ccf860f6040",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072849.json",
+        "sidecar_sha256": "a26d75ab3e783d44240c19c5f11bd43f11f41bd4dca1db4ae61c930adcee6957",
+        "image_sha256": "295eec190e7811ba5cc465c445746d1efe58c65850cbd067657ab7f81b0f9d16"
+      },
+      {
+        "image": "devhero-20261205-072850-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "bfac3352760146fab5271ccf860f6040",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072850-000.json",
+        "sidecar_sha256": "442f10de7849a923bee2217f1f33b7e009b8f5a487546ade1bb2a18bfa46d749",
+        "image_sha256": "9105244fce7d66fd00b335be306bf3a23ddb2e5a263f478462b1aa8844a1b3e9"
+      }
+    ]
+  },
+  "candidate-219-x2": {
+    "route_sha256": "416a44e2e2dbd053d534bd775abadd6cce85e2d5436ae0f1645dadb91b99e73e",
+    "stdout_sha256": "9fe295e4c49cc6e26be563babf7bf73b8c5f8ac3b260d43d0a167379c57d9766",
+    "frames": [
+      {
+        "image": "devhero-20261205-072901-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "0df1efc440e04c688927320ec3da5080",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 3,
+          "glyphs": 56,
+          "restored_pixels": 1290,
+          "prepare_ms": 4.493
+        },
+        "sidecar": "devshot-20261205-072901-000.json",
+        "sidecar_sha256": "49ba60e5a1cbffeb213df23d211988d4e94384a8e73d699c02520be8232e751f",
+        "image_sha256": "73a8e3900ea40017d7213c903e5459ab1cea636728c5fc1782ae9e7eb536862d"
+      },
+      {
+        "image": "scr00000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "0df1efc440e04c688927320ec3da5080",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072902.json",
+        "sidecar_sha256": "cb6c7e401a9ef701e3c8145a5c8212f370b7202df64c349d3ba4492fb4c5f592",
+        "image_sha256": "84862008c99807957f9f5792ab59fbbdc35dcdfcb225c19f6b9a95237287688f"
+      },
+      {
+        "image": "devhero-20261205-072903-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "0df1efc440e04c688927320ec3da5080",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072903-000.json",
+        "sidecar_sha256": "064dcf6b66e1ed8769b8027fcd3786f41c99fc8a75b64737fe787233c3bf34ee",
+        "image_sha256": "d6d51617ae65eb17485b8234ecca6731e64f158580ab13ad926e834c796ea660"
+      },
+      {
+        "image": "scr00001.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "0df1efc440e04c688927320ec3da5080",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072904.json",
+        "sidecar_sha256": "82585920cb47c897e567aa775bc3fd53fcc3571a5ebbfe18625595378823edc0",
+        "image_sha256": "cd4f81a24b86b3cc15090ad5b044945f692e271cf312b5a00dd4c2e4f77d778e"
+      },
+      {
+        "image": "devhero-20261205-072905-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "0df1efc440e04c688927320ec3da5080",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072905-000.json",
+        "sidecar_sha256": "246f52bf3099e887635caf741aa6901c27a1758323a970e9bced2e839727d1e8",
+        "image_sha256": "4843e83cb41ed1d8c34a908f8c7545f669e586370dcc542a44ec3bed901f7e9a"
+      },
+      {
+        "image": "devhero-20261205-072907-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "0df1efc440e04c688927320ec3da5080",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072907-000.json",
+        "sidecar_sha256": "86eafb2b9b0121535565d717d757ce8cd007f55e4d70ccf973590bf0d1840c4f",
+        "image_sha256": "88d04484bd62e58d8d87f98e4d5276eeb635ec53aeb8692b3c6f440ee3a84d01"
+      },
+      {
+        "image": "scr00002.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "0df1efc440e04c688927320ec3da5080",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "3440x1440",
+        "logical_resolution": "1720x720",
+        "scale_factor": 2.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072907.json",
+        "sidecar_sha256": "289e41eb9f1254daa3d6eafd74aab2d213545dbfc2a843b19ede41d4ba39171b",
+        "image_sha256": "52f185b70ad64ed7d67214077c66ac425d367a64ed6f1f2edeffa3b9a92bae86"
+      }
+    ]
+  },
+  "baseline-169-x1": {
+    "route_sha256": "642e4ec5a26d59ccdaca22dc3345690341f742bf3bfaf5a35345c19143fc61f7",
+    "stdout_sha256": "50a7a5168fcda5554fc5714be24a34322257340309e5ce9bcc98222d26e4b74e",
+    "frames": [
+      {
+        "image": "devhero-20261205-072918-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "a596b048a0164999b5f16b4024b07fa8",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 1,
+          "glyphs": 38,
+          "restored_pixels": 794,
+          "prepare_ms": 0.991
+        },
+        "sidecar": "devshot-20261205-072918-000.json",
+        "sidecar_sha256": "9ca0e9f1ba47505344ccbe790b369ce38746f39b2ce5d65f58f6a10caf3db5da",
+        "image_sha256": "ea1a6a39b922332fd832afa13105488ee78a60dda5ac2c19d2618158435cdd0f"
+      },
+      {
+        "image": "devhero-20261205-072919-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "a596b048a0164999b5f16b4024b07fa8",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072919-000.json",
+        "sidecar_sha256": "9d9bc2a43a7619c7b03c11c8052c71485c9bed71e805bb8430fe56b11f704378",
+        "image_sha256": "9dce2dd7afe10cecb90d99e09d6a98581d97f537bcf38db7709c348048a598f9"
+      },
+      {
+        "image": "scr00000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "a596b048a0164999b5f16b4024b07fa8",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072919.json",
+        "sidecar_sha256": "d84c50e4d7fb92f568dee1794131ba7ce32276dece594e04d27b947a112ad087",
+        "image_sha256": "e36c384965cefb240f3582ff010335d17e76990b30207ea68dfd6224c8ea745f"
+      },
+      {
+        "image": "devhero-20261205-072920-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "a596b048a0164999b5f16b4024b07fa8",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072920-000.json",
+        "sidecar_sha256": "2b2e5b2aa781f06d8198baa853b6a80e08b71d37e2a3dbfe631651659bb00d40",
+        "image_sha256": "62ff4b01b11cb672f9f2386342a366437cbc8c38e6abf7af4cb072a370f31a09"
+      },
+      {
+        "image": "scr00001.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "a596b048a0164999b5f16b4024b07fa8",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072920.json",
+        "sidecar_sha256": "d8429a457a3e0604a0113cbc26b33958958de887f0451a0f60d70f75c47f4937",
+        "image_sha256": "54ebb0dcee94d7317ab0c4dbb6ccd0641e55ddda172dfd6bb6912fca9801e600"
+      },
+      {
+        "image": "devhero-20261205-072921-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "a596b048a0164999b5f16b4024b07fa8",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072921-000.json",
+        "sidecar_sha256": "4b5fce490c0f73c8bd2449c45d695931282c702a7635f83df30146ee29bdac10",
+        "image_sha256": "aa5a8578b2cf7b821c0cb4cf56538d5f0322fe2c6ac2ba2b5c883e2b64960282"
+      },
+      {
+        "image": "scr00002.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "a596b048a0164999b5f16b4024b07fa8",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072921.json",
+        "sidecar_sha256": "f417e73cf948971fdd587d06fa3fb906d6031efdac1a10476de625066c36e9ea",
+        "image_sha256": "9a552ddcaffcf58520aace841b93a734ac9951abb104799f30e9d9882b729141"
+      }
+    ]
+  },
+  "candidate-169-x1": {
+    "route_sha256": "642e4ec5a26d59ccdaca22dc3345690341f742bf3bfaf5a35345c19143fc61f7",
+    "stdout_sha256": "9c38b40d6a98a9d2c7f14e1adbf307b727b30aa892c5063babdcf54af243fdc8",
+    "frames": [
+      {
+        "image": "devhero-20261205-072931-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "b9b277f990884e699582ef4a32ca3921",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 1,
+          "glyphs": 38,
+          "restored_pixels": 794,
+          "prepare_ms": 0.886
+        },
+        "sidecar": "devshot-20261205-072931-000.json",
+        "sidecar_sha256": "cdaef514b5b52378d701cf012aea3ddee2e6a3949eb68d59d29ae62e6495cd13",
+        "image_sha256": "ea1a6a39b922332fd832afa13105488ee78a60dda5ac2c19d2618158435cdd0f"
+      },
+      {
+        "image": "scr00000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "b9b277f990884e699582ef4a32ca3921",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072932.json",
+        "sidecar_sha256": "13c0988ccf6ab8ef4d24e3d8b27a8612e2dc4818239872e9065eca752f4d3a94",
+        "image_sha256": "1d0814c0733a52b05b6e9ef396fc1c21f903e826a5b74a1d0aac980524209245"
+      },
+      {
+        "image": "devhero-20261205-072933-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "b9b277f990884e699582ef4a32ca3921",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072933-000.json",
+        "sidecar_sha256": "b90205587af6a504e28a7be815c8fd99fdbbafd34cca02f3fd4d3d3d13876241",
+        "image_sha256": "9dce2dd7afe10cecb90d99e09d6a98581d97f537bcf38db7709c348048a598f9"
+      },
+      {
+        "image": "scr00001.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "b9b277f990884e699582ef4a32ca3921",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072933.json",
+        "sidecar_sha256": "b73b5d820aab95fac9f652afd047193b626bf6f5e43fcd5069049b5adadea5af",
+        "image_sha256": "29cd52ea0ffc0555eb0f60067df320b16cecce6cae1356e170c9f7e978a1b7c4"
+      },
+      {
+        "image": "devhero-20261205-072934-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "b9b277f990884e699582ef4a32ca3921",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072934-000.json",
+        "sidecar_sha256": "41f0d1a98bd4d3485a6ded859327630dd9edbea5f4bc0efb289347d30a6bddd5",
+        "image_sha256": "4ee825df0715c1b844ce95becbb53f6b9d3a08b348f79a086bd2bdbf83db1ddd"
+      },
+      {
+        "image": "scr00002.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "b9b277f990884e699582ef4a32ca3921",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072934.json",
+        "sidecar_sha256": "af198f687eacd452ae1d294c77ee0980c84c470e1c00c76f0d1e2713dc3dfc94",
+        "image_sha256": "a1b1580a0e599031bb1ac20e153d0d9082f448b2cc7fc0e7d3fc0fcb590ed777"
+      },
+      {
+        "image": "devhero-20261205-072935-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "b9b277f990884e699582ef4a32ca3921",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "960x540",
+        "logical_resolution": "960x540",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072935-000.json",
+        "sidecar_sha256": "24c9a85f3c3cbe33b5de65fc7180d5864485d6d99c1985795d7f48b924946f6a",
+        "image_sha256": "4475457f0c86411a7b3c9aeef683f39da4c239af60c99f9fa13484d11f9d135b"
+      }
+    ]
+  },
+  "baseline-219-x1": {
+    "route_sha256": "416a44e2e2dbd053d534bd775abadd6cce85e2d5436ae0f1645dadb91b99e73e",
+    "stdout_sha256": "d3e70cf01696ac129fa0b80eab9f7b0261e1252d7ba14e30a04fb6fde1fce22f",
+    "frames": [
+      {
+        "image": "devhero-20261205-072945-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "685dfe20e3f047ff9fa39ad491accfc0",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 2,
+          "glyphs": 51,
+          "restored_pixels": 1397,
+          "prepare_ms": 2.165
+        },
+        "sidecar": "devshot-20261205-072945-000.json",
+        "sidecar_sha256": "2b8c948590e71603e46347ee648d5e6bb3f843f423100758d7e51b9f32eb7a30",
+        "image_sha256": "44bab5861c8f1306edf38da92526f96ab6b8f1b1003cc370c16da108312bf00c"
+      },
+      {
+        "image": "devhero-20261205-072946-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "685dfe20e3f047ff9fa39ad491accfc0",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072946-000.json",
+        "sidecar_sha256": "4b8ac484120ed1670396a1329abfb3b28d97d3e299f800b04dab66f013ba50f9",
+        "image_sha256": "eb55021c8f2bd2d2b47649d1809b7b6b0a58ca03b037ced92d6de80c4d2a0858"
+      },
+      {
+        "image": "scr00000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "685dfe20e3f047ff9fa39ad491accfc0",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072946.json",
+        "sidecar_sha256": "962a35916d6d6dc394c02005604316911c67561bf8672255b6d21b8219b53003",
+        "image_sha256": "99a05f117bcd434934b55fb33502e30bb6ccad5e5046314efe22f952d73e87e8"
+      },
+      {
+        "image": "scr00001.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "685dfe20e3f047ff9fa39ad491accfc0",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072947.json",
+        "sidecar_sha256": "dd770ef7799fa6164046d8d6b216b9f3c10188bd602c4fe426da77f983818c54",
+        "image_sha256": "280ea8153d32094eb0a95e13fbd2cab381ac8827a6d2b77585381a1167c42d9c"
+      },
+      {
+        "image": "devhero-20261205-072948-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "685dfe20e3f047ff9fa39ad491accfc0",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072948-000.json",
+        "sidecar_sha256": "542668c0a548fc23feb420a068dbf763573f3862a347885c0624cbbc990cbc22",
+        "image_sha256": "ab7e77fcbc22aca3b028378971e1ec8286cce1c20a2e88c91ae898ec6068a206"
+      },
+      {
+        "image": "scr00002.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "685dfe20e3f047ff9fa39ad491accfc0",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072948.json",
+        "sidecar_sha256": "ed971ac3db319d5433f5cdde2625d11c2512d1a4dc6384d6d1962f620363c92a",
+        "image_sha256": "ea4c348a054a75974d7a3bacb608de4295d2968ef4c2e5dee619c57331a7f2ab"
+      },
+      {
+        "image": "devhero-20261205-072949-000.png",
+        "ce_commit": "a101cb626",
+        "exe_sha256": "974f6e70cfadc112444847ac42c69095cf30e6d1d9e18ce43be4bbd6680563ec",
+        "snapshot_run": "685dfe20e3f047ff9fa39ad491accfc0",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-072949-000.json",
+        "sidecar_sha256": "aea749d661047f0863dbb2e7d3d4718bab0239ceffb654e2e0f84eb768dbcbbb",
+        "image_sha256": "ab3b8713db5fa19c1476df5b8c399d1a7b84ecbbb60fee14fb5ba39d88c1cf13"
+      }
+    ]
+  },
+  "candidate-219-x1": {
+    "route_sha256": "416a44e2e2dbd053d534bd775abadd6cce85e2d5436ae0f1645dadb91b99e73e",
+    "stdout_sha256": "a25db11303f19a8bd19b0ea8b2147445811a6401c2c69a510b001f4e2d06bba4",
+    "frames": [
+      {
+        "image": "devhero-20261205-072959-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "e1f27904a81341ff851114c2dbf64edb",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 2,
+          "glyphs": 51,
+          "restored_pixels": 1397,
+          "prepare_ms": 2.577
+        },
+        "sidecar": "devshot-20261205-072959-000.json",
+        "sidecar_sha256": "1fe1945c9b22e4fb9eefa58119c8fee5177ac858aa3a75cd89c9bc2b62080451",
+        "image_sha256": "44bab5861c8f1306edf38da92526f96ab6b8f1b1003cc370c16da108312bf00c"
+      },
+      {
+        "image": "scr00000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "e1f27904a81341ff851114c2dbf64edb",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-073000.json",
+        "sidecar_sha256": "354891416eba87945f8b465307b302cffa778dfda78fff63390f23cb998c0302",
+        "image_sha256": "6f1babc9f2d31213b82f86a61bba9ef616a3ccff8da8fc2c2f9a9661d703efaa"
+      },
+      {
+        "image": "devhero-20261205-073001-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "e1f27904a81341ff851114c2dbf64edb",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-073001-000.json",
+        "sidecar_sha256": "8038b03b790f207dac66618c867090476ce1d3bceede3bd70b2d40945cb48664",
+        "image_sha256": "eb55021c8f2bd2d2b47649d1809b7b6b0a58ca03b037ced92d6de80c4d2a0858"
+      },
+      {
+        "image": "scr00001.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "e1f27904a81341ff851114c2dbf64edb",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-073001.json",
+        "sidecar_sha256": "65223a41879c95a0fea61beb48a6abd31dcc397c25fd9e1c509938b9ed0cb1e7",
+        "image_sha256": "dccacc47ea9e861feaa6c5adcec00f47d47964b836e22413cf2c3f6407a4bc01"
+      },
+      {
+        "image": "devhero-20261205-073002-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "e1f27904a81341ff851114c2dbf64edb",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-073002-000.json",
+        "sidecar_sha256": "8b56b5ec7bfb91dba24ad0b5163b0b975fb3d82da215417d2b0ed68b2a4a7e2c",
+        "image_sha256": "59ddaf0c95805f2543171f9d7b47f1087c4e1bf99ca0a1d6903591e6da8c7bf3"
+      },
+      {
+        "image": "devhero-20261205-073003-000.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "e1f27904a81341ff851114c2dbf64edb",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": {
+          "tile": 25075,
+          "fid": 16777278,
+          "frame": 0,
+          "rotation": 3,
+          "world_anchor": [
+            -12.541666667,
+            12.6875
+          ]
+        },
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "static-wall-plus-hero-preview",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-073003-000.json",
+        "sidecar_sha256": "c17ea7b42b2731d681682b009a1012a40a17ad712a5420511f9462976fbb71c3",
+        "image_sha256": "7a73e26a372ade4dd979796b4c6645fc049b495cc240defa2187f433380e964f"
+      },
+      {
+        "image": "scr00002.png",
+        "ce_commit": "110431054",
+        "exe_sha256": "406be9adee1a0cfb581a419aec0d0000af17c729fe86adc8f2f1f75ecbe777f0",
+        "snapshot_run": "e1f27904a81341ff851114c2dbf64edb",
+        "map": "KLADWTWN.MAP",
+        "elevation": 0,
+        "view_tile": 25075,
+        "hero": null,
+        "resolution": "1720x720",
+        "logical_resolution": "1720x720",
+        "scale_factor": 1.0,
+        "renderer": "scene-gl",
+        "view": "vanilla-framebuffer",
+        "scene_view": "full",
+        "sharp_text": {
+          "setting": true,
+          "active": true,
+          "drawn": true,
+          "runs": 0,
+          "glyphs": 0,
+          "restored_pixels": 0,
+          "prepare_ms": 0.0
+        },
+        "sidecar": "devshot-20261205-073003.json",
+        "sidecar_sha256": "28cb5f0ed80801b13247169ee951f22ab656ed3857f7f849a49434379c339f35",
+        "image_sha256": "2df018304435a340f9a40ea55b10a2c943940b9c7750c56e496fef37d0774ab9"
+      }
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+map,art,elevation,tile,hero_tile,object_tile,camera,turn,distance,status,wire_pixels,strong_holes,attempt
+newr1,fence01,0,31161,24305,,game,0,0,no visible proof,,,survey
+newr1,fence01,0,31161,24305,,turned,95,-1,no visible proof,,,survey
+sfsheng,fence01,1,18111,,,game,0,0,"open: expected 3 shots, got 0",,,survey
+sfsheng,fence01,1,18111,,,turned,95,-1,"open: expected 3 shots, got 0",,,survey
+newr1,fence01,0,31161,24305,,game,0,0,no visible proof,,,retry
+newr1,fence01,0,31161,24305,,turned,25,12,no visible proof,,,retry
+sfsheng,fence01,1,18103,,,game,0,0,"open: expected 3 shots, got 0",,,retry
+sfsheng,fence01,1,18103,,,turned,25,12,"open: expected 3 shots, got 0",,,retry

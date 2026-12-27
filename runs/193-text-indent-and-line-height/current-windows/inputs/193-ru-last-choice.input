@@ -1,0 +1,9 @@
+waitms 650
+snap
+move 360 466
+wait 4
+down 360 466
+wait 2
+up 360 466
+waitms 480
+snap
