@@ -115,7 +115,7 @@ void gameViewTilePixel(int tile, double pixel[2])
     spriteHexPixel(tile, &pixel[0], &pixel[1]);
 }
 
-void gameViewGlide(double pixel[2], const double target[2], double seconds, bool first)
+double gameViewGlide(double pixel[2], const double target[2], double seconds, bool first)
 {
     constexpr double kGlideSeconds = 0.08;
     constexpr double kJumpPixels = 400.0;
@@ -124,11 +124,52 @@ void gameViewGlide(double pixel[2], const double target[2], double seconds, bool
     if (first || !std::isfinite(seconds) || std::sqrt(dx * dx + dy * dy) > kJumpPixels) {
         pixel[0] = target[0];
         pixel[1] = target[1];
-        return;
+        return 1.0;
     }
     const double share = 1.0 - std::exp(-std::min(std::max(seconds, 0.0), 0.1) / kGlideSeconds);
     pixel[0] += dx * share;
     pixel[1] += dy * share;
+    return share;
+}
+
+void gameViewAnchorStep(GameViewAnchor& state, const double target[2], bool valid,
+    int tile, int logicalWidth, int logicalHeight, int windowWidth, int windowHeight,
+    double share)
+{
+    if (!valid) { state.valid = false; return; }
+    const bool resized = state.logicalWidth != logicalWidth || state.logicalHeight != logicalHeight
+        || state.windowWidth != windowWidth || state.windowHeight != windowHeight;
+    const bool changedWithoutScroll = state.valid && state.tile == tile
+        && (state.target[0] != target[0] || state.target[1] != target[1]);
+    const bool first = !state.valid || share == 1.0 || resized || changedWithoutScroll;
+    if (first) {
+        state.shown[0] = target[0];
+        state.shown[1] = target[1];
+    } else {
+        for (int i = 0; i < 2; ++i) {
+            state.shown[i] += (target[i] - state.shown[i]) * share;
+            if (std::abs(target[i] - state.shown[i]) < 1e-8) state.shown[i] = target[i];
+        }
+    }
+    state.target[0] = target[0]; state.target[1] = target[1];
+    state.tile = tile;
+    state.logicalWidth = logicalWidth; state.logicalHeight = logicalHeight;
+    state.windowWidth = windowWidth; state.windowHeight = windowHeight;
+    state.valid = true;
+}
+
+void gameViewAnchorScreen(const GameViewAnchor& state, const double pixel[2],
+    const double roundedPixel[2], double zoom, double screenPerGame, double screen[2])
+{
+    for (int i = 0; i < 2; ++i) {
+        if (state.shown[i] == state.target[i] || !(screenPerGame > 0.0)) {
+            screen[i] = state.shown[i];
+        } else {
+            // Round the combined view offset, compensating the existing camera rounding.
+            screen[i] = std::round((state.shown[i] + zoom * (roundedPixel[i] - pixel[i]))
+                * screenPerGame) / screenPerGame;
+        }
+    }
 }
 
 bool gameViewMatrix(const GameView& view, float matrix[16])

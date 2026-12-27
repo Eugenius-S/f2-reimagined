@@ -29,6 +29,7 @@ int gCameraCenterTile = -1;
 // at a time: the game pixel at the screen center now, and when it last moved.
 double gCameraPixel[2] = {};
 Uint64 gCameraMoved = 0;
+GameViewAnchor gCameraAnchor;
 
 void multiply4x4(const float* a, const float* b, float* out)
 {
@@ -142,8 +143,16 @@ bool makeCurrentGameView(GameView* view)
     int screenX, screenY;
     if (tileToScreenXY(gCameraCenterTile, &screenX, &screenY) == 0) {
         view->screenCenterSet = true;
-        view->screenCenter[0] = screenX + 16.0;
-        view->screenCenter[1] = screenY + 8.0;
+        const double target[2] = { screenX + 16.0, screenY + 8.0 };
+        if (gCameraAnchor.valid && gCameraAnchor.tile == gCameraCenterTile
+            && gCameraAnchor.target[0] == target[0] && gCameraAnchor.target[1] == target[1]
+            && gCameraAnchor.logicalWidth == gLogicalWidth && gCameraAnchor.logicalHeight == gLogicalHeight
+            && gCameraAnchor.windowWidth == gWindowWidth && gCameraAnchor.windowHeight == gWindowHeight) {
+            gameViewAnchorScreen(gCameraAnchor, gCameraPixel, view->centerPixel, gZoom, screenPerGame, view->screenCenter);
+        } else {
+            view->screenCenter[0] = target[0];
+            view->screenCenter[1] = target[1];
+        }
     }
     return true;
 }
@@ -159,6 +168,7 @@ void resetCamera()
     gHeroProjection = {};
     gCameraCenterTile = -1;
     gCameraMoved = 0;
+    gCameraAnchor.valid = false;
 }
 
 bool flyCameraRight(double* x, double* z)
@@ -375,6 +385,7 @@ void setStaticCameraCenterTile(int tile)
 {
     if (tile < 0 || tile >= HEX_GRID_SIZE) {
         gCameraCenterTile = -1;
+        gCameraAnchor.valid = false;
         return;
     }
     double target[2];
@@ -382,7 +393,12 @@ void setStaticCameraCenterTile(int tile)
     const Uint64 now = SDL_GetPerformanceCounter();
     const bool first = gCameraCenterTile < 0 || gCameraMoved == 0;
     const double seconds = first ? 0.0 : static_cast<double>(now - gCameraMoved) / SDL_GetPerformanceFrequency();
-    gameViewGlide(gCameraPixel, target, seconds, first);
+    const double share = gameViewGlide(gCameraPixel, target, seconds, first);
+    int screenX = 0, screenY = 0;
+    const bool anchorValid = tileToScreenXY(tile, &screenX, &screenY) == 0;
+    const double anchor[2] = { screenX + 16.0, screenY + 8.0 };
+    gameViewAnchorStep(gCameraAnchor, anchor, anchorValid, tile, gLogicalWidth, gLogicalHeight,
+        gWindowWidth, gWindowHeight, share);
     gCameraMoved = now;
     gCameraCenterTile = tile;
 }
