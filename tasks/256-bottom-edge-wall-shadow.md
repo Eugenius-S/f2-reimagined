@@ -48,4 +48,4 @@ Camera bottom-stop behavior (104/108), corner post card splitting (107/189), new
   the exact pixel the owner intended or a defect in the dynamic shadow pass.
   No shadow or art change was made.
 
-- 2026-12-27 GPT Main — The [original white-ground capture](https://github.com/Eugenius-S/f2-reimagined/tree/f284a78b0b352f8555290855e7fecedc23cde3f2/runs/256-bottom-edge-wall-shadow) in #455 predates the floor fix in #573. The more recent comparison in this log supersedes it. Preserve the request for a marked edge before changing shadows.
+- 2026-12-27 GPT Main - The [original white-ground capture](https://github.com/Eugenius-S/f2-reimagined/tree/f284a78b0b352f8555290855e7fecedc23cde3f2/runs/256-bottom-edge-wall-shadow) in #455 predates the floor fix in #573. The more recent comparison in this log supersedes it. Preserve the request for a marked edge before changing shadows.

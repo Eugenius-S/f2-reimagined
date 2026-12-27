@@ -66,4 +66,4 @@ Check: not run; evidence task.
 
 - 2026-11-13 claude: same as 259: move the hero out of the frame with `-HeroTile`, and take the rear view with `-Fly -FlyTurn 180` from a spot clear of the wall.
 
-- 2026-12-27 GPT Main — [The shelf and vending machine views](https://github.com/Eugenius-S/f2-reimagined/tree/d80ecb6763160deca70f8a435df0024a7e813d4e/runs/261-plain-fit-cola-shelf-back-views-evidence) from #460 still lack an unobstructed rear pair. Move the test hero out of the sight line and verify the far face at the same camera scale.
+- 2026-12-27 GPT Main - [The shelf and vending machine views](https://github.com/Eugenius-S/f2-reimagined/tree/d80ecb6763160deca70f8a435df0024a7e813d4e/runs/261-plain-fit-cola-shelf-back-views-evidence) from #460 still lack an unobstructed rear pair. Move the test hero out of the sight line and verify the far face at the same camera scale.

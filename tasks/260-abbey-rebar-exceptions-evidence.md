@@ -40,4 +40,4 @@ New art, engine changes, unrelated ruin fixes, and rechecking placements already
 
 Follow-up created after reviewing task 123: the saved pairs cover joined rebar but not the three Abbey exceptions reported in its Log. Their actual orientation is unverified; this task makes no claim that they fail.
 
-- 2026-12-27 GPT Main — [The three Abbey placement checks](https://github.com/Eugenius-S/f2-reimagined/tree/285c2cb28222ff03fdd3f3d6eb1a00a2a71321c9/runs/260-abbey-rebar-exceptions-evidence) in #459 record the unverified rebar cases. Solo views omit the structures needed to check orientation. Use a full-scene pair before changing the rule.
+- 2026-12-27 GPT Main - [The three Abbey placement checks](https://github.com/Eugenius-S/f2-reimagined/tree/285c2cb28222ff03fdd3f3d6eb1a00a2a71321c9/runs/260-abbey-rebar-exceptions-evidence) in #459 record the unverified rebar cases. Solo views omit the structures needed to check orientation. Use a full-scene pair before changing the rule.

@@ -38,4 +38,4 @@ Critter animations and combat effects.
 
 - 2026-12-04 GPT Main: PR #618 proves animation only for the KLATOXCV pool. Resume when an isolated focused window holds the fire in frame throughout both runs. Compare the static control and actual sample intervals, then cover shorelines, monitors and signs.
 
-- 2026-12-27 GPT Main — [The animation inventory and matched frames](../runs/286-animated-scenery-plays/README.md) from #618 establish movement in the KLATOXCV pool. The MODMAIN fire sequence froze. Fire, signs, monitors and shorelines still need valid time-separated pairs. This task remains blocked.
+- 2026-12-27 GPT Main - [The animation inventory and matched frames](../runs/286-animated-scenery-plays/README.md) from #618 establish movement in the KLATOXCV pool. The MODMAIN fire sequence froze. Fire, signs, monitors and shorelines still need valid time-separated pairs. This task remains blocked.
