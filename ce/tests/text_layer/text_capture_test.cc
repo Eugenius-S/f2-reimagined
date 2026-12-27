@@ -17,6 +17,10 @@
 namespace fallout {
 
 void tileSceneShift(int tile, int* dx, int* dy);
+void srcCopy(unsigned char* dest, int destPitch, const unsigned char* src, int srcPitch, int width, int height)
+{
+    for (int y = 0; y < height; ++y) std::memcpy(dest + y * destPitch, src + y * srcPitch, width);
+}
 
 FontManagerDrawTextProc* fontDrawTextPtr = nullptr;
 FontManagerGetLineHeightProc* fontGetLineHeight = nullptr;
@@ -216,6 +220,146 @@ void zeroSourceThenTransparentCopy(unsigned char* destination, int destinationPi
     fakeTransparentCopy(destination, destinationPitch, source, sourcePitch, width, height);
 }
 
+void testEraseTextRunsKeepsOtherTextAndRepaintedPixels()
+{
+    using namespace fallout;
+    std::vector<unsigned char> pixels(16, 3);
+    std::vector<unsigned char> other(16, 4);
+    textCaptureRegisterExternalBuffer(pixels.data(), pixels.size(), 8, 2, 8, false);
+    textCaptureRegisterExternalBuffer(other.data(), other.size(), 8, 2, 8, false);
+    const auto id = textCaptureBufferId(pixels.data());
+    const auto otherId = textCaptureBufferId(other.data());
+    fontDrawTextPtr = drawTwoGlyphs;
+    fontDrawText(pixels.data(), "FP", 2, 8, static_cast<ColorWithFlags>(5));
+    fontDrawText(pixels.data() + 4, "ok", 2, 8, static_cast<ColorWithFlags>(8));
+    fontDrawText(other.data(), "FP", 2, 8, static_cast<ColorWithFlags>(5));
+    pixels[1] = 99; // A newer image must not be replaced by the old background.
+    textCaptureEraseTextRuns(pixels.data(), "F");
+    const auto records = scene::textCaptureRecords(id);
+    const auto otherRecords = scene::textCaptureRecords(otherId);
+    check(pixels[0] == 3 && pixels[1] == 99 && pixels[4] == 8 && pixels[5] == 9
+            && records.size() == 1 && records[0].run.text == "ok"
+            && other[0] == 5 && other[1] == 6 && otherRecords.size() == 1
+            && otherRecords[0].run.text == "FP",
+        "prefix erase restores only current matching pixels and preserves other runs and buffers");
+    textCaptureUnregisterExternalBuffer(pixels.data());
+    textCaptureUnregisterExternalBuffer(other.data());
+}
+
+void mutateSourceThenOpaqueCopy(unsigned char* dest, int dp, const unsigned char* src, int sp, int w, int h)
+{
+    auto* mutableSource = const_cast<unsigned char*>(src);
+    for (int y = 0; y < h; ++y) std::memset(mutableSource + y * sp, 0, w);
+    fakeCopy(dest, dp, src, sp, w, h);
+}
+
+void testFullOverlayClear()
+{
+    using namespace fallout;
+    std::vector<unsigned char> first(30, 5), other(30, 5);
+    fontDrawTextPtr = drawTwoGlyphs;
+    for (auto* buffer : { &first, &other }) {
+        textCaptureRegisterExternalBuffer(buffer->data(), buffer->size(), 8, 3, 10, false);
+        fontDrawText(buffer->data() + 1, "ab", 2, 10, static_cast<ColorWithFlags>(7));
+    }
+    const auto id = textCaptureBufferId(first.data());
+    textCaptureForgetClearedBuffer(first.data() + 1, 8, 3, 10);
+    textCaptureForgetClearedBuffer(first.data(), 7, 3, 10);
+    textCaptureForgetClearedBuffer(first.data(), 8, 2, 10);
+    textCaptureForgetClearedBuffer(first.data(), 8, 3, 8);
+    check(scene::textCaptureRecords(id).size() == 1, "keep records across partial clears");
+    textCaptureForgetClearedBuffer(first.data(), 8, 3, 10);
+    check(id == textCaptureBufferId(first.data()) && scene::textCaptureRecords(id).empty(),
+        "full clear only drops the old runs");
+    check(scene::textCaptureRecords(textCaptureBufferId(other.data())).size() == 1,
+        "clear is limited to the destination");
+    textCaptureUnregisterExternalBuffer(first.data());
+    textCaptureUnregisterExternalBuffer(other.data());
+}
+
+void testRepeatedSharpMasks()
+{
+    using namespace fallout;
+    std::vector<unsigned char> pixels(24, 3);
+    textCaptureRegisterExternalBuffer(pixels.data(), pixels.size(), 6, 3, 8, false);
+    const auto id = textCaptureBufferId(pixels.data());
+    gTestWindow = {};
+    gTestWindow.id = 5;
+    gTestWindow.pixels = pixels.data();
+    gTestWindow.width = 3;
+    gTestWindow.x = 1;
+    gTestWindow.height = 3;
+    gTestWindow.pitch = 8;
+    gTestWindow.generation = id;
+    scene::TextRecord record;
+    record.buffer = id;
+    record.ownerWindow = 5;
+    record.ownerGeneration = id;
+    record.bounds = { 0, 0, 6, 3 };
+    record.run.font = 101;
+    record.run.sharpEligible = true;
+    record.coverage = { { 0, 0, 3 }, { 2, 1, 5 }, { 5, 2, 3 } };
+    scene::TextVisibilityMask mask;
+    check(scene::textCaptureVisibilityMask(record, 6, 3, &mask) && mask.visibleAt(2, 1)
+            && !mask.visibleAt(0, 0) && !mask.visibleAt(5, 2), "sharp line is clipped to owner");
+    pixels[0] = pixels[21] = 9;
+    check(scene::textCaptureVisibilityMask(record, 6, 3, &mask) && !mask.visibleAt(2, 1),
+        "stale sharp line does not reuse earlier visibility");
+    pixels[10] = 5;
+    check(scene::textCaptureVisibilityMask(record, 6, 3, &mask) && mask.visibleAt(1, 2),
+        "live coverage fills logical line");
+    gTestWindow.x = 7;
+    check(scene::textCaptureVisibilityMask(record, 6, 3, &mask) && !mask.visibleAt(1, 2),
+        "owner wholly outside mask");
+    textCaptureUnregisterExternalBuffer(pixels.data());
+    textCaptureRegisterExternalBuffer(pixels.data(), pixels.size(), 6, 3, 8, false);
+    check(id != textCaptureBufferId(pixels.data()) && scene::textCaptureVisibilityMask(record, 6, 3, &mask)
+            && mask.pixels.empty(), "same address must not revive an old generation");
+    textCaptureUnregisterExternalBuffer(pixels.data());
+    gTestWindow = {};
+}
+
+void testKnownOpaqueCopy()
+{
+    using namespace fallout;
+    std::vector<unsigned char> source(24, 3), destination(30, 9);
+    textCaptureRegisterExternalBuffer(source.data(), source.size(), 8, 3, 8, false);
+    textCaptureRegisterExternalBuffer(destination.data(), destination.size(), 10, 3, 10, false);
+    textCaptureMarkWindowBuffer(source.data(), 7);
+    gTestWindow = {};
+    gTestWindow.id = 7; gTestWindow.pixels = source.data();
+    gTestWindow.generation = textCaptureBufferId(source.data());
+    gTestWindow.width = 8; gTestWindow.height = 3; gTestWindow.pitch = 8;
+    fontDrawTextPtr = drawTwoGlyphs;
+    fontDrawText(source.data() + 1, "ab", 2, 8, static_cast<ColorWithFlags>(5));
+    textCaptureCopy(source.data() + 1, 2, 2, 8, destination.data() + 2, 10, false, srcCopy);
+    const auto records = scene::textCaptureRecords(textCaptureBufferId(destination.data()));
+    check(destination[2] == source[1] && destination[3] == source[2]
+            && destination[12] == source[9] && destination[13] == source[10]
+            && destination[1] == 9 && destination[4] == 9, "opaque copy with unequal pitch");
+    check(records.size() == 1 && records[0].run.text == "ab" && records[0].run.x == 2,
+        "opaque copy transfers text");
+    textCaptureCopy(destination.data() + 2, 2, 1, 10, destination.data() + 5, 10, false, srcCopy);
+    check(destination[5] == source[1] && destination[6] == source[2], "same-buffer fallback");
+    source[1] = 0;
+    scene::textCaptureRestoration(textCaptureBufferId(destination.data()));
+    check(scene::textCaptureRecords(textCaptureBufferId(destination.data())).empty(), "owner change invalidates copied text");
+    textCaptureUnregisterExternalBuffer(source.data());
+    textCaptureUnregisterExternalBuffer(destination.data());
+    gTestWindow = {};
+
+    std::vector<unsigned char> src(8, 3), dst(8, 9);
+    textCaptureRegisterExternalBuffer(src.data(), src.size(), 4, 2, 4, false);
+    textCaptureRegisterExternalBuffer(dst.data(), dst.size(), 4, 2, 4, false);
+    fontDrawText(src.data(), "ab", 2, 4, static_cast<ColorWithFlags>(5));
+    const int calls = copyCalls;
+    textCaptureCopy(src.data(), 2, 1, 4, dst.data(), 4, false, mutateSourceThenOpaqueCopy);
+    check(copyCalls == calls + 1 && dst[0] == 0 && dst[1] == 0
+            && scene::textCaptureRecords(textCaptureBufferId(dst.data())).empty(), "custom callback uses snapshots");
+    textCaptureUnregisterExternalBuffer(src.data());
+    textCaptureUnregisterExternalBuffer(dst.data());
+}
+
 void testAllocatorGenerationAndShadowGuard()
 {
     using namespace fallout;
@@ -310,6 +454,25 @@ void testFont101SharpEligibility()
         "font-101 eligibility survives image-buffer copies for all original colors");
     check(copiedRestore.size() == 10,
         "copied font-101 text contributes to sharp restoration; other font IDs do not");
+
+    const auto validated = scene::textCaptureValidatedSharpRecords(sourceId);
+    check(validated.size() == sharpRecords.size(), "validated capture retains all sharp records");
+    if (rawRecords.size() >= 6 && !rawRecords[0].pixels.empty() && !rawRecords[5].pixels.empty()) {
+        const auto sharpPixel = rawRecords[0].pixels[0];
+        const auto plainPixel = rawRecords[5].pixels[0];
+        source[sharpPixel.y * 8 + sharpPixel.x] ^= 0xFF;
+        source[plainPixel.y * 8 + plainPixel.x] ^= 0xFF;
+        const auto remaining = scene::textCaptureValidatedSharpRecords(sourceId);
+        const auto allRemaining = scene::textCaptureRecords(sourceId);
+        check(remaining.size() == 4 && allRemaining.size() == 6,
+            "validated capture prunes stale sharp and non-sharp records");
+        const auto oldRestore = scene::textCaptureSharpRestoration(sourceId);
+        const auto oldRecords = scene::textCaptureSharpRecords(sourceId);
+        check(remaining.size() == oldRecords.size() && oldRestore.size() == 8,
+            "validated capture agrees with legacy validation and restoration");
+    } else {
+        check(false, "validation fixture has recorded ink");
+    }
 
     textCaptureUnregisterExternalBuffer(source.data());
     textCaptureUnregisterExternalBuffer(destination.data());
@@ -1039,6 +1202,10 @@ int main()
     fallout::fontGetLetterSpacing = fallout::fakeLetterSpacing;
     fallout::fontGetMonospacedCharacterWidth = fallout::fakeMonospacedWidth;
     testAllocatorGenerationAndShadowGuard();
+    testFullOverlayClear();
+    testRepeatedSharpMasks();
+    testKnownOpaqueCopy();
+    testEraseTextRunsKeepsOtherTextAndRepaintedPixels();
     testFont101SharpEligibility();
     testPreferencesControlKeepsPixelLabels();
     testRightAlignmentFollowsBufferCopies();

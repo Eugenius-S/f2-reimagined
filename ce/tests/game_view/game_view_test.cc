@@ -2,6 +2,7 @@
 #include "sprite_card.h"
 #include "window_viewport.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -162,6 +163,84 @@ int main()
     const double far[2] = { 5000.0, 0.0 };
     gameViewGlide(pixel, far, 0.016, false);
     CHECK(pixel[0] == 5000.0 && pixel[1] == 0.0);
+
+    // The screen anchor follows the camera through both edge corrections.
+    GameViewAnchor anchor;
+    const double anchorStart[2] = { 888.0, 310.0 };
+    const double anchorEdge[2] = { 860.0, 288.0 };
+    auto anchorStep = [&](const double goal[2], bool valid, int tile, int ww, int wh,
+                          double dt, bool first, bool jump) {
+        const double share = first || jump ? 1.0 : 1.0 - std::exp(-std::min(std::max(dt, 0.0), 0.1) / 0.08);
+        gameViewAnchorStep(anchor, goal, valid, tile, 1710, 665, ww, wh, share);
+    };
+    anchorStep(anchorStart, true, 100, 3420, 1330, 0, true, false);
+    CHECK(anchor.valid && anchor.shown[0] == 888.0 && anchor.shown[1] == 310.0);
+    anchorStep(anchorStart, true, 101, 3420, 1330, 0.016, false, false);
+    CHECK(anchor.shown[0] == 888.0 && anchor.shown[1] == 310.0); // in-bounds no-op
+    double camera[2] = { view.centerPixel[0], view.centerPixel[1] };
+    const double goal[2] = { camera[0] - 32.0, camera[1] - 24.0 };
+    const double initial[2] = { camera[0], camera[1] };
+    const double share = gameViewGlide(camera, goal, 0.016, false);
+    gameViewAnchorStep(anchor, anchorEdge, true, 102, 1710, 665, 3420, 1330, share);
+    CHECK(std::abs(share - (1.0 - std::exp(-0.016 / 0.08))) < 1e-12);
+    for (int i = 0; i < 2; ++i) {
+        CHECK(std::abs(anchor.shown[i] - (anchorStart[i] + (anchorEdge[i] - anchorStart[i]) * share)) < 1e-9);
+        CHECK(std::abs(camera[i] - (initial[i] + (goal[i] - initial[i]) * share)) < 1e-9);
+    }
+    for (int i = 0; i < 2; ++i) {
+        const double apparent = (camera[i] - initial[i]) * 1.024 - (anchor.shown[i] - anchorStart[i]);
+        const double oldApparent = (camera[i] - initial[i]) * 1.024 - (anchorEdge[i] - anchorStart[i]);
+        CHECK(apparent < 0.0 && oldApparent > 10.0); // no edge reversal
+    }
+    const double rounded[2] = { std::round(camera[0] * 2.0) / 2.0, std::round(camera[1] * 2.0) / 2.0 };
+    double screen[2];
+    gameViewAnchorScreen(anchor, camera, rounded, 1.024, 2.0, screen);
+    for (int i = 0; i < 2; ++i) {
+        const double ideal = camera[i] * 1.024 - anchor.shown[i];
+        const double actual = rounded[i] * 1.024 - screen[i];
+        CHECK(std::abs(actual - ideal) * 2.0 <= 0.500001);
+    }
+    // The drawn projection and the ground click use the same moving view.
+    GameView moving = view;
+    moving.centerPixel[0] = rounded[0]; moving.centerPixel[1] = rounded[1];
+    moving.screenCenterSet = true;
+    moving.screenCenter[0] = screen[0]; moving.screenCenter[1] = screen[1];
+    moving.zoom = 1.024;
+    CHECK(gameViewCenter(moving, &groundBetweenX, &groundBetweenZ));
+    CHECK(gameViewProject(moving, groundBetweenX, 0.0, groundBetweenZ, &lx, &ly));
+    CHECK(std::abs(lx - screen[0]) < 1e-6 && std::abs(ly - screen[1]) < 1e-6);
+    double pickedX, pickedZ;
+    CHECK(gameViewPickGround(moving, lx, ly, &pickedX, &pickedZ));
+    CHECK(std::abs(pickedX - groundBetweenX) < 1e-6 && std::abs(pickedZ - groundBetweenZ) < 1e-6);
+    CHECK(gameViewProject(moving, groundBetweenX + 1.25, 0.0, groundBetweenZ - 0.75, &lx, &ly));
+    CHECK(gameViewPickGround(moving, lx, ly, &pickedX, &pickedZ));
+    CHECK(std::abs(pickedX - groundBetweenX - 1.25) < 1e-6 && std::abs(pickedZ - groundBetweenZ + 0.75) < 1e-6);
+    CHECK(gameViewProject(moving, groundBetweenX, 0.0, groundBetweenZ, &lx, &ly));
+    CHECK(gameViewMatrix(moving, matrix));
+    for (int row = 0; row < 4; ++row)
+        c[row] = matrix[row] * groundBetweenX + matrix[8 + row] * groundBetweenZ + matrix[12 + row];
+    CHECK(std::abs((c[0] / c[3] + 1.0) * 0.5 * moving.logicalWidth - lx) < 1e-3);
+    CHECK(std::abs((1.0 - c[1] / c[3]) * 0.5 * moving.logicalHeight - ly) < 1e-3);
+    for (int i = 0; i < 200; ++i) anchorStep(anchorEdge, true, 102, 3420, 1330, 0.016, false, false);
+    CHECK(anchor.shown[0] == anchorEdge[0] && anchor.shown[1] == anchorEdge[1]);
+    gameViewAnchorScreen(anchor, camera, rounded, 1.024, 2.0, screen);
+    CHECK(screen[0] == anchorEdge[0] && screen[1] == anchorEdge[1]);
+    // A stationary HUD/viewport change and a resize snap to their new anchor.
+    anchorStep(anchorStart, true, 102, 3420, 1330, 0.016, false, false);
+    CHECK(anchor.shown[0] == anchorStart[0] && anchor.shown[1] == anchorStart[1]);
+    anchorStep(anchorEdge, true, 103, 3440, 1440, 0.016, false, false);
+    CHECK(anchor.shown[0] == anchorEdge[0] && anchor.shown[1] == anchorEdge[1]);
+    anchorStep(anchorStart, true, 104, 3440, 1440, 0.016, true, false);
+    CHECK(anchor.shown[0] == anchorStart[0] && anchor.shown[1] == anchorStart[1]);
+    const double farGoal[2] = { camera[0] + 500.0, camera[1] };
+    const double jumpShare = gameViewGlide(camera, farGoal, 0.016, false);
+    CHECK(jumpShare == 1.0);
+    anchorStep(anchorEdge, true, 105, 3440, 1440, 0.016, false, jumpShare == 1.0);
+    CHECK(anchor.shown[0] == anchorEdge[0] && anchor.shown[1] == anchorEdge[1]);
+    anchorStep(anchorStart, false, 106, 3440, 1440, 0.016, false, false);
+    CHECK(!anchor.valid);
+    anchorStep(anchorStart, true, 106, 3440, 1440, 0.016, false, false);
+    CHECK(anchor.valid && anchor.shown[0] == anchorStart[0] && anchor.shown[1] == anchorStart[1]);
 
     GameView bad = view;
     bad.centerPixel[0] = std::nan("");

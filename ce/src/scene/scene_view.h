@@ -17,6 +17,8 @@ enum class View {
 // Whether the scene of the current map and elevation is loaded (the exporter
 // builds one per map elevation into mod-cache/scene/<map>/<elevation>).
 bool showsCurrentMap();
+// True only for the fully loaded current scene, not a build-wait plane.
+bool loadIdentityReady();
 
 // True when every pixel along the bottom of the map window shows floor at
 // this candidate camera center in the active 3D view.

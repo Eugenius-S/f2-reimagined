@@ -1,4 +1,5 @@
 #include "sun.h"
+#include "scene_lights.h"
 
 #include <cmath>
 #include <cstdio>
@@ -32,6 +33,14 @@ int main()
     const unsigned int day = 3 * 24 * kHour; // some day of the game
 
     using fallout::scene::outdoorAmbientForTime;
+    using fallout::scene::localLightFieldNeeded;
+    const int noonAmbient = outdoorAmbientForTime(day + 12 * kHour, LIGHT_INTENSITY_MAX, true);
+    failures += !check(!localLightFieldNeeded(noonAmbient, false),
+        "clear full daylight cannot brighten or tint a fragment");
+    failures += !check(localLightFieldNeeded(noonAmbient, true)
+            && localLightFieldNeeded(LIGHT_INTENSITY_MAX - 1, false)
+            && localLightFieldNeeded(outdoorAmbientForTime(day, LIGHT_INTENSITY_MAX, true), false),
+        "clouds, one step below full, and night all restore the local field");
     const int baseAmbient = 16384;
     const int midnightAmbient = outdoorAmbientForTime(day, baseAmbient, true);
     failures += !check(midnightAmbient > 0 && midnightAmbient < baseAmbient * 0.8,

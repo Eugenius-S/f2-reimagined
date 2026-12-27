@@ -1,4 +1,5 @@
 #include "art.h"
+#include "art_invalidation.h"
 #include "scene_renderer/perf.h"
 
 #include <lodepng.h>
@@ -42,6 +43,7 @@ typedef struct HeadDescription {
 } HeadDescription;
 
 static int artReadList(const char* path, char** out_arr, int* out_count);
+static bool artGetLocalizedPath(const char* basePath, char (&localizedPath)[COMPAT_MAX_PATH]);
 static int artCacheGetFileSize(const FrmId& frmId, int* out_size);
 static int artCacheReadData(const FrmId& frmId, int* sizePtr, unsigned char* data);
 static void artCacheFreeImpl(void* ptr);
@@ -556,6 +558,17 @@ int artCacheFlush()
     return cacheFlush(&gArtCache);
 }
 
+static int artAliasMatches(int fid, const void* context)
+{
+    return artAliasMatchesImpl<artGetLocalizedPath>(fid, context, gArtListDescriptions, _anon_alias);
+}
+
+int artCacheFlushPath(const char* path)
+{
+    if (path == nullptr || !*path) return artCacheFlush();
+    return cacheFlushMatching(&gArtCache, artAliasMatches, path, nullptr);
+}
+
 // 0x4192B0
 int artCopyFileName(const FrmId& frmId, char* dest)
 {
@@ -942,11 +955,8 @@ int artCritterFrmIdShouldRun(const FrmId& frmId)
     return 0;
 }
 
-static bool artGetLocalizedPath(const char* basePath, const char** outPath)
+static bool artGetLocalizedPath(const char* basePath, char (&localizedPath)[COMPAT_MAX_PATH])
 {
-    // Thread-local: the warm thread pool reads art concurrently (172).
-    static thread_local char localizedPath[COMPAT_MAX_PATH];
-
     if (!gArtLanguageInitialized) {
         return false;
     }
@@ -955,7 +965,6 @@ static bool artGetLocalizedPath(const char* basePath, const char** outPath)
         pch = basePath;
     }
     snprintf(localizedPath, sizeof(localizedPath), "art\\%s\\%s", gArtLanguage, pch);
-    *outPath = localizedPath;
     return true;
 }
 
@@ -968,8 +977,8 @@ static int artCacheGetFileSize(const FrmId& frmId, int* sizePtr)
     if (artFilePath != nullptr) {
         File* stream = nullptr;
         const char* openedPath = artFilePath;
-        const char* localizedPath;
-        if (artGetLocalizedPath(artFilePath, &localizedPath)) {
+        char localizedPath[COMPAT_MAX_PATH];
+        if (artGetLocalizedPath(artFilePath, localizedPath)) {
             stream = fileOpen(localizedPath, "rb");
             if (stream != nullptr) {
                 openedPath = localizedPath;
@@ -1007,8 +1016,8 @@ static int artCacheReadData(const FrmId& frmId, int* sizePtr, unsigned char* dat
     const char* artFileName = frmId.filePath();
     if (artFileName != nullptr) {
         bool loaded = false;
-        const char* localizedPath;
-        if (artGetLocalizedPath(artFileName, &localizedPath)) {
+        char localizedPath[COMPAT_MAX_PATH];
+        if (artGetLocalizedPath(artFileName, localizedPath)) {
             if (artRead(localizedPath, data, *sizePtr) == 0) {
                 loaded = true;
             }
@@ -1414,8 +1423,8 @@ Art* artLoad(const char* path)
 
 static Art* artLoadLocalized(const char* path)
 {
-    const char* localizedPath;
-    Art* result = artGetLocalizedPath(path, &localizedPath)
+    char localizedPath[COMPAT_MAX_PATH];
+    Art* result = artGetLocalizedPath(path, localizedPath)
         ? artLoad(localizedPath)
         : nullptr;
 

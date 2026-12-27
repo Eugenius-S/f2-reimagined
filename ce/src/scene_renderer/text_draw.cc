@@ -68,12 +68,21 @@ const FontVerticalBounds& getFontVerticalBounds(bool bold, stbtt_fontinfo* font)
     return result;
 }
 
+struct OutlinePixel {
+    unsigned char rgba[4] = {};
+    bool opaque = false;
+};
+
 struct GlyphBitmap {
     int width = 0;
     int height = 0;
     int xoff = 0;
     int yoff = 0;
     std::vector<unsigned char> pixels;
+    mutable std::vector<OutlinePixel> outline;
+    mutable int outlineRadiusX = 0;
+    mutable int outlineRadiusY = 0;
+    mutable unsigned char outlineRgb[3] = {};
 };
 
 using GlyphKey = std::tuple<unsigned int, unsigned int, unsigned int, int>;
@@ -85,6 +94,12 @@ std::map<GlyphKey, GlyphBitmap>& glyphCache()
 }
 
 std::size_t& glyphCacheBytes()
+{
+    static std::size_t value = 0;
+    return value;
+}
+
+std::size_t& outlineCacheBytes()
 {
     static std::size_t value = 0;
     return value;
@@ -104,6 +119,7 @@ void beginGlyphFrame()
     if (glyphCacheResetPending() || glyphCache().size() >= 4096 || glyphCacheBytes() >= 8 * 1024 * 1024) {
         glyphCache().clear();
         glyphCacheBytes() = 0;
+        outlineCacheBytes() = 0;
         glyphCacheResetPending() = false;
     }
 }
@@ -172,6 +188,75 @@ void blendPixel(unsigned char* pixel, const unsigned char* rgb, unsigned char al
     pixel[1] = static_cast<unsigned char>((rgb[1] * alpha + pixel[1] * inverse + 127) / 255);
     pixel[2] = static_cast<unsigned char>((rgb[2] * alpha + pixel[2] * inverse + 127) / 255);
     pixel[3] = static_cast<unsigned char>(alpha + (pixel[3] * inverse + 127) / 255);
+}
+
+// Compose each output pixel in the same offset order as the original draws.
+bool drawOutline(SharpTextSurface& surface, const GlyphBitmap& glyph, int x, int baseline,
+    int radiusX, int radiusY, const unsigned char* rgb, const scene::TextVisibilityMask& visibility,
+    int logicalWidth, int logicalHeight, double sx, double sy)
+{
+    constexpr std::size_t limit = 4 * 1024 * 1024;
+    if (glyph.width > 128 || glyph.height > 128 || radiusX > 16 || radiusY > 16) return false;
+    const int width = glyph.width + 2 * radiusX;
+    const int height = glyph.height + 2 * radiusY;
+    const std::size_t bytes = static_cast<std::size_t>(width) * height * sizeof(OutlinePixel);
+    if (glyph.outline.empty() || glyph.outlineRadiusX != radiusX || glyph.outlineRadiusY != radiusY
+        || std::memcmp(glyph.outlineRgb, rgb, 3) != 0) {
+        const std::size_t oldBytes = glyph.outline.size() * sizeof(OutlinePixel);
+        if (bytes > limit - (outlineCacheBytes() - oldBytes)) return false;
+        std::vector<OutlinePixel> outline(static_cast<std::size_t>(width) * height);
+        for (int oy = -radiusY; oy <= radiusY; ++oy) {
+            for (int ox = -radiusX; ox <= radiusX; ++ox) {
+                if (ox == 0 && oy == 0) continue;
+                for (int by = 0; by < glyph.height; ++by) {
+                    for (int bx = 0; bx < glyph.width; ++bx) {
+                        const unsigned char alpha = glyph.pixels[static_cast<std::size_t>(by) * glyph.width + bx];
+                        if (alpha == 0) continue;
+                        OutlinePixel& pixel = outline[static_cast<std::size_t>(by + oy + radiusY) * width + bx + ox + radiusX];
+                        blendPixel(pixel.rgba, rgb, alpha);
+                        pixel.opaque = pixel.opaque || alpha == 255;
+                    }
+                }
+            }
+        }
+        glyph.outline.swap(outline);
+        outlineCacheBytes() = outlineCacheBytes() - oldBytes + bytes;
+        glyph.outlineRadiusX = radiusX;
+        glyph.outlineRadiusY = radiusY;
+        std::memcpy(glyph.outlineRgb, rgb, 3);
+    }
+    const int left = x + glyph.xoff - radiusX;
+    const int top = baseline + glyph.yoff - radiusY;
+    for (int iy = 0; iy < height; ++iy) {
+        const int py = top + iy;
+        if (py < 0 || py >= surface.height) continue;
+        surface.glyphRows[py] = 1;
+        const int logicalY = std::min(logicalHeight - 1, static_cast<int>(py / sy));
+        for (int ix = 0; ix < width; ++ix) {
+            const int px = left + ix;
+            if (px < 0 || px >= surface.width) continue;
+            const OutlinePixel& cached = glyph.outline[static_cast<std::size_t>(iy) * width + ix];
+            if (cached.rgba[3] == 0) continue;
+            const int logicalX = std::min(logicalWidth - 1, static_cast<int>(px / sx));
+            if (!visibility.visibleAt(logicalX, logicalY)) continue;
+            unsigned char* dst = surface.pixels.data() + static_cast<std::size_t>(py) * surface.pitch + px * 4;
+            if (cached.opaque || (dst[0] == 0 && dst[1] == 0 && dst[2] == 0 && dst[3] == 0)) {
+                std::memcpy(dst, cached.rgba, 4);
+            } else {
+                for (int oy = -radiusY; oy <= radiusY; ++oy) {
+                    const int by = iy - radiusY - oy;
+                    if (by < 0 || by >= glyph.height) continue;
+                    for (int ox = -radiusX; ox <= radiusX; ++ox) {
+                        if (ox == 0 && oy == 0) continue;
+                        const int bx = ix - radiusX - ox;
+                        if (bx < 0 || bx >= glyph.width) continue;
+                        blendPixel(dst, rgb, glyph.pixels[static_cast<std::size_t>(by) * glyph.width + bx]);
+                    }
+                }
+            }
+        }
+    }
+    return true;
 }
 
 void getTextColor(const scene::TextRunInfo& run, const unsigned char* paletteRgb,
@@ -246,10 +331,10 @@ void drawGlyph(SharpTextSurface& surface, const GlyphBitmap& glyph, int x, int b
         for (int bx = 0; bx < glyph.width; ++bx) {
             const int px = x + glyph.xoff + bx + offsetX;
             if (px < 0 || px >= surface.width) continue;
-            const int logicalX = std::min(logicalWidth - 1, static_cast<int>(px / sx));
-            if (!visibility.visibleAt(logicalX, logicalY)) continue;
             const unsigned char coverage = glyph.pixels[static_cast<std::size_t>(by) * glyph.width + bx];
             if (coverage == 0) continue;
+            const int logicalX = std::min(logicalWidth - 1, static_cast<int>(px / sx));
+            if (!visibility.visibleAt(logicalX, logicalY)) continue;
             blendPixel(surface.pixels.data() + static_cast<std::size_t>(py) * surface.pitch + px * 4, rgb, coverage);
         }
     }
@@ -543,6 +628,8 @@ bool renderSharpText(const std::vector<scene::TextRecord>& records,
             const int radiusY = std::max(1, static_cast<int>(std::ceil(sy)));
             for (const PositionedGlyph& glyph : positioned) {
                 if (glyph.bitmap->pixels.empty()) continue;
+                if (drawOutline(*output, *glyph.bitmap, glyph.x, baseline, radiusX, radiusY,
+                        outlineRgb, visibility, logicalWidth, logicalHeight, sx, sy)) continue;
                 for (int offsetY = -radiusY; offsetY <= radiusY; ++offsetY) {
                     for (int offsetX = -radiusX; offsetX <= radiusX; ++offsetX) {
                         if (offsetX == 0 && offsetY == 0) continue;

@@ -772,6 +772,11 @@ View requestedView()
     return gView;
 }
 
+bool loadIdentityReady()
+{
+    return showsCurrentMap() && !buildWaiting() && gLoadedView == View::Full;
+}
+
 View activeView()
 {
     if (!settings.scene3d.enabled || gView == View::Off) return View::Off;

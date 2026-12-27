@@ -17,6 +17,7 @@
 #include "map_edge.h"
 #include "object.h"
 #include "platform_compat.h"
+#include "scene/text_capture.h"
 #include "settings.h"
 #include "svga.h"
 #include "tile_hires_stencil.h"
@@ -771,6 +772,12 @@ static void tileRefreshGame(Rect* rect, MapElevation elevation)
 
     if (gTileSceneShift != nullptr) {
         // The 3D scene draws the world; COLOR_FIRST is where it shows through.
+        // A full clear removes the previous floating text before transparent
+        // blits. Partial refreshes keep their existing clipping and witnesses.
+        if (rectToUpdate.left == 0 && rectToUpdate.top == 0) {
+            textCaptureForgetClearedBuffer(gTileWindowBuffer, rectGetWidth(&rectToUpdate),
+                rectGetHeight(&rectToUpdate), gTileWindowPitch);
+        }
         bufferFill(gTileWindowBuffer + rectToUpdate.top * gTileWindowPitch + rectToUpdate.left,
             rectGetWidth(&rectToUpdate),
             rectGetHeight(&rectToUpdate),

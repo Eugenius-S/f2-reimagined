@@ -75,6 +75,9 @@ typedef struct Cache {
     // Total number of hits during cache lifetime.
     unsigned int hits;
 
+    // Misses whose callbacks run outside the mutex.
+    unsigned int activeLoads;
+
     // List of cache entries.
     CacheEntry** entries;
 
@@ -95,6 +98,9 @@ bool cacheFree(Cache* cache);
 bool cacheLock(Cache* cache, int key, void** data, CacheEntry** cacheEntryPtr);
 bool cacheUnlock(Cache* cache, CacheEntry* cacheEntry);
 bool cacheFlush(Cache* cache);
+// Predicate: 1 matches, 0 does not, -1 is unknown and requires a full flush.
+// A concurrent load or a reentrant read-phase load also forces a full flush.
+bool cacheFlushMatching(Cache* cache, int (*matches)(int, const void*), const void* context, bool* usedFull);
 bool cachePrintStats(Cache* cache, char* dest, size_t size);
 
 } // namespace fallout

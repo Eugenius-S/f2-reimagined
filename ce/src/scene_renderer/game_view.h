@@ -37,8 +37,23 @@ void gameViewTilePixel(int tile, double pixel[2]);
 // One step of the camera gliding to the center the engine chose (`target`,
 // a game pixel) `seconds` after the last: the way left shrinks by e every
 // 80 ms whatever the frame rate. The first step, and a target further than a
-// map's reach (a new map, a load), are taken at once.
-void gameViewGlide(double pixel[2], const double target[2], double seconds, bool first);
+// map's reach (a new map, a load), are taken at once. Returns the applied
+// interpolation share, or 1 for a snap.
+double gameViewGlide(double pixel[2], const double target[2], double seconds, bool first);
+
+// The window anchor follows a scrolling center with the same time constant.
+struct GameViewAnchor {
+    double shown[2] = {};
+    double target[2] = {};
+    int tile = -1;
+    int logicalWidth = 0, logicalHeight = 0, windowWidth = 0, windowHeight = 0;
+    bool valid = false;
+};
+void gameViewAnchorStep(GameViewAnchor& state, const double target[2], bool valid,
+    int tile, int logicalWidth, int logicalHeight, int windowWidth, int windowHeight,
+    double share);
+void gameViewAnchorScreen(const GameViewAnchor& state, const double pixel[2],
+    const double roundedPixel[2], double zoom, double screenPerGame, double screen[2]);
 
 // Column-major OpenGL clip matrix for GL world points.
 bool gameViewMatrix(const GameView& view, float matrix[16]);

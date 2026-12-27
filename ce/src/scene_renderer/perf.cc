@@ -67,6 +67,8 @@ std::string gFrameRows; // this window's frames for devperf.frames.csv
 std::string gCpuMarks; // this frame's CPU spans
 Uint64 gCpuMarkLast = 0;
 Uint64 gLoadStart = 0;
+unsigned long long gLoadChainId = 0;
+bool gLoadIdentityLogged = false;
 std::vector<const char*> gLoadMarks; // names marked since the chain's start
 
 double seconds(Uint64 ticks)
@@ -366,8 +368,25 @@ void perfLoadStart(const char* what)
     if (!perfEnabled()) return;
     gLoadStart = SDL_GetPerformanceCounter();
     gLoadMarks.clear();
+    ++gLoadChainId;
+    gLoadIdentityLogged = false;
     char line[128];
     std::snprintf(line, sizeof line, "perf load chain %s begin\n", what);
+    writeLog(line);
+}
+
+bool perfLoadIdentityPending()
+{
+    return perfEnabled() && gLoadStart != 0 && !gLoadIdentityLogged;
+}
+
+void perfLoadIdentity(const char* map, int elevation, bool ready, bool sceneReady, bool transitioning)
+{
+    if (!perfEnabled() || gLoadStart == 0 || gLoadIdentityLogged) return;
+    gLoadIdentityLogged = true;
+    char line[256];
+    std::snprintf(line, sizeof line, "perf identity first_frame chain=%llu map=%s elevation=%d ready=%d scene_ready=%d transitioning=%d\n",
+        gLoadChainId, map, elevation, ready ? 1 : 0, sceneReady ? 1 : 0, transitioning ? 1 : 0);
     writeLog(line);
 }
 

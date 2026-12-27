@@ -77,6 +77,52 @@ std::uint64_t pixelKey(int x, int y)
         | static_cast<std::uint32_t>(x);
 }
 
+// A clipped copy often rejoins a large run. Only coordinates in the
+// incoming fragment can collide. Use a byte per cell there, with a bounded
+// fallback for sparse runs. Preserve old duplicates and first-in ordering.
+template <typename Pixel>
+void appendNewCells(std::vector<Pixel>& existing, const std::vector<Pixel>& fragment,
+    std::vector<unsigned char>& occupied)
+{
+    if (fragment.empty()) return;
+    int left = fragment.front().x, right = left;
+    int top = fragment.front().y, bottom = top;
+    for (const auto& cell : fragment) {
+        left = std::min(left, cell.x);
+        right = std::max(right, cell.x);
+        top = std::min(top, cell.y);
+        bottom = std::max(bottom, cell.y);
+    }
+    const std::int64_t width = static_cast<std::int64_t>(right) - left + 1;
+    const std::int64_t height = static_cast<std::int64_t>(bottom) - top + 1;
+    constexpr std::int64_t kMaxCells = 256 * 1024;
+    if (width > kMaxCells / height) {
+        std::unordered_set<std::uint64_t> have;
+        have.reserve(existing.size() + fragment.size());
+        for (const auto& cell : existing) have.insert(pixelKey(cell.x, cell.y));
+        for (const auto& cell : fragment) {
+            if (have.insert(pixelKey(cell.x, cell.y)).second) existing.push_back(cell);
+        }
+        return;
+    }
+    occupied.assign(static_cast<std::size_t>(width * height), 0);
+    const auto index = [=](const Pixel& cell) {
+        return static_cast<std::size_t>((cell.y - top) * width + (cell.x - left));
+    };
+    for (const auto& cell : existing) {
+        if (cell.x >= left && cell.x <= right && cell.y >= top && cell.y <= bottom) {
+            occupied[index(cell)] = 1;
+        }
+    }
+    for (const auto& cell : fragment) {
+        auto& seen = occupied[index(cell)];
+        if (!seen) {
+            seen = 1;
+            existing.push_back(cell);
+        }
+    }
+}
+
 struct UnderlyingKey {
     std::uint64_t pixel;
     unsigned char after;
@@ -289,10 +335,20 @@ bool TextLayer::capture(TextBufferId buffer, bool orphan, const TextRunInfo& run
     record.ownerGeneration = ownerGeneration;
     record.run = run;
     record.bounds = clipped;
+    record.coverage.reserve(static_cast<std::size_t>(clipped.width) * clipped.height);
+    // Only changed pixels inside the clipped draw can inherit prior ink.
+    // In particular, a small HUD redraw need not index the entire screen.
+    const auto changed = [&](const TextPixelRecord& pixel) {
+        return pixel.x >= clipped.x && pixel.y >= clipped.y
+            && static_cast<std::int64_t>(pixel.x) < static_cast<std::int64_t>(clipped.x) + clipped.width
+            && static_cast<std::int64_t>(pixel.y) < static_cast<std::int64_t>(clipped.y) + clipped.height
+            && pixelAt(before, pixel.x, pixel.y) != pixelAt(after, pixel.x, pixel.y);
+    };
     std::unordered_map<std::uint64_t, std::pair<unsigned char, unsigned char>> previous;
     for (const auto& oldRecord : records_) {
         if (oldRecord.buffer != buffer) continue;
         for (const auto& oldPixel : oldRecord.pixels) {
+            if (!changed(oldPixel)) continue;
             previous[pixelKey(oldPixel.x, oldPixel.y)] = { oldPixel.after, oldPixel.before };
         }
     }
@@ -322,14 +378,9 @@ bool TextLayer::capture(TextBufferId buffer, bool orphan, const TextRunInfo& run
     }
     // A run's bounds include blank line-height and advance space. Replace an
     // older run only when the new draw actually changed one of its glyph pixels.
-    std::unordered_set<std::uint64_t> changedPixels;
-    changedPixels.reserve(record.pixels.size());
-    for (const auto& pixel : record.pixels) changedPixels.insert(pixelKey(pixel.x, pixel.y));
-    records_.erase(std::remove_if(records_.begin(), records_.end(), [buffer, &changedPixels, &record](const TextRecord& oldRecord) {
-        if (oldRecord.buffer != buffer) return false;
-        const bool inkOverlap = std::any_of(oldRecord.pixels.begin(), oldRecord.pixels.end(), [&changedPixels](const TextPixelRecord& pixel) {
-            return changedPixels.find(pixelKey(pixel.x, pixel.y)) != changedPixels.end();
-        });
+    records_.erase(std::remove_if(records_.begin(), records_.end(), [&](const TextRecord& oldRecord) {
+        if (previous.empty() || oldRecord.buffer != buffer) return false;
+        const bool inkOverlap = std::any_of(oldRecord.pixels.begin(), oldRecord.pixels.end(), changed);
         if (inkOverlap) {
             traceRun("retire_ink_overlap", oldRecord.buffer, oldRecord.run,
                 "replaced_by=%d:%d new_ink_pixels=%zu old_ink_pixels=%zu", record.run.x, record.run.y,
@@ -424,6 +475,23 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
     const TextRect copiedSource = { static_cast<int>(sourceLeft), static_cast<int>(sourceTop),
         static_cast<int>(sourceRight - sourceLeft), static_cast<int>(sourceBottom - sourceTop) };
     const TextRect copiedDestination = { destinationX, destinationY, sourceRect.width, sourceRect.height };
+    const std::int64_t shiftX = static_cast<std::int64_t>(destinationX) - sourceRect.x;
+    const std::int64_t shiftY = static_cast<std::int64_t>(destinationY) - sourceRect.y;
+    // Intersect all three views once, instead of validating every view per cell.
+    const std::int64_t clipLeft = std::max({ sourceLeft, static_cast<std::int64_t>(sourceSnapshot.originX),
+        static_cast<std::int64_t>(destinationBefore.originX) - shiftX, static_cast<std::int64_t>(destinationAfter.originX) - shiftX,
+        static_cast<std::int64_t>(INT32_MIN) - shiftX });
+    const std::int64_t clipTop = std::max({ sourceTop, static_cast<std::int64_t>(sourceSnapshot.originY),
+        static_cast<std::int64_t>(destinationBefore.originY) - shiftY, static_cast<std::int64_t>(destinationAfter.originY) - shiftY,
+        static_cast<std::int64_t>(INT32_MIN) - shiftY });
+    const std::int64_t clipRight = std::min({ sourceRight, static_cast<std::int64_t>(sourceSnapshot.originX) + sourceSnapshot.width,
+        static_cast<std::int64_t>(destinationBefore.originX) + destinationBefore.width - shiftX,
+        static_cast<std::int64_t>(destinationAfter.originX) + destinationAfter.width - shiftX,
+        static_cast<std::int64_t>(INT32_MAX) + 1 - shiftX });
+    const std::int64_t clipBottom = std::min({ sourceBottom, static_cast<std::int64_t>(sourceSnapshot.originY) + sourceSnapshot.height,
+        static_cast<std::int64_t>(destinationBefore.originY) + destinationBefore.height - shiftY,
+        static_cast<std::int64_t>(destinationAfter.originY) + destinationAfter.height - shiftY,
+        static_cast<std::int64_t>(INT32_MAX) + 1 - shiftY });
     // 157: what a destination pixel showed under the ink it holds now: the
     // newest destination record's first pixel at that spot with that ink.
     // Built once per copy; a scan per glyph pixel cost a floating bark ~15 ms
@@ -459,8 +527,6 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
         clone.ownerWitnessGeneration = sourceRecord.ownerWitnessGeneration != 0
             ? sourceRecord.ownerWitnessGeneration : sourceRecord.ownerGeneration;
         clone.run = sourceRecord.run;
-        const std::int64_t shiftX = static_cast<std::int64_t>(destinationX) - sourceRect.x;
-        const std::int64_t shiftY = static_cast<std::int64_t>(destinationY) - sourceRect.y;
         clone.ownerOffsetX = destinationOwnerWindow >= 0 ? 0 : sourceRecord.ownerOffsetX + static_cast<int>(shiftX);
         clone.ownerOffsetY = destinationOwnerWindow >= 0 ? 0 : sourceRecord.ownerOffsetY + static_cast<int>(shiftY);
         clone.run.x = static_cast<int>(static_cast<std::int64_t>(clone.run.x) + shiftX);
@@ -578,11 +644,13 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
         clone.ownerWitnesses = std::move(witnesses);
         if (source == destination && witnessGeneration == destination) {
             std::vector<TextOwnerWitness> updatedWitnesses;
-            auto addWitness = [&updatedWitnesses](const TextOwnerWitness& witness) {
-                const auto duplicate = std::find_if(updatedWitnesses.begin(), updatedWitnesses.end(), [&](const TextOwnerWitness& existing) {
-                    return existing.x == witness.x && existing.y == witness.y && existing.expected == witness.expected;
-                });
-                if (duplicate == updatedWitnesses.end()) updatedWitnesses.push_back(witness);
+            std::unordered_set<UnderlyingKey, UnderlyingKeyHash> seen;
+            seen.reserve(clone.ownerWitnesses.size());
+            auto addWitness = [&](const TextOwnerWitness& witness) {
+                // Same-buffer scrolls must also distinguish the palette index.
+                if (seen.insert({ pixelKey(witness.x, witness.y), witness.expected }).second) {
+                    updatedWitnesses.push_back(witness);
+                }
             };
             for (const TextOwnerWitness& witness : clone.ownerWitnesses) {
                 const std::int64_t sourceX = static_cast<std::int64_t>(witness.x) + sourceRecord.ownerOffsetX;
@@ -622,18 +690,14 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
             }
         }
 
+        const auto area = static_cast<std::uint64_t>(copiedSource.width) * copiedSource.height;
+        clone.coverage.reserve(static_cast<std::size_t>(std::min<std::uint64_t>(area, sourceRecord.coverage.size())));
+        clone.pixels.reserve(static_cast<std::size_t>(std::min<std::uint64_t>(area, sourceRecord.pixels.size())));
         for (const auto& maskPixel : sourceRecord.coverage) {
-            if (maskPixel.x < sourceLeft || maskPixel.x >= sourceRight || maskPixel.y < sourceTop || maskPixel.y >= sourceBottom) continue;
-            const std::int64_t translatedX = static_cast<std::int64_t>(destinationX) + (maskPixel.x - sourceRect.x);
-            const std::int64_t translatedY = static_cast<std::int64_t>(destinationY) + (maskPixel.y - sourceRect.y);
-            if (translatedX < INT32_MIN || translatedX > INT32_MAX || translatedY < INT32_MIN || translatedY > INT32_MAX
-                || !contains(destinationBefore, static_cast<int>(translatedX), static_cast<int>(translatedY))) continue;
-            const int destX = static_cast<int>(translatedX);
-            const int destY = static_cast<int>(translatedY);
-            if (!contains(sourceSnapshot, maskPixel.x, maskPixel.y)
-                || pixelAt(sourceSnapshot, maskPixel.x, maskPixel.y) != maskPixel.expected
-                || !contains(destinationBefore, destX, destY)
-                || !contains(destinationAfter, destX, destY)) continue;
+            if (maskPixel.x < clipLeft || maskPixel.x >= clipRight || maskPixel.y < clipTop || maskPixel.y >= clipBottom) continue;
+            const int destX = static_cast<int>(maskPixel.x + shiftX);
+            const int destY = static_cast<int>(maskPixel.y + shiftY);
+            if (pixelAt(sourceSnapshot, maskPixel.x, maskPixel.y) != maskPixel.expected) continue;
             const bool skippedByTransparency = transparent && maskPixel.expected == transparentIndex;
             if (skippedByTransparency) {
                 if (pixelAt(destinationAfter, destX, destY) != pixelAt(destinationBefore, destX, destY)) continue;
@@ -643,15 +707,10 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
             clone.coverage.push_back({ destX, destY, pixelAt(destinationAfter, destX, destY) });
         }
         for (const auto& pixel : sourceRecord.pixels) {
-            if (pixel.x < sourceLeft || pixel.x >= sourceRight || pixel.y < sourceTop || pixel.y >= sourceBottom) continue;
-            const std::int64_t translatedX = static_cast<std::int64_t>(destinationX) + (pixel.x - sourceRect.x);
-            const std::int64_t translatedY = static_cast<std::int64_t>(destinationY) + (pixel.y - sourceRect.y);
-            if (translatedX < INT32_MIN || translatedX > INT32_MAX || translatedY < INT32_MIN || translatedY > INT32_MAX
-                || !contains(destinationBefore, static_cast<int>(translatedX), static_cast<int>(translatedY))) continue;
-            const int destX = static_cast<int>(translatedX);
-            const int destY = static_cast<int>(translatedY);
-            if (!contains(destinationBefore, destX, destY) || !contains(destinationAfter, destX, destY)) continue;
-            if (!contains(sourceSnapshot, pixel.x, pixel.y) || pixelAt(sourceSnapshot, pixel.x, pixel.y) != pixel.after) continue;
+            if (pixel.x < clipLeft || pixel.x >= clipRight || pixel.y < clipTop || pixel.y >= clipBottom) continue;
+            const int destX = static_cast<int>(pixel.x + shiftX);
+            const int destY = static_cast<int>(pixel.y + shiftY);
+            if (pixelAt(sourceSnapshot, pixel.x, pixel.y) != pixel.after) continue;
             if (transparent && pixel.after == transparentIndex) continue;
             const unsigned char beforeValue = pixelAt(destinationBefore, destX, destY);
             const unsigned char afterValue = pixelAt(destinationAfter, destX, destY);
@@ -685,23 +744,34 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
     // Retire only existing destination text cells covered by the blit. This
     // keeps full-frame image copies proportional to tracked text, not pixels.
     // Clones were already snapshotted above, so same-buffer scrolls are safe.
+    const std::int64_t writtenLeft = std::max({ static_cast<std::int64_t>(destinationX), destinationLeft,
+        static_cast<std::int64_t>(destinationAfter.originX), transparent ? static_cast<std::int64_t>(sourceSnapshot.originX) + shiftX : INT64_MIN });
+    const std::int64_t writtenTop = std::max({ static_cast<std::int64_t>(destinationY), destinationTop,
+        static_cast<std::int64_t>(destinationAfter.originY), transparent ? static_cast<std::int64_t>(sourceSnapshot.originY) + shiftY : INT64_MIN });
+    const std::int64_t writtenRight = std::min({ static_cast<std::int64_t>(destinationX) + sourceRect.width, destinationRight,
+        static_cast<std::int64_t>(destinationAfter.originX) + destinationAfter.width,
+        transparent ? static_cast<std::int64_t>(sourceSnapshot.originX) + sourceSnapshot.width + shiftX : INT64_MAX });
+    const std::int64_t writtenBottom = std::min({ static_cast<std::int64_t>(destinationY) + sourceRect.height, destinationBottom,
+        static_cast<std::int64_t>(destinationAfter.originY) + destinationAfter.height,
+        transparent ? static_cast<std::int64_t>(sourceSnapshot.originY) + sourceSnapshot.height + shiftY : INT64_MAX });
     for (auto recordIt = records_.begin(); recordIt != records_.end();) {
         if (recordIt->buffer != destination || intersection(recordIt->bounds, copiedDestination).width <= 0) {
             ++recordIt;
             continue;
         }
+        const auto& bounds = recordIt->bounds;
+        if (!transparent && bounds.x >= writtenLeft && bounds.y >= writtenTop
+            && static_cast<std::int64_t>(bounds.x) + bounds.width <= writtenRight
+            && static_cast<std::int64_t>(bounds.y) + bounds.height <= writtenBottom
+            && !(traceEnabled() && isTraceTarget(recordIt->run))) {
+            recordIt = records_.erase(recordIt);
+            continue;
+        }
         auto wasWritten = [&](int x, int y) {
-            const std::int64_t offsetX = static_cast<std::int64_t>(x) - destinationX;
-            const std::int64_t offsetY = static_cast<std::int64_t>(y) - destinationY;
-            if (offsetX < 0 || offsetY < 0 || offsetX >= sourceRect.width || offsetY >= sourceRect.height
-                || !contains(destinationBefore, x, y) || !contains(destinationAfter, x, y)) return false;
+            if (x < writtenLeft || x >= writtenRight || y < writtenTop || y >= writtenBottom) return false;
             if (!transparent) return true;
-            const std::int64_t sourcePixelX = static_cast<std::int64_t>(sourceRect.x) + offsetX;
-            const std::int64_t sourcePixelY = static_cast<std::int64_t>(sourceRect.y) + offsetY;
-            if (sourcePixelX < INT32_MIN || sourcePixelX > INT32_MAX || sourcePixelY < INT32_MIN || sourcePixelY > INT32_MAX) return false;
-            const int sx = static_cast<int>(sourcePixelX);
-            const int sy = static_cast<int>(sourcePixelY);
-            return contains(sourceSnapshot, sx, sy) && pixelAt(sourceSnapshot, sx, sy) != transparentIndex;
+            return pixelAt(sourceSnapshot, static_cast<int>(static_cast<std::int64_t>(x) - shiftX),
+                static_cast<int>(static_cast<std::int64_t>(y) - shiftY)) != transparentIndex;
         };
         const bool traceRelevant = traceEnabled() && isTraceTarget(recordIt->run);
         const std::size_t oldCoverageCount = recordIt->coverage.size();
@@ -725,6 +795,7 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
         if (mask.empty()) recordIt = records_.erase(recordIt);
         else ++recordIt;
     }
+    std::vector<unsigned char> occupied;
     for (auto& clone : copies) {
         // A cursor save-under/restore copies a text run back in pieces. Joining a
         // piece to the run it came from keeps the count of records (and the
@@ -741,21 +812,9 @@ void TextLayer::copy(TextBufferId source, TextBufferId destination, bool destina
             records_.push_back(std::move(clone));
             continue;
         }
-        std::unordered_set<std::uint64_t> have;
-        for (const auto& pixel : same->coverage) have.insert(pixelKey(pixel.x, pixel.y));
-        for (const auto& pixel : clone.coverage) {
-            if (have.insert(pixelKey(pixel.x, pixel.y)).second) same->coverage.push_back(pixel);
-        }
-        have.clear();
-        for (const auto& pixel : same->pixels) have.insert(pixelKey(pixel.x, pixel.y));
-        for (const auto& pixel : clone.pixels) {
-            if (have.insert(pixelKey(pixel.x, pixel.y)).second) same->pixels.push_back(pixel);
-        }
-        have.clear();
-        for (const auto& witness : same->ownerWitnesses) have.insert(pixelKey(witness.x, witness.y));
-        for (const auto& witness : clone.ownerWitnesses) {
-            if (have.insert(pixelKey(witness.x, witness.y)).second) same->ownerWitnesses.push_back(witness);
-        }
+        appendNewCells(same->coverage, clone.coverage, occupied);
+        appendNewCells(same->pixels, clone.pixels, occupied);
+        appendNewCells(same->ownerWitnesses, clone.ownerWitnesses, occupied);
         same->bounds = coverageBounds(same->coverage);
     }
     trim();
@@ -843,7 +902,7 @@ std::vector<TextRestorePixel> TextLayer::restorationPixels(TextBufferId buffer,
 
 std::vector<TextRestorePixel> TextLayer::restorationPixels(TextBufferId buffer,
     TextPixels current, const std::vector<TextValidationPixels>& ownerPixels,
-    bool includeOrphans, bool sharpEligibleOnly)
+    bool includeOrphans, bool sharpEligibleOnly, bool collectPixels)
 {
     std::vector<TextRestorePixel> result;
     if (buffer == 0 || !validPixels(current)) return result;
@@ -926,7 +985,7 @@ std::vector<TextRestorePixel> TextLayer::restorationPixels(TextBufferId buffer,
             recordIt = records_.erase(recordIt);
             continue;
         }
-        if (!sharpEligibleOnly || recordIt->run.sharpEligible) {
+        if (collectPixels && (!sharpEligibleOnly || recordIt->run.sharpEligible)) {
             for (const auto& pixel : pixels) {
                 result.push_back({ pixel.x, pixel.y, pixel.before, recordIt->ownerWindow, recordIt->ownerGeneration });
             }

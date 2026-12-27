@@ -19,6 +19,7 @@
 #include "game.h"
 #include "interface.h"
 #include "memory.h"
+#include "map.h"
 #include "mouse.h"
 #include "movie.h"
 #include "rgba_background_cursor.h"
@@ -858,6 +859,10 @@ static void renderPresentBody()
                 scene_renderer::perfCpuMark("draw");
                 scene_renderer::perfMark("scene");
                 scene_renderer::perfLoadMark("first_frame");
+                if (scene_renderer::perfLoadIdentityPending()) {
+                    scene_renderer::perfLoadIdentity(gMapHeader.name, static_cast<int>(gElevation),
+                        devtools::sceneStartupReady(), scene::loadIdentityReady(), mapIsTransitioning());
+                }
                 if (glow) scene_renderer::compositeGlow();
                 scene_renderer::perfMark("glow");
                 scene_renderer::perfCpuMark("glow");

@@ -117,11 +117,8 @@ struct StaticObjectSnapshot {
     bool clipEnabled;
 };
 
-// True when the card built for `key` still answers this snapshot. The caller
-// then appends it (appendStaticObjectCard) instead of building the frame.
-bool staticObjectCardFresh(const void* key, const StaticObjectSnapshot& snapshot);
-// Appends the cached card for `key` with this frame's pick id.
-void appendStaticObjectCard(const void* key, int pickId);
+// Append on a cache hit using the current pick id and vertex offset.
+bool tryAppendStaticObjectCard(const void* key, const StaticObjectSnapshot& snapshot, int pickId);
 // Builds the card for `key` from the frame and stores it under the snapshot.
 bool addStaticObjectCached(const void* key, const StaticObjectSnapshot& snapshot,
     const StaticObjectFrame& frame, std::string* error);

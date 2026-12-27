@@ -43,6 +43,7 @@
 #include "scripts.h"
 #include "scene/dialogue_backdrop.h"
 #include "scene/dialogue_layout.h"
+#include "scene/dialogue_pacing.h"
 #include "scene/scene_view.h"
 #include "scene/text_capture.h"
 #include "settings.h"
@@ -2100,15 +2101,19 @@ int gameDialogProcessUI()
     int pageIndex = 0;
     int pageOffsets[10];
     pageOffsets[0] = 0;
+    scene::DialoguePacing pacing;
     for (;;) {
         sharedFpsLimiter.mark();
 
-        int keyCode = inputGetInput();
+        const bool split = scene::dialogueMaySplitPacing(
+            dialogMode == GAME_DIALOG_MODE_TALK && dialogSwitchMode == GAME_DIALOG_MODE_NONE);
+        int keyCode = inputPollEvents(pacing.tick(getTicks(), split));
 
         convertMouseWheelToArrowKey(&keyCode);
 
         if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
             showQuitConfirmationDialog();
+            pacing.reset();
         }
 
         if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
@@ -2125,6 +2130,7 @@ int gameDialogProcessUI()
 
                 GameMode::exitGameModeQuietly(GameMode::kSpecial);
 
+                pacing.reset();
                 barterProcessUI(gameDialogWindow, gGameDialogSpeaker, gameDialogPlayerTableObj, gameDialogBartererTableObj, gameDialogBarterModifier);
                 gameDialogBarterCleanupTables();
 
@@ -2144,6 +2150,7 @@ int gameDialogProcessUI()
                 continue;
             } else if (dialogSwitchMode == GAME_DIALOG_MODE_PARTY_CONTROL_ACTIVE) {
                 dialogMode = GAME_DIALOG_MODE_PARTY_CONTROL;
+                pacing.reset();
                 partyMemberControlWindowHandleEvents();
                 partyMemberControlWindowFree();
 
@@ -2154,6 +2161,7 @@ int gameDialogProcessUI()
                 continue;
             } else if (dialogSwitchMode == GAME_DIALOG_MODE_PARTY_CUSTOMIZATION_ACTIVE) {
                 dialogMode = GAME_DIALOG_MODE_PARTY_CUSTOMIZATION;
+                pacing.reset();
                 partyMemberCustomizationWindowHandleEvents();
                 partyMemberCustomizationWindowFree();
 
@@ -2228,7 +2236,9 @@ int gameDialogProcessUI()
                     pageOffsets[0] = 0;
                     _gdReplyTooBig = 0;
 
-                    if (_gdProcessChoice(optionIndex) == -1) {
+                    const int choiceResult = _gdProcessChoice(optionIndex);
+                    pacing.reset();
+                    if (choiceResult == -1) {
                         break;
                     }
 
@@ -2245,7 +2255,13 @@ int gameDialogProcessUI()
         }
 
         renderPresent();
-        sharedFpsLimiter.throttle();
+        if (split && scene::dialogueMaySplitPacing(
+                dialogMode == GAME_DIALOG_MODE_TALK && dialogSwitchMode == GAME_DIALOG_MODE_NONE)) {
+            sharedFpsLimiter.throttle(settings.scene3d.fps_limit);
+        } else {
+            pacing.reset();
+            sharedFpsLimiter.throttle();
+        }
     }
 
     _gdReenterLevel -= 1;

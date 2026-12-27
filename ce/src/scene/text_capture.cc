@@ -12,8 +12,9 @@
 #include <string>
 #include <utility>
 
-#include "../text_font.h"
 #include "../color.h"
+#include "../draw.h"
+#include "../text_font.h"
 
 #ifdef min
 #undef min
@@ -194,13 +195,24 @@ PixelSnapshot snapshot(const BufferRange& range, scene::TextRect rect)
     return result;
 }
 
+bool touchesText(const scene::TextRecord& record, scene::TextBufferId buffer, scene::TextRect rect)
+{
+    const auto& box = record.bounds;
+    return record.buffer == buffer && box.width > 0 && box.height > 0
+        && rect.width > 0 && rect.height > 0
+        && box.x < static_cast<std::int64_t>(rect.x) + rect.width
+        && rect.x < static_cast<std::int64_t>(box.x) + box.width
+        && box.y < static_cast<std::int64_t>(rect.y) + rect.height
+        && rect.y < static_cast<std::int64_t>(box.y) + box.height;
+}
+
 bool hasTrackedCoverage(scene::TextBufferId buffer, scene::TextRect rect)
 {
     const std::int64_t right = static_cast<std::int64_t>(rect.x) + rect.width;
     const std::int64_t bottom = static_cast<std::int64_t>(rect.y) + rect.height;
     if (rect.width <= 0 || rect.height <= 0) return false;
     for (const auto& record : layer().records()) {
-        if (record.buffer != buffer) continue;
+        if (!touchesText(record, buffer, rect)) continue;
         for (const auto& pixel : record.coverage) {
             if (pixel.x >= rect.x && pixel.y >= rect.y && pixel.x < right && pixel.y < bottom) return true;
         }
@@ -527,6 +539,16 @@ void textCaptureUnregisterExternalBuffer(void* buffer)
     }
 }
 
+void textCaptureForgetClearedBuffer(const unsigned char* buffer, int width, int height, int pitch)
+{
+    std::lock_guard<std::recursive_mutex> lock(captureMutex());
+    const BufferRange* range = findRange(buffer);
+    if (range != nullptr && range->base == reinterpret_cast<std::uintptr_t>(buffer)
+        && range->width == width && range->height == height && range->pitch == pitch) {
+        layer().eraseBuffer(range->id);
+    }
+}
+
 void textCaptureEraseTextRuns(unsigned char* buffer, const char* prefix)
 {
     if (buffer == nullptr || prefix == nullptr || *prefix == '\0') return;
@@ -534,7 +556,7 @@ void textCaptureEraseTextRuns(unsigned char* buffer, const char* prefix)
     BufferRange* range = findRange(buffer);
     if (range == nullptr || range->pitch <= 0) return;
     const std::string runPrefix(prefix);
-    const std::vector<scene::TextRecord> records = layer().records();
+    const auto& records = layer().records();
     for (const scene::TextRecord& record : records) {
         if (record.buffer != range->id || record.run.text.compare(0, runPrefix.size(), runPrefix) != 0) continue;
         for (const scene::TextPixelRecord& pixel : record.pixels) {
@@ -691,7 +713,7 @@ void textCaptureDrawText(unsigned char* buffer, const char* string, int length, 
 
 namespace {
 
-std::vector<TextOwnerCopySnapshot> textCaptureCopyOwnerPixels(scene::TextBufferId source)
+std::vector<TextOwnerCopySnapshot> textCaptureCopyOwnerPixels(scene::TextBufferId source, scene::TextRect rect)
 {
     struct RequiredOwner {
         int window;
@@ -703,7 +725,9 @@ std::vector<TextOwnerCopySnapshot> textCaptureCopyOwnerPixels(scene::TextBufferI
     };
     std::vector<RequiredOwner> requiredOwners;
     for (const scene::TextRecord& record : layer().records()) {
-        if (record.buffer != source) continue;
+        // Validate the entire run, including witnesses outside the blit,
+        // but only for runs that TextLayer::copy will actually visit.
+        if (!touchesText(record, source, rect)) continue;
         const int window = record.ownerWitnessGeneration != 0 ? record.ownerWitnessWindow : record.ownerWindow;
         const scene::TextBufferId generation = record.ownerWitnessGeneration != 0
             ? record.ownerWitnessGeneration : record.ownerGeneration;
@@ -802,50 +826,59 @@ void textCaptureCopy(const unsigned char* source, int width, int height, int sou
         return;
     }
 
+    const scene::TextRect sourceRect { sourceX, sourceY, width, height };
+    const scene::TextRect destinationRect { destinationX, destinationY, width, height };
     bool hasSourceText = false;
     bool hasDestinationText = false;
     for (const auto& record : layer().records()) {
-        const std::int64_t sourceRight = static_cast<std::int64_t>(sourceX) + width;
-        const std::int64_t sourceBottom = static_cast<std::int64_t>(sourceY) + height;
-        const std::int64_t destinationRight = static_cast<std::int64_t>(destinationX) + width;
-        const std::int64_t destinationBottom = static_cast<std::int64_t>(destinationY) + height;
-        if (record.buffer == sourceRange->id
-            && record.bounds.x < sourceRight && sourceX < static_cast<std::int64_t>(record.bounds.x) + record.bounds.width
-            && record.bounds.y < sourceBottom && sourceY < static_cast<std::int64_t>(record.bounds.y) + record.bounds.height) {
-            hasSourceText = true;
-        }
-        if (record.buffer == destinationRange->id
-            && record.bounds.x < destinationRight && destinationX < static_cast<std::int64_t>(record.bounds.x) + record.bounds.width
-            && record.bounds.y < destinationBottom && destinationY < static_cast<std::int64_t>(record.bounds.y) + record.bounds.height) {
-            hasDestinationText = true;
-        }
+        hasSourceText = hasSourceText || touchesText(record, sourceRange->id, sourceRect);
+        hasDestinationText = hasDestinationText || touchesText(record, destinationRange->id, destinationRect);
         if (hasSourceText && hasDestinationText) break;
     }
-    if (!hasSourceText && !hasDestinationText) {
+    if (!hasSourceText && (!hasDestinationText || !transparent)) {
         copyProc(destination, destinationPitch, source, sourcePitch, width, height);
+        if (hasDestinationText) layer().overwrite(destinationRange->id, destinationRect);
         return;
     }
 
-    const scene::TextRect sourceRect { sourceX, sourceY, width, height };
-    const scene::TextRect destinationRect { destinationX, destinationY, width, height };
-    PixelSnapshot sourceSnapshot = snapshot(*sourceRange, sourceRect);
     if (!hasSourceText) {
+        const PixelSnapshot sourceSnapshot = snapshot(*sourceRange, sourceRect);
         copyProc(destination, destinationPitch, source, sourcePitch, width, height);
         layer().overwrite(destinationRange->id, destinationRect, sourceSnapshot.view, transparent, 0);
         return;
     }
-    PixelSnapshot destinationBefore = snapshot(*destinationRange, destinationRect);
-    const auto ownerSnapshots = textCaptureCopyOwnerPixels(sourceRange->id);
+
+    // srcCopy only writes the destination. With disjoint registered buffers
+    // the source survives the blit and an opaque copy needs no old target pixels.
+    const bool disjoint = sourceRange->base <= destinationRange->base
+        ? sourceRange->size <= destinationRange->base - sourceRange->base
+        : destinationRange->size <= sourceRange->base - destinationRange->base;
+    const bool borrow = !transparent && copyProc == srcCopy && disjoint;
+    PixelSnapshot sourceSnapshot;
+    PixelSnapshot destinationBefore;
+    if (!borrow) {
+        sourceSnapshot = snapshot(*sourceRange, sourceRect);
+        destinationBefore = snapshot(*destinationRange, destinationRect);
+    }
+    const auto ownerSnapshots = textCaptureCopyOwnerPixels(sourceRange->id, sourceRect);
     std::vector<scene::TextValidationPixels> ownerPixels;
     ownerPixels.reserve(ownerSnapshots.size());
     for (const TextOwnerCopySnapshot& owner : ownerSnapshots) {
         ownerPixels.push_back({ owner.buffer, owner.snapshot.view });
     }
     copyProc(destination, destinationPitch, source, sourcePitch, width, height);
-    PixelSnapshot destinationAfter = snapshot(*destinationRange, destinationRect);
+    PixelSnapshot destinationAfter;
+    if (!borrow) destinationAfter = snapshot(*destinationRange, destinationRect);
+    const auto sourceView = borrow
+        ? scene::TextPixels { source, width, height, sourcePitch, sourceX, sourceY }
+        : sourceSnapshot.view;
+    const auto afterView = borrow
+        ? scene::TextPixels { destination, width, height, destinationPitch, destinationX, destinationY }
+        : destinationAfter.view;
+    const scene::TextPixels beforeView = borrow ? afterView : destinationBefore.view;
     layer().copy(sourceRange->id, destinationRange->id, destinationRange->orphan,
         sourceRect, destinationX, destinationY, transparent, 0,
-        sourceSnapshot.view, destinationBefore.view, destinationAfter.view,
+        sourceView, beforeView, afterView,
         destinationRange->ownerWindow,
         destinationRange->ownerWindow >= 0 ? destinationRange->id : 0,
         ownerPixels);
@@ -865,21 +898,40 @@ const std::vector<TextRecord> textCaptureRecords(TextBufferId buffer)
 
 const std::vector<TextRecord> textCaptureSharpRecords(TextBufferId buffer)
 {
-    std::vector<TextRecord> result = textCaptureRecords(buffer);
-    result.erase(std::remove_if(result.begin(), result.end(), [](const TextRecord& record) {
-        return !record.run.sharpEligible;
-    }), result.end());
+    std::lock_guard<std::recursive_mutex> lock(captureMutex());
+    std::vector<TextRecord> result;
+    for (const auto& record : layer().records()) {
+        if (record.buffer == buffer && !record.orphan && record.run.sharpEligible) result.push_back(record);
+    }
     return result;
 }
 
 namespace {
 
-std::vector<TextRestorePixel> textCaptureRestorationFor(TextBufferId buffer, bool sharpEligibleOnly)
+// A present validates the screen, then asks for one mask per run on that
+// same screen. Keep only the address, never an iterator or an old lifetime.
+// Both callers hold captureMutex throughout the lookup and use of the range.
+const BufferRange* rangeForGeneration(TextBufferId id)
+{
+    static std::uintptr_t recent = 0;
+    auto& buffers = ranges();
+    auto it = buffers.find(recent);
+    if (it != buffers.end() && it->second.id == id) return &it->second;
+    for (const auto& entry : buffers) {
+        if (entry.second.id == id) {
+            recent = entry.first;
+            return &entry.second;
+        }
+    }
+    return nullptr;
+}
+
+std::vector<TextRestorePixel> textCaptureRestorationFor(TextBufferId buffer, bool sharpEligibleOnly, bool collectPixels = true)
 {
     std::lock_guard<std::recursive_mutex> lock(captureMutex());
-    for (const auto& item : ranges()) {
-        const BufferRange& range = item.second;
-        if (range.id != buffer || range.orphan || range.pitch <= 0) continue;
+    if (const BufferRange* found = rangeForGeneration(buffer)) {
+        const BufferRange& range = *found;
+        if (range.orphan || range.pitch <= 0) return {};
         const auto* pixels = reinterpret_cast<const unsigned char*>(range.base);
         std::vector<std::pair<int, scene::TextBufferId>> requiredOwners;
         for (const scene::TextRecord& record : layer().records()) {
@@ -911,7 +963,7 @@ std::vector<TextRestorePixel> textCaptureRestorationFor(TextBufferId buffer, boo
                 owner->width, owner->height, owner->pitch } });
         }
         return layer().restorationPixels(buffer, { pixels, range.width, range.height, range.pitch },
-            ownerPixels, false, sharpEligibleOnly);
+            ownerPixels, false, sharpEligibleOnly, collectPixels);
     }
     return {};
 }
@@ -928,6 +980,13 @@ std::vector<TextRestorePixel> textCaptureSharpRestoration(TextBufferId buffer)
     return textCaptureRestorationFor(buffer, true);
 }
 
+std::vector<TextRecord> textCaptureValidatedSharpRecords(TextBufferId buffer)
+{
+    std::lock_guard<std::recursive_mutex> lock(captureMutex());
+    textCaptureRestorationFor(buffer, true, false);
+    return textCaptureSharpRecords(buffer);
+}
+
 bool textCaptureVisibilityMask(const TextRecord& record, int width, int height, TextVisibilityMask* mask)
 {
     if (mask == nullptr || width <= 0 || height <= 0) return false;
@@ -935,13 +994,7 @@ bool textCaptureVisibilityMask(const TextRecord& record, int width, int height, 
     mask->pixels.clear();
 
     std::lock_guard<std::recursive_mutex> lock(captureMutex());
-    BufferRange* recordRange = nullptr;
-    for (auto& item : ranges()) {
-        if (item.second.id == record.buffer) {
-            recordRange = &item.second;
-            break;
-        }
-    }
+    const BufferRange* recordRange = rangeForGeneration(record.buffer);
     if (recordRange == nullptr || recordRange->orphan || recordRange->pitch <= 0) return true;
 
     TextRect drawBounds = record.bounds;
@@ -975,9 +1028,17 @@ bool textCaptureVisibilityMask(const TextRecord& record, int width, int height, 
     auto clearMask = [&]() { std::fill(mask->pixels.begin(), mask->pixels.end(), 0); };
 
     const unsigned char* current = reinterpret_cast<const unsigned char*>(recordRange->base);
+    const bool logicalLine = record.ownerWindow >= 0 && record.run.sharpEligible && record.run.font == 101;
+    bool hasCurrentCoverage = false;
     for (const TextPixelCoverage& pixel : record.coverage) {
         if (pixel.x < left || pixel.y < top || pixel.x >= right || pixel.y >= bottom) continue;
         if (current[static_cast<std::size_t>(pixel.y) * recordRange->pitch + pixel.x] == pixel.expected) {
+            // A sharp owner replaces the entire visible line box below.
+            // One live cell is sufficient to validate it.
+            if (logicalLine) {
+                hasCurrentCoverage = true;
+                break;
+            }
             mask->pixels[static_cast<std::size_t>(pixel.y - mask->bounds.y) * mask->bounds.width
                 + pixel.x - mask->bounds.x] = 1;
         }
@@ -1000,36 +1061,29 @@ bool textCaptureVisibilityMask(const TextRecord& record, int width, int height, 
             return true;
         }
 
-        if (record.run.sharpEligible && record.run.font == 101) {
+        if (logicalLine) {
+            if (!hasCurrentCoverage) return true;
             // Permit the modern glyph's full logical line box. The window and
             // later-window/cursor checks below still provide the actual clip.
             const int visibleLeft = std::max(mask->bounds.x, owner.x);
             const int visibleTop = std::max(mask->bounds.y, owner.y);
             const int visibleRight = std::min(mask->bounds.x + mask->bounds.width, owner.x + owner.width);
             const int visibleBottom = std::min(mask->bounds.y + mask->bounds.height, owner.y + owner.height);
+            if (visibleRight <= visibleLeft || visibleBottom <= visibleTop) return true;
             for (int y = visibleTop; y < visibleBottom; ++y) {
                 std::fill(mask->pixels.begin() + static_cast<std::size_t>(y - mask->bounds.y) * mask->bounds.width + visibleLeft - mask->bounds.x,
                     mask->pixels.begin() + static_cast<std::size_t>(y - mask->bounds.y) * mask->bounds.width + visibleRight - mask->bounds.x, 1);
             }
-            bool hasCurrentCoverage = false;
+        } else {
             for (const TextPixelCoverage& pixel : record.coverage) {
-                if (pixel.x < left || pixel.y < top || pixel.x >= right || pixel.y >= bottom) continue;
-                if (current[static_cast<std::size_t>(pixel.y) * recordRange->pitch + pixel.x] == pixel.expected) {
-                    hasCurrentCoverage = true;
-                    break;
-                }
-            }
-            if (!hasCurrentCoverage) clearMask();
-        }
-
-        for (const TextPixelCoverage& pixel : record.coverage) {
-            if (pixel.x < owner.x || pixel.x >= owner.x + owner.width
-                || pixel.y < owner.y || pixel.y >= owner.y + owner.height) {
-                if (pixel.x >= mask->bounds.x && pixel.y >= mask->bounds.y
-                    && pixel.x < mask->bounds.x + mask->bounds.width
-                    && pixel.y < mask->bounds.y + mask->bounds.height) {
-                    mask->pixels[static_cast<std::size_t>(pixel.y - mask->bounds.y) * mask->bounds.width
-                        + pixel.x - mask->bounds.x] = 0;
+                if (pixel.x < owner.x || pixel.x >= owner.x + owner.width
+                    || pixel.y < owner.y || pixel.y >= owner.y + owner.height) {
+                    if (pixel.x >= mask->bounds.x && pixel.y >= mask->bounds.y
+                        && pixel.x < mask->bounds.x + mask->bounds.width
+                        && pixel.y < mask->bounds.y + mask->bounds.height) {
+                        mask->pixels[static_cast<std::size_t>(pixel.y - mask->bounds.y) * mask->bounds.width
+                            + pixel.x - mask->bounds.x] = 0;
+                    }
                 }
             }
         }

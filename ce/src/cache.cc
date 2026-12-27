@@ -1,4 +1,5 @@
 #include "cache.h"
+#include "cache_invalidation.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -10,7 +11,6 @@
 
 #include "debug.h"
 #include "memory.h"
-#include "sound.h"
 
 namespace fallout {
 
@@ -56,6 +56,7 @@ bool cacheInit(Cache* cache, CacheSizeProc* sizeProc, CacheReadProc* readProc, C
     cache->entriesLength = 0;
     cache->entriesCapacity = CACHE_ENTRIES_INITIAL_CAPACITY;
     cache->hits = 0;
+    cache->activeLoads = 0;
     cache->entries = (CacheEntry**)internal_malloc(sizeof(*cache->entries) * cache->entriesCapacity);
     cache->sizeProc = sizeProc;
     cache->readProc = readProc;
@@ -141,14 +142,18 @@ bool cacheLock(Cache* cache, int key, void** data, CacheEntry** cacheEntryPtr)
         if (cache->entriesLength >= INT_MAX) {
             return false;
         }
+        ++cache->activeLoads;
     }
+    CacheLoadScope active(cache);
 
     // A miss: the size and read procs open and decode the file themselves and
     // touch nothing the lock guards, so they run outside it and a warm thread
     // pool spreads the reads (172). The block lands below, under the lock,
     // with a double check against another thread locking the same key.
     int size = 0;
-    if (cache->sizeProc(key, &size) != 0) {
+    int sizeResult;
+    { CacheSizeScope phase; sizeResult = cache->sizeProc(key, &size); }
+    if (sizeResult != 0) {
         return false;
     }
     if (size <= 0) {
@@ -191,6 +196,7 @@ bool cacheLock(Cache* cache, int key, void** data, CacheEntry** cacheEntryPtr)
             return false;
         }
 
+        const int entriesBeforeEviction = cache->entriesLength;
         CacheEntry* cacheEntry = (CacheEntry*)internal_malloc(sizeof(*cacheEntry));
         if (cacheEntry == nullptr || !cacheEntryInit(cacheEntry)) {
             if (cacheEntry != nullptr) internal_free(cacheEntry);
@@ -246,6 +252,11 @@ bool cacheLock(Cache* cache, int key, void** data, CacheEntry** cacheEntryPtr)
             cacheEntry->size = size;
             cacheEntry->key = key;
 
+            // Eviction shifts the sorted table while this lock is held.
+            if (cache->entriesLength != entriesBeforeEviction
+                && cacheFindIndexForKey(cache, key, &index) != 3) {
+                break;
+            }
             if (!cacheInsertEntryAtIndex(cache, cacheEntry, index)) {
                 break;
             }
@@ -309,6 +320,11 @@ bool cacheFlush(Cache* cache)
 
     std::lock_guard<std::mutex> guard(cache->mutex);
     return cacheFlushLocked(cache);
+}
+
+bool cacheFlushMatching(Cache* cache, int (*matches)(int, const void*), const void* context, bool* usedFull)
+{
+    return cacheFlushMatchingImpl<cacheFlushLocked, cacheSweep>(cache, matches, context, usedFull);
 }
 
 // The flush body, for callers already holding the cache's mutex (the insert

@@ -444,6 +444,26 @@ set(FALLOUT_PLATFORM_SOURCES
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(composite_pairs_tests "tests/composite_pairs/composite_pairs_test.cc")
+    target_include_directories(composite_pairs_tests PRIVATE "src/scene_renderer")
+    add_test(NAME composite_pairs_tests COMMAND composite_pairs_tests)
+    find_package(Threads REQUIRED)
+    add_executable(db_progress_tests "tests/db_progress/db_progress_test.cc")
+    target_include_directories(db_progress_tests PRIVATE "src")
+    target_link_libraries(db_progress_tests PRIVATE Threads::Threads)
+    add_test(NAME db_progress_tests COMMAND db_progress_tests)
+    set_tests_properties(db_progress_tests PROPERTIES TIMEOUT 20)
+
+    add_executable(cache_order_tests
+        "src/cache.cc"
+        "src/heap.cc"
+        "tests/cache_order/cache_order_test.cc"
+    )
+    target_link_libraries(cache_order_tests PRIVATE Threads::Threads)
+    target_include_directories(cache_order_tests PRIVATE "src")
+    add_test(NAME cache_order_tests COMMAND cache_order_tests)
+    set_tests_properties(cache_order_tests PROPERTIES TIMEOUT 20)
+
     add_executable(camera_turn_tests
         "tests/camera_turn/camera_turn_test.cc"
     )
@@ -547,6 +567,9 @@ if(BUILD_TESTING)
     add_subdirectory(tests/clean_edges_boundary_mask)
     add_subdirectory(tests/effect_emission)
     add_subdirectory(tests/muzzle_mask)
+    add_executable(proto_list_cache_tests "tests/proto_list_cache_test.cc")
+    target_include_directories(proto_list_cache_tests PRIVATE "src")
+    add_test(NAME proto_list_cache_tests COMMAND proto_list_cache_tests)
     add_subdirectory(tests/sun)
     add_subdirectory(tests/band_span)
     add_subdirectory(tests/floor_contact)
@@ -746,6 +769,12 @@ endif()
 
 
 if(BUILD_TESTING)
+    add_executable(sfall_alias_concurrency_tests "src/sfall_filesystem.cc" "tests/sfall_alias_concurrency/sfall_alias_concurrency_test.cc")
+    target_include_directories(sfall_alias_concurrency_tests PRIVATE "src" ${ZLIB_INCLUDE_DIRS})
+    target_link_libraries(sfall_alias_concurrency_tests PRIVATE Threads::Threads)
+    add_test(NAME sfall_alias_concurrency_tests COMMAND sfall_alias_concurrency_tests)
+    set_tests_properties(sfall_alias_concurrency_tests PROPERTIES TIMEOUT 20)
+
     add_subdirectory(tests/settings_3d)
 
     add_executable(sfall_perks_tests

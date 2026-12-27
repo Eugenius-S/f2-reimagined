@@ -1,11 +1,25 @@
 #ifndef FALLOUT_SCENE_SCENE_LIGHTS_H
 #define FALLOUT_SCENE_SCENE_LIGHTS_H
 
+#include <vector>
+
 #include "sun.h"
+#include "../light.h"
 
 namespace fallout {
 struct Object;
+class ProtoId;
 namespace scene {
+
+// pointLights clamps to 1 before tinting. Cloud cover can lower the
+// ambient at individual fragments even when the map reports full light.
+constexpr bool localLightFieldNeeded(int ambient, bool cloudShadows)
+{
+    return ambient < LIGHT_INTENSITY_MAX || cloudShadows;
+}
+
+// Main-thread prefetch for the engine's wall-light spread.
+void warmMissingWallProtos(const std::vector<ProtoId>& wallPids);
 
 // The game's light into the scene, each frame: the ambient level and every
 // light-carrying object on the current elevation as a point light. It shines

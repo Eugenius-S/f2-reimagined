@@ -2,6 +2,8 @@
 
 #include "gl_api.h"
 #include "scene_internal.h"
+#include "static_scene.h"
+#include "../scene/scene_lights.h"
 
 namespace fallout {
 namespace scene_renderer {
@@ -198,6 +200,21 @@ out vec4 outColor;
 // elsewhere. Only read when the glow renders the scene into its own
 // framebuffer; with none bound the value is dropped.
 layout(location = 1) out vec4 outEmissive;
+#ifdef FAST_BAKED_FLOOR
+#define uGroupBake 0
+#define uTextured 1
+#define uCloseupFilter 0
+#define uPick 0
+#define uTranslucent 0
+#define uShadowPass 0
+#define uGroundBakeMode 2
+#define uLightMode 1
+#define uShadowDebug 0
+#define uRoofClip vec2(0.0)
+#define uEgg 0
+#define uEggPass 0
+#endif
+
 // The hex (column, row) under GL point w, between hex centers. The hex grid's
 // odd columns sit half a step lower; their average place is close enough for light.
 vec2 hexAt(vec3 w) {
@@ -929,17 +946,24 @@ void main() {
             // _dark_trans_buf_to_buf: the engine darkens a texel by its light in
             // 128 steps, on its 5-bit colour rounded down (setIntensityTableColor).
             vec4 lit;
+#ifdef FAST_BAKED_FLOOR
+            bool bakedHere = true;
+#else
             bool bakedHere = uGroundBakeMode == 2 && floorReceiverCoverage() == 0.0;
+#endif
             if (bakedHere) {
                 // The floor tiles (157): the light and shadow baked this frame
                 // at half resolution, alpha already darkened.
                 vec2 bakeUv = (gl_FragCoord.xy - uViewport.xy) / uViewport.zw;
                 vec4 baked = texture(uGroundBakeMap, bakeUv);
                 lit = vec4(baked.rgb, baked.a);
-            } else {
+            }
+#ifndef FAST_BAKED_FLOOR
+            else {
                 lit = fullBright ? vec4(1.0) : sceneLighting();
                 if (!effectCore) lit.a = shadowDarken(lit.a);
             }
+#endif
             if (uShadowDebug == 2) {
                 // The face test itself: white where the sun hits the face and
                 // the map is read, black where the face takes the flat
@@ -1089,6 +1113,86 @@ void main() {
 )";
 
 } // namespace
+
+namespace {
+unsigned int gFastFloorProgram = 0;
+struct FastFloorLocations {
+    int mvp, texture, cutoff, clip, planes[4], viewport, bake, moonStrength, moonDirection;
+} gFastFloor;
+
+void createFastFloorShader()
+{
+    // Share scene calculations for palette, emission and depth.
+    std::string fragment = kSceneFragmentShader;
+    fragment.insert(fragment.find('\n') + 1, "#define FAST_BAKED_FLOOR\n");
+    const unsigned int vs = compileShader(0x8B31, kSceneVertexShader);
+    const unsigned int fs = compileShader(0x8B30, fragment.c_str());
+    if (vs == 0 || fs == 0) {
+        if (vs) glDeleteShader(vs);
+        if (fs) glDeleteShader(fs);
+        return;
+    }
+    unsigned int program = glCreateProgram();
+    glAttachShader(program, vs);
+    glAttachShader(program, fs);
+    glLinkProgram(program);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    int linked = 0;
+    glGetProgramiv(program, 0x8B82, &linked);
+    if (!linked) {
+        char log[1024];
+        glGetProgramInfoLog(program, sizeof(log), nullptr, log);
+        fprintf(stderr, "scene_renderer: fast floor link failed: %s\n", log);
+        glDeleteProgram(program);
+        return;
+    }
+    auto location = [program](const char* name) { return glGetUniformLocation(program, name); };
+    gFastFloor.mvp = location("uMvp");
+    gFastFloor.texture = location("uTexture");
+    gFastFloor.cutoff = location("uCutoff");
+    gFastFloor.clip = location("uClipEnabled");
+    gFastFloor.planes[0] = location("uClipPlane0");
+    gFastFloor.planes[1] = location("uClipPlane1");
+    gFastFloor.planes[2] = location("uClipPlane2");
+    gFastFloor.planes[3] = location("uClipPlane3");
+    gFastFloor.viewport = location("uViewport");
+    gFastFloor.bake = location("uGroundBakeMap");
+    gFastFloor.moonStrength = location("uMoonStrength");
+    gFastFloor.moonDirection = location("uMoonDirection");
+    if (gFastFloor.mvp < 0 || gFastFloor.texture < 0 || gFastFloor.cutoff < 0
+        || gFastFloor.clip < 0 || gFastFloor.planes[0] < 0 || gFastFloor.planes[1] < 0
+        || gFastFloor.planes[2] < 0 || gFastFloor.planes[3] < 0 || gFastFloor.viewport < 0
+        || gFastFloor.bake < 0 || gFastFloor.moonStrength < 0 || gFastFloor.moonDirection < 0) {
+        fprintf(stderr, "scene_renderer: fast floor uniforms missing\n");
+        glDeleteProgram(program);
+        return;
+    }
+    gFastFloorProgram = program;
+}
+} // namespace
+
+bool bindFastFloorShader(const float* mvp, int x, int y, int width, int height)
+{
+    if (!gFastFloorProgram) return false;
+    glUseProgram(gFastFloorProgram);
+    glUniformMatrix4fv(gFastFloor.mvp, 1, 0, mvp);
+    glUniform1i(gFastFloor.texture, 0);
+    glUniform1f(gFastFloor.cutoff, 0.01f);
+    const MapClip clip = staticMapClip();
+    glUniform1i(gFastFloor.clip, clip.enabled ? 1 : 0);
+    for (int i = 0; i < 4; ++i) {
+        const MapClipPlane& plane = clip.planes[i];
+        glUniform3f(gFastFloor.planes[i], plane.x, plane.z, plane.offset);
+    }
+    glUniform4f(gFastFloor.viewport, static_cast<float>(x), static_cast<float>(y),
+        static_cast<float>(width), static_cast<float>(height));
+    glUniform1i(gFastFloor.bake, 7);
+    const scene::Sun& sun = scene::currentSun();
+    glUniform1f(gFastFloor.moonStrength, sun.moon ? sun.strength : 0.0f);
+    glUniform3f(gFastFloor.moonDirection, sun.direction[0], sun.direction[1], sun.direction[2]);
+    return true;
+}
 
 unsigned int gSceneProgram = 0;
 int gSceneMvpLocation = -1;
@@ -1302,12 +1406,15 @@ bool createSceneShader(std::string* error)
     glUseProgram(gSceneProgram);
     glUniform1i(gSceneShadowGroupLocation, -1);
     glUniform1i(gSceneFloorReceiverGroupLocation, -1);
+    createFastFloorShader();
     return true;
 }
 
 void destroySceneShader()
 {
     if (gContext != nullptr && gSceneProgram != 0) glDeleteProgram(gSceneProgram);
+    if (gContext != nullptr && gFastFloorProgram != 0) glDeleteProgram(gFastFloorProgram);
+    gFastFloorProgram = 0;
     gSceneProgram = 0;
     gSceneMvpLocation = -1;
     gSceneTextureLocation = -1;

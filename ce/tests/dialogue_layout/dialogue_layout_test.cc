@@ -1,4 +1,5 @@
 #include "dialogue_layout.h"
+#include "dialogue_pacing.h"
 
 #include <cstdio>
 #include <vector>
@@ -107,6 +108,45 @@ int main()
     CHECK(oneLayout.options[0].accepted);
     CHECK(oneLayout.options[0].top == 5);
     CHECK(oneLayout.groupGap == 0);
+
+    CHECK(dialoguePacingEligibleLimit(0.0));
+    CHECK(!dialoguePacingEligibleLimit(0.001));
+    CHECK(!dialoguePacingEligibleLimit(30.0));
+    CHECK(!dialoguePacingEligibleLimit(59.999));
+    CHECK(!dialoguePacingEligibleLimit(60.0));
+    CHECK(dialoguePacingEligibleLimit(60.001));
+    CHECK(dialoguePacingEligibleLimit(120.0));
+
+    // Ten seconds at fixed presentation rates; first tick is immediate.
+    for (int fps : { 30, 60, 90, 120, 144 }) {
+        DialoguePacing pacing;
+        int ticks = 0;
+        for (int frame = 0; frame <= fps * 10; frame++) {
+            if (pacing.tick(static_cast<std::uint32_t>(frame * 1000 / fps), true)) ticks++;
+        }
+        CHECK(fps == 30 ? ticks == 301 : (ticks >= 599 && ticks <= 601));
+    }
+    // A 16 ms first interval delays a tick; retain one due tick, not a queue.
+    DialoguePacing jitter;
+    CHECK(jitter.tick(0, true));
+    CHECK(!jitter.tick(16, true));
+    CHECK(jitter.tick(33, true));
+    CHECK(jitter.tick(50, true));
+    CHECK(jitter.tick(51, true));
+    CHECK(!jitter.tick(52, true));
+    DialoguePacing pause;
+    CHECK(pause.tick(100, true));
+    CHECK(!pause.tick(108, true));
+    CHECK(pause.tick(1000, true));
+    CHECK(!pause.tick(1001, true));
+    CHECK(pause.tick(1002, false));
+    CHECK(pause.tick(1003, true));
+    CHECK(!pause.tick(1004, true));
+    DialoguePacing wrap;
+    CHECK(wrap.tick(UINT32_MAX - 7, true));
+    CHECK(!wrap.tick(0, true));
+    CHECK(wrap.tick(9, true));
+    CHECK(!wrap.tick(10, true));
 
     std::puts("dialogue_layout_tests: all passed");
     return 0;

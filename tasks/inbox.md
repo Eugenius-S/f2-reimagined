@@ -398,3 +398,5 @@ The owner asked GPT to implement this queue directly. The latest instruction rep
 The original captures are 20261205-160828-newr1-e0, 20261205-160841-newr1-e0, 20261205-161040-newr1-e0 and 20261205-161211-newr2-e0 in the installed game's screenshots directory. These findings are open.
 
 Tracked as 335 (upper facades), 336 (mounted signs and the RENO arch), 337 (damaged pitched roofs) and existing 145 (exterior void). Movement performance takes priority in 272.
+
+- 2026-12-27 (deferred to visual finalization after 272 and the location and object work in 338) The owner liked the atmosphere of the earlier swamp planet and finds some later locations flatter. Revisit the overall look with subtle glow, highlights and other low-cost shader effects. Start with existing passes and shared material or lighting rules that scale across maps. Compare matched day and night views in several environments, preserve readability, and measure GPU time, 1% low and p99 during movement before accepting any effect. Keep the performance and 3D conversion passes visually unchanged by this request.

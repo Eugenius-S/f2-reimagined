@@ -18,6 +18,7 @@
 #include "map.h"
 #include "memory.h"
 #include "object.h"
+#include "proto_list_cache.h"
 #include "perk.h"
 #include "settings.h"
 #include "skill.h"
@@ -216,21 +217,19 @@ int _proto_list_str(const ProtoId& protoId, char* proto_path)
     strcat(path, artGetObjectTypeName(protoId.objectType()));
     strcat(path, ".lst");
 
+    // Open on every request so VFS precedence and loose overrides stay live.
     File* stream = fileOpen(path, "rt");
+    if (stream == nullptr) return -1;
 
-    int i = 1;
-    char string[256];
-    while (fileReadString(string, sizeof(string), stream)) {
-        if (i == protoId.protoId()) {
-            break;
-        }
-
-        i++;
-    }
-
+    char string[256] = {};
+    DFile* file = stream->type == XFILE_TYPE_DFILE ? stream->dfile : nullptr;
+    const bool found = readProtoListRow(activeProtoListCache,
+        file ? file->dbase : nullptr, file ? file->entry : nullptr,
+        protoId.protoId(), string,
+        [stream](char* output, size_t size) { return fileReadString(output, size, stream); });
     fileClose(stream);
 
-    if (i != protoId.protoId()) {
+    if (!found) {
         return -1;
     }
 
@@ -1962,7 +1961,9 @@ int protoSaveProtoId(const ProtoId& protoId)
     proto_make_path(path, protoId);
     strcat(path, "\\");
 
-    _proto_list_str(protoId, path + strlen(path));
+    if (_proto_list_str(protoId, path + strlen(path)) == -1) {
+        return -1;
+    }
 
     File* stream = fileOpen(path, "wb");
     if (stream == nullptr) {
@@ -2153,6 +2154,22 @@ void _proto_remove_all()
     }
 }
 
+static Proto* findCachedProto(const ProtoId& protoId)
+{
+    for (const ProtoListExtent* extent = _protoLists[protoId.objectType()].head; extent != nullptr; extent = extent->next) {
+        for (int index = 0; index < extent->length; index++) {
+            Proto* proto = extent->proto[index];
+            if (protoId == ProtoId(proto)) return proto;
+        }
+    }
+    return nullptr;
+}
+
+bool protoIsCached(const ProtoId& protoId)
+{
+    return protoId.valid() && (protoId == CritterProtoTypeId::Dude || findCachedProto(protoId) != nullptr);
+}
+
 // proto_ptr
 // 0x4A2108 proto_ptr
 int protoGetProto(const ProtoId& protoId, Proto** protoPtr)
@@ -2168,18 +2185,12 @@ int protoGetProto(const ProtoId& protoId, Proto** protoPtr)
         return 0;
     }
 
-    ProtoList* protoList = &(_protoLists[protoId.objectType()]);
-    ProtoListExtent* protoListExtent = protoList->head;
-    while (protoListExtent != nullptr) {
-        for (int index = 0; index < protoListExtent->length; index++) {
-            Proto* proto = (Proto*)protoListExtent->proto[index];
-            if (protoId == ProtoId(proto)) {
-                *protoPtr = proto;
-                return 0;
-            }
-        }
-        protoListExtent = protoListExtent->next;
+    if (Proto* proto = findCachedProto(protoId)) {
+        *protoPtr = proto;
+        return 0;
     }
+
+    ProtoList* protoList = &(_protoLists[protoId.objectType()]);
 
     if (protoList->head != nullptr && protoList->tail != nullptr) {
         if (PROTO_LIST_EXTENT_SIZE * protoList->length - (PROTO_LIST_EXTENT_SIZE - protoList->tail->length) > PROTO_LIST_MAX_ENTRIES) {
@@ -2246,18 +2257,12 @@ int protoInsertProto(const ProtoId& protoId, const Proto* parsed, Proto** protoP
         return -1;
     }
 
-    ProtoList* protoList = &(_protoLists[protoId.objectType()]);
-    ProtoListExtent* protoListExtent = protoList->head;
-    while (protoListExtent != nullptr) {
-        for (int index = 0; index < protoListExtent->length; index++) {
-            Proto* proto = (Proto*)protoListExtent->proto[index];
-            if (protoId == ProtoId(proto)) {
-                *protoPtr = proto;
-                return 0;
-            }
-        }
-        protoListExtent = protoListExtent->next;
+    if (Proto* proto = findCachedProto(protoId)) {
+        *protoPtr = proto;
+        return 0;
     }
+
+    ProtoList* protoList = &(_protoLists[protoId.objectType()]);
 
     if (protoList->head != nullptr && protoList->tail != nullptr) {
         if (PROTO_LIST_EXTENT_SIZE * protoList->length - (PROTO_LIST_EXTENT_SIZE - protoList->tail->length) > PROTO_LIST_MAX_ENTRIES) {

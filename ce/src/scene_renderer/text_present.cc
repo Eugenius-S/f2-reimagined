@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
+#include <cstring>
 #include <stdio.h>
 
 #include <SDL.h>
@@ -18,6 +20,7 @@
 #include "context.h"
 #include "post.h"
 #include "scene_draw.h"
+#include "sharp_frame_scan.h"
 
 namespace fallout {
 namespace scene_renderer {
@@ -48,250 +51,8 @@ PreparedSharpTextFrame& preparedFrameStorage()
     return value;
 }
 
-// The palette entries color cycling drives (cycle.cc): slime, monitors,
-// fire_slow, fire_fast, shoreline and the bobber.
-bool sharpCyclingIndex(int index)
-{
-    return index >= 229 && index <= 254;
-}
-
-struct SharpFrameScan {
-    unsigned long long staticKey = 0;
-    bool maskAvailable = false;
-    // The shown pixels whose palette entry cycles, one box around them.
-    int dynamicX0 = 0;
-    int dynamicY0 = 0;
-    int dynamicX1 = -1;
-    int dynamicY1 = -1;
-    bool hasDynamic() const { return dynamicX1 >= dynamicX0; }
-};
-
-// The previous frame's raw rows and per-chunk hashes: a chunk whose mask and
-// index bytes repeat the previous frame's reuses its stored hash, so an idle
-// frame hashes only the chunks that changed (the fps counter, once a second)
-// instead of every pixel. The hash stays a pure function of the content: the
-// same bytes give the same chunk hashes, copied or recomputed.
-std::vector<unsigned char> gSharpPrevIndices;
-std::vector<unsigned char> gSharpPrevMask;
-std::vector<unsigned long long> gSharpPrevChunkHashes;
-bool gSharpPrevValid = false;
-unsigned char gSharpPrevStaticPalette[229 * 3] = {};
-unsigned long long gSharpPrevStaticKey = 0;
-bool gSharpPrevStaticKeyValid = false;
-// The cycling pixels' box, remembered: their positions do not move (the
-// interface bar's pulsing lights), and chunks that repeat the previous frame
-// never re-report them.
-int gSharpDynamicBox[4] = { 0, 0, -1, -1 };
-// The mouse cursor's chunk-aligned box (current and previous frame, padded):
-// the game's cursor animates in the iso window's own bytes, so its chunks
-// never repeat. They leave the key and the patch redraws the box instead.
-int gSharpCursorBox[4] = { 0, 0, -1, -1 };
-int gSharpPrevCursorBox[4] = { 0, 0, -1, -1 };
-
-void sharpAlignChunkBox(int* box, int width, int height)
-{
-    box[0] = std::max(0, (box[0] / 8) * 8);
-    box[1] = std::max(0, (box[1] / 8) * 8);
-    box[2] = std::min(width - 1, box[2]);
-    box[3] = std::min(height - 1, box[3]);
-}
-
-unsigned long long sharpChunkHash(const unsigned char* index, const unsigned char* mask, int count,
-    int y, SharpFrameScan& scan)
-{
-    unsigned long long hash = 1469598103934665603ull;
-    for (int x = 0; x < count; x++) {
-        hash = (hash ^ mask[x]) * 1099511628211ull;
-        if (mask[x] == 0) continue;
-        const unsigned char value = index[x];
-        if (sharpCyclingIndex(value)) {
-            if (scan.dynamicX1 < scan.dynamicX0) {
-                scan.dynamicX0 = scan.dynamicX1 = x;
-                scan.dynamicY0 = scan.dynamicY1 = y;
-            } else {
-                if (x < scan.dynamicX0) scan.dynamicX0 = x;
-                if (x > scan.dynamicX1) scan.dynamicX1 = x;
-                if (y < scan.dynamicY0) scan.dynamicY0 = y;
-                if (y > scan.dynamicY1) scan.dynamicY1 = y;
-            }
-        }
-        hash = (hash ^ value) * 1099511628211ull;
-    }
-    return hash;
-}
-
-// The static layer's key: the sizes, the mask and index bytes the iso window
-// shows (chunk-hashed, unchanged chunks reused), the non-cycling palette
-// entries. The world's own pixels (tiles, critters) are never shown, so
-// neither their bytes key it.
-SharpFrameScan sharpScanFrame(const unsigned char* indices, int width, int height, int indexPitch,
-    int physicalWidth, int physicalHeight, const unsigned char* paletteRgb, int paletteEntries)
-{
-    SharpFrameScan scan;
-    unsigned long long hash = 1469598103934665603ull;
-    auto mix = [&hash](const void* data, size_t size) {
-        const unsigned char* bytes = static_cast<const unsigned char*>(data);
-        for (size_t index = 0; index < size; index++) {
-            hash = (hash ^ bytes[index]) * 1099511628211ull;
-        }
-    };
-    const int dims[5] = { width, height, indexPitch, physicalWidth, physicalHeight };
-    mix(dims, sizeof(dims));
-    gSharpShownMask.resize(static_cast<size_t>(width) * height); // windowShownMask clears it
-    gSharpShownMaskValid = false;
-    if (!scene::buildOverlayMask(gSharpShownMask.data(), width, height)) {
-        // No mask: the overlay would show the whole frame (maskOverlay gives
-        // up the same way), so key everything and never take the cached path.
-        for (int y = 0; y < height; y++) {
-            mix(indices + static_cast<size_t>(y) * indexPitch, static_cast<size_t>(width));
-        }
-        if (paletteRgb != nullptr) mix(paletteRgb, static_cast<size_t>(paletteEntries) * 3);
-        scan.staticKey = hash;
-        gSharpPrevValid = false;
-        gSharpDynamicBox[3] = -1;
-        return scan;
-    }
-    gSharpShownMaskValid = true;
-    scan.maskAvailable = true;
-    // The mouse cursor's box: chunk-aligned, the union of this frame's and
-    // the previous one's, so a moved cursor patches both places.
-    gSharpPrevCursorBox[0] = gSharpCursorBox[0];
-    gSharpPrevCursorBox[1] = gSharpCursorBox[1];
-    gSharpPrevCursorBox[2] = gSharpCursorBox[2];
-    gSharpPrevCursorBox[3] = gSharpCursorBox[3];
-    TextCursorSnapshot cursor;
-    if (textCaptureGetCursorSnapshot(&cursor) && cursor.visible
-        && cursor.x + cursor.width > 0 && cursor.y + cursor.height > 0
-        && cursor.x < width && cursor.y < height) {
-        gSharpCursorBox[0] = cursor.x;
-        gSharpCursorBox[1] = cursor.y;
-        gSharpCursorBox[2] = cursor.x + cursor.width - 1;
-        gSharpCursorBox[3] = cursor.y + cursor.height - 1;
-    } else {
-        gSharpCursorBox[0] = 0;
-        gSharpCursorBox[1] = 0;
-        gSharpCursorBox[2] = -1;
-        gSharpCursorBox[3] = -1;
-    }
-    int excludeBox[4];
-    if (gSharpCursorBox[2] >= gSharpCursorBox[0] && gSharpPrevCursorBox[2] >= gSharpPrevCursorBox[0]) {
-        excludeBox[0] = std::min(gSharpCursorBox[0], gSharpPrevCursorBox[0]);
-        excludeBox[1] = std::min(gSharpCursorBox[1], gSharpPrevCursorBox[1]);
-        excludeBox[2] = std::max(gSharpCursorBox[2], gSharpPrevCursorBox[2]);
-        excludeBox[3] = std::max(gSharpCursorBox[3], gSharpPrevCursorBox[3]);
-    } else if (gSharpCursorBox[2] >= gSharpCursorBox[0]) {
-        excludeBox[0] = gSharpCursorBox[0];
-        excludeBox[1] = gSharpCursorBox[1];
-        excludeBox[2] = gSharpCursorBox[2];
-        excludeBox[3] = gSharpCursorBox[3];
-    } else if (gSharpPrevCursorBox[2] >= gSharpPrevCursorBox[0]) {
-        std::copy(gSharpPrevCursorBox, gSharpPrevCursorBox + 4, excludeBox);
-    } else {
-        excludeBox[0] = 0;
-        excludeBox[1] = 0;
-        excludeBox[2] = -1;
-        excludeBox[3] = -1;
-    }
-    if (excludeBox[2] >= excludeBox[0]) {
-        const int pad = 2;
-        excludeBox[0] = std::max(0, excludeBox[0] - pad);
-        excludeBox[1] = std::max(0, excludeBox[1] - pad);
-        excludeBox[2] = std::min(width - 1, excludeBox[2] + pad);
-        excludeBox[3] = std::min(height - 1, excludeBox[3] + pad);
-        sharpAlignChunkBox(excludeBox, width, height);
-    }
-    // The cycling pixels sit still (the bar's pulsing lights): their last box
-    // stays the patch's target on frames whose chunks all repeat.
-    scan.dynamicX0 = gSharpDynamicBox[0];
-    scan.dynamicY0 = gSharpDynamicBox[1];
-    scan.dynamicX1 = gSharpDynamicBox[2];
-    scan.dynamicY1 = gSharpDynamicBox[3];
-    const int chunkWidth = 8;
-    const int chunksPerRow = (width + chunkWidth - 1) / chunkWidth;
-    // The previous frame's rows are updated in place, chunk by chunk, only
-    // where they differ: an idle frame copies nothing.
-    const size_t indexBytes = static_cast<size_t>(indexPitch) * height;
-    const size_t chunkCount = static_cast<size_t>(chunksPerRow) * height;
-    if (gSharpPrevIndices.size() != indexBytes || gSharpPrevMask.size() != gSharpShownMask.size()
-        || gSharpPrevChunkHashes.size() != chunkCount) {
-        gSharpPrevIndices.assign(indices, indices + indexBytes);
-        gSharpPrevMask = gSharpShownMask;
-        gSharpPrevChunkHashes.assign(chunkCount, 0);
-        gSharpPrevValid = false;
-    }
-    // The static palette bytes this key covers; when neither they nor any
-    // chunk moved, the key is the previous frame's and the mixing is skipped.
-    unsigned char staticPalette[229 * 3] = {};
-    if (paletteRgb != nullptr) {
-        std::memcpy(staticPalette, paletteRgb, sizeof(staticPalette));
-    }
-    const bool paletteSame = gSharpPrevValid
-        && std::memcmp(staticPalette, gSharpPrevStaticPalette, sizeof(staticPalette)) == 0;
-    bool anyChunkChanged = !gSharpPrevValid || !paletteSame;
-    for (int y = 0; y < height; y++) {
-        const unsigned char* index = indices + static_cast<size_t>(y) * indexPitch;
-        unsigned char* prevIndex = gSharpPrevIndices.data() + static_cast<size_t>(y) * indexPitch;
-        const unsigned char* mask = gSharpShownMask.data() + static_cast<size_t>(y) * width;
-        unsigned char* prevMask = gSharpPrevMask.data() + static_cast<size_t>(y) * width;
-        // A row whose bytes all repeat reuses every chunk hash, as the chunk
-        // branches below would: two row compares instead of a chunk loop.
-        const bool rowExcluded = excludeBox[2] >= excludeBox[0] && y >= excludeBox[1] && y <= excludeBox[3];
-        if (gSharpPrevValid && !rowExcluded && std::memcmp(mask, prevMask, width) == 0
-            && std::memcmp(index, prevIndex, width) == 0) {
-            const unsigned long long* rowHashes = gSharpPrevChunkHashes.data() + static_cast<size_t>(y) * chunksPerRow;
-            for (int chunk = 0; chunk < chunksPerRow; chunk++) hash = hash * 1099511628211ull ^ rowHashes[chunk];
-            continue;
-        }
-        for (int chunk = 0; chunk < chunksPerRow; chunk++) {
-            const int x0 = chunk * chunkWidth;
-            const int count = std::min(chunkWidth, width - x0);
-            unsigned long long chunkHash;
-            // The cursor's chunks key a constant and patch instead: the
-            // game's own cursor animates in these very bytes.
-            const bool excluded = excludeBox[2] >= excludeBox[0]
-                && x0 + count > excludeBox[0] && x0 <= excludeBox[2]
-                && y >= excludeBox[1] && y <= excludeBox[3];
-            const bool maskBytesSame = std::memcmp(mask + x0, prevMask + x0, count) == 0;
-            const bool indexBytesSame = std::memcmp(index + x0, prevIndex + x0, count) == 0;
-            const bool maskSame = !gSharpPrevValid || maskBytesSame;
-            bool allHidden = true;
-            for (int x = x0; allHidden && x < x0 + count; x++) allHidden = mask[x] == 0;
-            if (excluded) {
-                // A constant: the box is patched from the surface each frame.
-                chunkHash = 1469598103934665603ull;
-            } else if (allHidden && maskSame) {
-                // Nothing shown here: the world's own bytes never reach the
-                // overlay, the chunk keys the same whatever they are.
-                chunkHash = gSharpPrevValid
-                    ? gSharpPrevChunkHashes[static_cast<size_t>(y) * chunksPerRow + chunk]
-                    : 1469598103934665603ull;
-            } else if (maskSame && gSharpPrevValid && indexBytesSame) {
-                chunkHash = gSharpPrevChunkHashes[static_cast<size_t>(y) * chunksPerRow + chunk];
-            } else {
-                anyChunkChanged = true;
-                chunkHash = sharpChunkHash(index + x0, mask + x0, count, y, scan);
-            }
-            gSharpPrevChunkHashes[static_cast<size_t>(y) * chunksPerRow + chunk] = chunkHash;
-            if (!maskBytesSame) std::memcpy(prevMask + x0, mask + x0, count);
-            if (!indexBytesSame) std::memcpy(prevIndex + x0, index + x0, count);
-            hash = hash * 1099511628211ull ^ chunkHash;
-        }
-    }
-    std::memcpy(gSharpPrevStaticPalette, staticPalette, sizeof(gSharpPrevStaticPalette));
-    gSharpPrevValid = true;
-    // Nothing shown moved and the static palette is the same: the key is the
-    // previous frame's, no mixing needed.
-    scan.staticKey = anyChunkChanged
-        ? hash * 1099511628211ull
-        : (gSharpPrevStaticKeyValid ? gSharpPrevStaticKey : hash * 1099511628211ull);
-    gSharpPrevStaticKey = scan.staticKey;
-    gSharpPrevStaticKeyValid = true;
-    gSharpDynamicBox[0] = scan.dynamicX0;
-    gSharpDynamicBox[1] = scan.dynamicY0;
-    gSharpDynamicBox[2] = scan.dynamicX1;
-    gSharpDynamicBox[3] = scan.dynamicY1;
-    return scan;
-}
+SharpFrameScanner gSharpScanner;
+using SharpFrameScan = SharpFrameScanner::Result;
 
 // The glyph layer's key: the static one plus everything the glyph renderer
 // reads from the captured runs.
@@ -431,6 +192,45 @@ void patchCyclingRegion(SDL_Surface* indexedSurface, SDL_Surface* rgbaSurface,
         rgbaPitch, x0, y0, rect.w, rect.h);
 }
 
+// Copy and mask in one pass while retaining the unmasked frame for fallback.
+void copyMaskedOverlay(const PreparedSharpTextFrame& frame, const unsigned char* shown,
+    std::vector<unsigned char>& overlay)
+{
+    for (int y = 0; y < frame.height; ++y) {
+        const auto* indices = frame.restoredIndices.data() + static_cast<std::size_t>(y) * frame.indexPitch;
+        const auto* src = frame.restoredRgba.data() + static_cast<std::size_t>(y) * frame.rgbaPitch;
+        auto* dst = overlay.data() + static_cast<std::size_t>(y) * frame.rgbaPitch;
+        const auto* mask = shown + static_cast<std::size_t>(y) * frame.width;
+        int x = 0;
+        for (; x + 8 <= frame.width; x += 8) {
+            std::uint64_t indexBlock, maskBlock;
+            std::memcpy(&indexBlock, indices + x, sizeof(indexBlock));
+            std::memcpy(&maskBlock, mask + x, sizeof(maskBlock));
+            if (indexBlock == 0 && maskBlock == 0x0101010101010101ull) {
+                std::memset(dst + x * 4, 0, 8 * 4);
+                continue;
+            }
+            for (int i = x; i < x + 8; ++i) {
+                if (scene::overlayPixelIsTransparent(mask[i], indices[i])) {
+                    std::memset(dst + i * 4, 0, 4);
+                } else {
+                    std::memcpy(dst + i * 4, src + i * 4, 3);
+                    dst[i * 4 + 3] = 255;
+                }
+            }
+        }
+        for (; x < frame.width; ++x) {
+            if (scene::overlayPixelIsTransparent(mask[x], indices[x])) {
+                std::memset(dst + x * 4, 0, 4);
+            } else {
+                std::memcpy(dst + x * 4, src + x * 4, 3);
+                dst[x * 4 + 3] = 255;
+            }
+        }
+        std::memcpy(dst + frame.width * 4, src + frame.width * 4, frame.rgbaPitch - frame.width * 4);
+    }
+}
+
 } // namespace
 
 void disableSharpText(const char* message)
@@ -476,8 +276,7 @@ bool prepareSharpTextForPresent(SDL_Surface* indexedSurface, SDL_Surface* rgbaSu
     const scene::TextBufferId buffer = textCaptureBufferId(indexedSurface->pixels);
     if (buffer == 0) return false;
     // The restoration call prunes records whose pixels no longer match.
-    scene::textCaptureSharpRestoration(buffer);
-    const std::vector<scene::TextRecord> records = scene::textCaptureSharpRecords(buffer);
+    const std::vector<scene::TextRecord> records = scene::textCaptureValidatedSharpRecords(buffer);
     if (records.empty()) {
         prepareSharpTextFrame(nullptr, 0, 0, 0, nullptr, 0, 0, 0, nullptr, 0, false);
         return false;
@@ -505,9 +304,16 @@ bool prepareSharpTextForPresent(SDL_Surface* indexedSurface, SDL_Surface* rgbaSu
     // only when their own inputs change; the palette's cycling colors patch
     // their small region straight over the cached texture.
     const unsigned char* indicesData = static_cast<const unsigned char*>(indexedSurface->pixels);
-    const SharpFrameScan scan = sharpScanFrame(indicesData,
+    gSharpShownMask.resize(static_cast<size_t>(indexedSurface->w) * indexedSurface->h);
+    gSharpShownMaskValid = scene::buildOverlayMask(gSharpShownMask.data(), indexedSurface->w, indexedSurface->h);
+    TextCursorSnapshot cursor = {};
+    const bool cursorAvailable = textCaptureGetCursorSnapshot(&cursor);
+    const SharpFrameScan scan = gSharpScanner.scan(indicesData,
         indexedSurface->w, indexedSurface->h, indexedSurface->pitch,
-        physicalWidth, physicalHeight, paletteRgb, paletteEntries);
+        physicalWidth, physicalHeight, paletteRgb, paletteEntries,
+        gSharpShownMaskValid ? gSharpShownMask.data() : nullptr, cursorAvailable ? &cursor : nullptr);
+    const int* gSharpCursorBox = gSharpScanner.cursorBox();
+    const int* gSharpPrevCursorBox = gSharpScanner.previousCursorBox();
     const unsigned long long glyphKey = sharpGlyphKey(scan.staticKey, records);
     // The stored keys imply the layers exist at these dims: they are stored
     // only by the full build that left the textures in place.
@@ -515,11 +321,11 @@ bool prepareSharpTextForPresent(SDL_Surface* indexedSurface, SDL_Surface* rgbaSu
         && output.indexPitch == indexedSurface->pitch;
     // 157 diagnostics: F2CE_NO_SHARP_CACHE forces the full rebuild each frame.
     const bool cacheAllowed = SDL_getenv("F2CE_NO_SHARP_CACHE") == nullptr;
-    const bool staticHit = cacheAllowed && gSharpStaticKeyValid && gSharpStaticKey == scan.staticKey && sameFrame;
-    const bool glyphHit = cacheAllowed && gSharpGlyphKeyValid && gSharpGlyphKey == glyphKey && sameFrame;
+    const bool staticHit = scan.maskAvailable && cacheAllowed && gSharpStaticKeyValid && gSharpStaticKey == scan.staticKey && sameFrame;
+    const bool glyphHit = scan.maskAvailable && cacheAllowed && gSharpGlyphKeyValid && gSharpGlyphKey == glyphKey && sameFrame;
     const auto patchChanges = [&]() {
         if (!scan.maskAvailable) return;
-        if (scan.hasDynamic()) {
+        if (scan.hasDynamic() && scan.cyclingPaletteChanged) {
             patchCyclingRegion(indexedSurface, rgbaSurface, output.records, output.masks,
                 paletteRgb, paletteEntries, scan);
         }
@@ -655,8 +461,7 @@ bool prepareSharpTextFrame(const unsigned char* indices, int width, int height, 
 
     const scene::TextBufferId buffer = textCaptureBufferId(indices);
     if (buffer == 0) return false;
-    scene::textCaptureSharpRestoration(buffer); // Validate all records, but restore only tagged green dialog runs.
-    const std::vector<scene::TextRecord> records = scene::textCaptureSharpRecords(buffer);
+    const std::vector<scene::TextRecord> records = scene::textCaptureValidatedSharpRecords(buffer);
     if (records.empty()) return true;
     if (!renderGlyphOverlay(records, output, physicalWidth, physicalHeight, paletteRgb, paletteEntries)) return false;
 
@@ -699,9 +504,15 @@ void drawSceneOverlayWithSharpText(SDL_Surface* indexedSurface, SDL_Surface* rgb
             // from - redraw both textures, nothing is rebuilt or uploaded.
             drawSceneOverlayCached();
         } else {
-            std::vector<unsigned char> overlay = frame.restoredRgba;
-            scene::maskOverlay(frame.restoredIndices.data(), frame.indexPitch,
-                overlay.data(), frame.rgbaPitch, frame.width, frame.height);
+            static std::vector<unsigned char> overlay;
+            static std::vector<unsigned char> shown;
+            overlay.resize(frame.restoredRgba.size());
+            shown.resize(static_cast<std::size_t>(frame.width) * frame.height);
+            if (scene::buildOverlayMask(shown.data(), frame.width, frame.height)) {
+                copyMaskedOverlay(frame, shown.data(), overlay);
+            } else {
+                std::copy(frame.restoredRgba.begin(), frame.restoredRgba.end(), overlay.begin());
+            }
             drawSceneOverlay(overlay.data(), frame.width, frame.height, frame.rgbaPitch);
         }
         if (drawPreparedSharpTextOverlay()) return;

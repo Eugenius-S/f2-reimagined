@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include <filesystem>
+#include <mutex>
 #ifdef _WIN32
 #include <process.h>
 #else
@@ -34,6 +35,8 @@ typedef struct SfallFileSystemAlias {
 } SfallFileSystemAlias;
 
 static std::vector<SfallFileSystemAlias> aliases;
+// Script mutations run before or after the warm workers, never alongside them.
+static std::mutex aliasResolveMutex;
 
 static std::string normalizePath(const char* path)
 {
@@ -234,8 +237,8 @@ static bool writeAliasData(SfallFileSystemAlias& alias, size_t index)
 
     alias.writtenPath = path;
     alias.dirty = false;
-    // Art read before the edit is cached; the next draw reads the edited file.
-    artCacheFlush();
+    // Only this alias changed; keep unrelated unlocked FIDs when safe.
+    artCacheFlushPath(alias.path.c_str());
     return true;
 }
 
@@ -255,6 +258,8 @@ bool sfallFileSystemResolveAlias(const char* path, char* resolvedPath, size_t re
         return false;
     }
 
+    // Cache load callbacks run without its mutex; flush while serialized here.
+    std::lock_guard<std::mutex> guard(aliasResolveMutex);
     const char* target = aliases[aliasIndex].source.c_str();
     if (writeAliasData(aliases[aliasIndex], aliasIndex)) {
         target = aliases[aliasIndex].writtenPath.c_str();

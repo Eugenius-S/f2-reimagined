@@ -320,6 +320,27 @@ int main()
             "both ink-disjoint runs remain available for sharp rendering");
     }
 
+    // A raw pixel overwrite before the next draw invalidates the old ink's
+    // restoration value. Only the changed cell inside the new clip counts.
+    {
+        TextLayer layer;
+        std::vector<unsigned char> base(8, 12), old = base;
+        old[2] = 31;
+        old[6] = 32;
+        capture(layer, 71, false, base, old, 4, 2, { 0, 0, 4, 2 }, "AB");
+        old[6] = 17;
+        auto now = old;
+        now[2] = 45;
+        capture(layer, 71, false, old, now, 4, 2, { 2, 1, 1, 1 }, "empty");
+        failures += !check(layer.records().size() == 1 && layer.records()[0].run.text == "AB",
+            "ignore changes outside the requested clip");
+        now[6] = 40;
+        capture(layer, 71, false, old, now, 4, 2, { 2, 1, 1, 1 }, "C");
+        failures += !check(layer.records().size() == 1 && layer.records()[0].pixels.size() == 1
+                && layer.records()[0].pixels[0].before == 17,
+            "retire stale ink without restoring over a newer raw pixel");
+    }
+
     // A new font call that touches an actual old glyph pixel replaces the
     // entire old run, while preserving the original restoration value.
     {
@@ -814,6 +835,71 @@ int main()
         const auto onScreen = std::count_if(layer.records().begin(), layer.records().end(),
             [](const TextRecord& record) { return record.buffer == 1; });
         failures += !check(onScreen == 1, "restored pieces rejoin the run instead of piling up records");
+    }
+
+    // Restore the same transparent fragment repeatedly. The rest of the
+    // owner still validates the run. Blank mask cells survive the restore
+    // and must not acquire extra copies, even on a second row.
+    {
+        TextLayer layer;
+        constexpr int width = 8;
+        constexpr int height = 2;
+        std::vector<unsigned char> blank(width * height, 0);
+        auto source = blank;
+        source[0] = 6;
+        source[3] = 7;
+        source[width + 3] = 8;
+        source[width + 7] = 9;
+        const TextRect all = { 0, 0, width, height };
+        failures += !check(capture(layer, 41, false, blank, source, width, height, all, "Bark", 5, 41),
+            "captured the full owner run");
+        const auto owner = view(source, width, height, width);
+        std::vector<unsigned char> screen(width * height, 42);
+        for (int pass = 0; pass < 8; ++pass) {
+            const TextRect piece = pass == 0 ? all : TextRect { 2, 0, 4, 2 };
+            const auto after = blit(source, width, height, screen, width, height, piece, piece.x, 0, true, 0);
+            layer.copy(41, 42, false, piece, piece.x, 0, true, 0, owner,
+                view(screen, width, height, width), view(after, width, height, width), -1, 0, { { 41, owner } });
+            screen = after;
+        }
+        if (layer.records().empty()) return 1;
+        const auto& record = layer.records().back();
+        failures += !check(layer.records().size() == 2 && record.buffer == 42
+                && record.coverage.size() == 16 && record.pixels.size() == 4
+                && record.ownerWitnesses.size() == 4 && record.bounds.width == width && record.bounds.height == height,
+            "transparent copies keep one mask, one ink layer and the original owner witnesses");
+        failures += !check(record.pixels.size() == 4 && record.pixels[0].x == 0 && record.pixels[1].x == 7
+                && record.pixels[2].x == 3 && record.pixels[2].y == 0 && record.pixels[2].before == 42
+                && record.pixels[3].x == 3 && record.pixels[3].y == 1 && record.pixels[3].after == 8,
+            "preserved cells precede new cells, including identical x positions on distinct rows");
+    }
+
+    // The three compact snapshots may have different origins. Only their
+    // common mapped cells can be copied or retired.
+    {
+        TextLayer layer;
+        std::vector<unsigned char> empty(4, 0);
+        std::vector<unsigned char> source = { 0, 0, 7, 0 };
+        std::vector<unsigned char> destination = { 5, 0, 6, 0 };
+        std::vector<unsigned char> after = { 5, 0, 7, 0 };
+        capture(layer, 301, false, empty, source, 4, 1, { 0, 0, 4, 1 }, "source");
+        capture(layer, 302, false, empty, destination, 4, 1, { 0, 0, 4, 1 }, "destination");
+        const TextPixels sourcePart { source.data() + 1, 2, 1, 2, 1, 0 };
+        const TextPixels beforePart { destination.data() + 1, 2, 1, 2, 1, 0 };
+        const TextPixels afterPart { after.data() + 2, 2, 1, 2, 2, 0 };
+        layer.copy(301, 302, false, { 0, 0, 4, 1 }, 0, 0, true, 0,
+            sourcePart, beforePart, afterPart);
+        const auto old = std::find_if(layer.records().begin(), layer.records().end(), [](const TextRecord& r) {
+            return r.buffer == 302 && r.run.text == "destination";
+        });
+        const auto copied = std::find_if(layer.records().begin(), layer.records().end(), [](const TextRecord& r) {
+            return r.buffer == 302 && r.run.text == "source";
+        });
+        failures += !check(old != layer.records().end() && old->pixels.size() == 1 && old->pixels[0].x == 0
+                && old->coverage.size() == 3 && copied != layer.records().end()
+                && copied->coverage.size() == 1 && copied->coverage[0].x == 2
+                && copied->pixels.size() == 1 && copied->pixels[0].before == 0,
+            "differently clipped views retire and copy only their common cells");
     }
 
     if (failures == 0) std::printf("text_layer_tests: all passed\n");

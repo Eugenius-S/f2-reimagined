@@ -194,8 +194,10 @@ void inputExit()
     }
 }
 
+static void processBackground(bool runTickers);
+
 // 0x4C8B78
-int inputGetInput()
+int inputPollEvents(bool runTickers)
 {
     int v3;
 
@@ -205,7 +207,7 @@ int inputGetInput()
         _GNW95_lost_focus();
     }
 
-    _process_bk();
+    processBackground(runTickers);
 
     v3 = dequeueInputEvent();
     if (!gameIsMapper() && v3 == KEY_CTRL_F12) {
@@ -251,6 +253,11 @@ int inputGetInput()
     return -1;
 }
 
+int inputGetInput()
+{
+    return inputPollEvents(true);
+}
+
 // 0x4C8BC8
 void get_input_position(int* x, int* y)
 {
@@ -261,9 +268,14 @@ void get_input_position(int* x, int* y)
 // 0x4C8BDC
 void _process_bk()
 {
+    processBackground(true);
+}
+
+static void processBackground(bool runTickers)
+{
     int v1;
 
-    tickersExecute();
+    if (runTickers) tickersExecute();
 
     _mouse_info();
 

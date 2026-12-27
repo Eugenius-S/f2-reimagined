@@ -1,9 +1,12 @@
 #include "live_objects.h"
 
+#include "composite_pairs.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <map>
 #include <unordered_map>
 
@@ -58,6 +61,44 @@ unsigned int gGroupBakeTexture = 0;
 unsigned int gGroupBakeFbo = 0;
 bool gGroupBakeFailed = false;
 
+// Only scenery with an art set participates. Moving people can reorder
+// other draws without changing the ordered input to the grouping pass.
+struct GroupMember {
+    int set, file, wallRow;
+    bool tall;
+    float rect[4];
+    float x, z;
+    int group;
+
+    bool matches(const ObjectDraw& draw) const
+    {
+        return set == draw.artSet && file == draw.artFile && wallRow == draw.wallRow
+            && tall == draw.tall && std::memcmp(rect, draw.screenRect, sizeof(rect)) == 0
+            && std::memcmp(&x, &draw.anchorX, sizeof(x)) == 0
+            && std::memcmp(&z, &draw.anchorZ, sizeof(z)) == 0;
+    }
+};
+
+struct WallMark { int row, group; };
+std::vector<GroupMember> gGroupMembers;
+std::vector<WallMark> gGroupMarks;
+
+bool reuseCompositeGroups()
+{
+    size_t next = 0;
+    for (ObjectDraw& draw : gObjectDraws) {
+        draw.shadowGroup = -1;
+        if (draw.artSet == 0) continue;
+        if (next == gGroupMembers.size() || !gGroupMembers[next].matches(draw)) return false;
+        draw.shadowGroup = gGroupMembers[next++].group;
+    }
+    if (next != gGroupMembers.size()) return false;
+    // beginStaticWallSeeThrough resets the wall table each frame. Replay
+    // every assignment, including members beyond the four caster slots.
+    for (const auto& mark : gGroupMarks) markStaticWallShadowGroup(mark.row, mark.group);
+    return true;
+}
+
 // The pieces of one art set whose cards touch or overlap on the game's
 // screen, with no art file repeated, take one sun verdict (the owner,
 // 2026-11-09): a forest of TREE7/8/9 repeats its files and keeps a verdict
@@ -65,6 +106,9 @@ bool gGroupBakeFailed = false;
 // too; tell them apart by the art kind if one shows.
 void groupCompositeSprites()
 {
+    if (reuseCompositeGroups()) return;
+    gGroupMembers.clear();
+    gGroupMarks.clear();
     gGroupTexels.clear();
     std::map<int, std::vector<int>> bySet;
     for (int index = 0; index < static_cast<int>(gObjectDraws.size()); index++) {
@@ -73,22 +117,22 @@ void groupCompositeSprites()
     }
     int groups = 0;
     for (const auto& [set, members] : bySet) {
-        if (members.size() < 2) continue;
+        if (members.size() < 2 || std::none_of(members.begin(), members.end(),
+                [](int index) { return gObjectDraws[index].tall; })) continue;
+        // Any connected component of two or more would repeat a file.
+        const int firstFile = gObjectDraws[members.front()].artFile;
+        if (std::all_of(members.begin() + 1, members.end(), [&](int index) {
+                return gObjectDraws[index].artFile == firstFile;
+            })) continue;
         std::vector<int> parent(members.size());
         for (size_t k = 0; k < parent.size(); k++) parent[k] = static_cast<int>(k);
         auto root = [&](int k) {
             while (parent[k] != k) k = parent[k] = parent[parent[k]];
             return k;
         };
-        for (size_t a = 0; a < members.size(); a++) {
-            const float* ra = gObjectDraws[members[a]].screenRect;
-            for (size_t b = a + 1; b < members.size(); b++) {
-                const float* rb = gObjectDraws[members[b]].screenRect;
-                if (ra[0] <= rb[2] + 1.0f && rb[0] <= ra[2] + 1.0f && ra[1] <= rb[3] + 1.0f && rb[1] <= ra[3] + 1.0f) {
-                    parent[root(static_cast<int>(a))] = root(static_cast<int>(b));
-                }
-            }
-        }
+        compositeTouchingPairs(members.size(),
+            [&](size_t index) { return gObjectDraws[members[index]].screenRect; },
+            [&](size_t a, size_t b) { parent[root(static_cast<int>(a))] = root(static_cast<int>(b)); });
         std::map<int, std::vector<int>> parts;
         for (size_t k = 0; k < members.size(); k++) parts[root(static_cast<int>(k))].push_back(members[k]);
         for (const auto& [top, part] : parts) {
@@ -110,6 +154,7 @@ void groupCompositeSprites()
                 draw.shadowGroup = groups;
                 if (draw.wallRow >= 0) {
                     markStaticWallShadowGroup(draw.wallRow, groups);
+                    gGroupMarks.push_back({ draw.wallRow, groups });
                     if (casters < 4) row[4 + casters++] = static_cast<float>(draw.wallRow + 1);
                 }
                 if (anchors < kGroupAnchors) {
@@ -121,6 +166,12 @@ void groupCompositeSprites()
             row[0] = static_cast<float>(anchors);
             groups++;
         }
+    }
+    for (const auto& draw : gObjectDraws) {
+        if (draw.artSet == 0) continue;
+        const auto& r = draw.screenRect;
+        gGroupMembers.push_back({ draw.artSet, draw.artFile, draw.wallRow, draw.tall,
+            { r[0], r[1], r[2], r[3] }, draw.anchorX, draw.anchorZ, draw.shadowGroup });
     }
 }
 
@@ -232,6 +283,9 @@ void destroyStaticObjects()
     gGroupBakeTexture = 0;
     gGroupBakeFbo = 0;
     gGroupBakeFailed = false;
+    gGroupMembers.clear();
+    gGroupMarks.clear();
+    gGroupTexels.clear();
     gGroupTexelsUploaded.clear();
     gObjectVertices.clear();
     gObjectDraws.clear();
@@ -570,12 +624,18 @@ void endStaticObjects()
     glBindVertexArray(0);
 }
 
-bool staticObjectCardFresh(const void* key, const StaticObjectSnapshot& snapshot)
+bool tryAppendStaticObjectCard(const void* key, const StaticObjectSnapshot& snapshot, int pickId)
 {
     const auto found = gObjectCardCache.find(key);
     if (found == gObjectCardCache.end()) return false;
     if (sameSnapshot(found->second.snapshot, snapshot)) {
         gObjectCardHits++;
+        const CachedObjectCard& card = found->second;
+        gObjectDraws.push_back(card.draw);
+        ObjectDraw& draw = gObjectDraws.back();
+        draw.pickId = pickId;
+        draw.firstVertex = static_cast<int>(gObjectVertices.size());
+        gObjectVertices.insert(gObjectVertices.end(), card.vertices, card.vertices + 6);
         return true;
     }
     gObjectCardMisses++;
@@ -603,17 +663,6 @@ bool staticObjectCardFresh(const void* key, const StaticObjectSnapshot& snapshot
         fflush(stdout);
     }
     return false;
-}
-
-void appendStaticObjectCard(const void* key, int pickId)
-{
-    const auto found = gObjectCardCache.find(key);
-    if (found == gObjectCardCache.end()) return;
-    CachedObjectCard& card = found->second;
-    card.draw.pickId = pickId;
-    card.draw.firstVertex = static_cast<int>(gObjectVertices.size());
-    gObjectVertices.insert(gObjectVertices.end(), card.vertices, card.vertices + 6);
-    gObjectDraws.push_back(card.draw);
 }
 
 bool addStaticObjectCached(const void* key, const StaticObjectSnapshot& snapshot,

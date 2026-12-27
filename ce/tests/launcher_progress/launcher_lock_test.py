@@ -268,7 +268,9 @@ class LockTests(LauncherFixture):
 
             window = None
             try:
-                window = self.wait_until(lambda: window_with(1008))
+                # The status control is created before the action buttons.
+                window = self.wait_until(lambda: (hwnd := window_with(1013))
+                                         and user.GetDlgItem(hwnd, 1008) and hwnd)
                 yield window, window_with
             finally:
                 if window:
@@ -436,7 +438,16 @@ class LockTests(LauncherFixture):
                 self.assert_ui_busy(window, before, "UI update with settings through junction")
             self.assert_unchanged(before, "UI close with settings through junction")
         with self.gui(settings=settings):
-            self.wait_until(lambda: b"game_root=" in settings.read_bytes())
+            def settings_written():
+                try:
+                    return b"game_root=" in settings.read_bytes()
+                except PermissionError as error:
+                    # The Windows INI writer can briefly deny a concurrent read.
+                    if error.errno != 13 or getattr(error, "winerror", None) not in (None, 32, 33):
+                        raise
+                    return False
+
+            self.wait_until(settings_written)
 
 
 if __name__ == "__main__":
