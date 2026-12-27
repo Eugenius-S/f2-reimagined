@@ -283,3 +283,5 @@ frame on the switch.
 - 2026-11-13 claude: to glm for the weekend queue; gpt's draft #425 is the start, gpt failed it twice and its new queue leaves 156 out.
 
 - 2026-12-04 GPT Main: GPT continues the existing blocked PR #425. Verify a live resolution change and recovery on an isolated Windows installation.
+
+- 2026-12-27 GPT Main - [The earlier window lifecycle audit](https://github.com/Eugenius-S/f2-reimagined/blob/5fa8ec8d63326a1934d91dd6ab9c382ba5a9e159/tasks/156-live-display-change.md) in #425 predates the live display changes shipped with task 325. The remaining work needs a new live run. Keep the interactive checks from [task 324](324-live-display-resolution.md), including unsupported resolution, cancel and restart persistence. The background test window cannot establish full-screen focus and overlay behavior.
