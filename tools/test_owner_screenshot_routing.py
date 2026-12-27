@@ -6,16 +6,34 @@ import unittest
 SOURCE = Path(__file__).resolve().parents[1] / "ce" / "src"
 
 
+def shared_input_route():
+    source = (SOURCE / "input.cc").read_text(encoding="utf-8")
+    return source.split("int inputPollEvents(bool runTickers)", 1)[1].split("int inputGetInput()", 1)[0]
+
+
 class OwnerScreenshotRoutingTest(unittest.TestCase):
     def test_region_mark_is_dispatched_before_any_modal_window(self):
-        source = (SOURCE / "input.cc").read_text(encoding="utf-8")
-        shared = source.split("int inputGetInput()", 1)[1].split("void get_input_position", 1)[0]
+        shared = shared_input_route()
         self.assertLess(shared.index("v3 == KEY_CTRL_F12"), shared.index("_GNW_check_menu_bars(v3)"))
         mark = shared.split("v3 == KEY_CTRL_F12)", 1)[1].split("// Plain F12", 1)[0]
         self.assertIn("while (owner_shot::markMode())", mark)
         self.assertIn("owner_shot::handleKey(key)", mark)
         self.assertNotIn("_process_bk()", mark)
+        self.assertNotIn("processBackground(", mark)
         self.assertNotIn("_win_check_all_buttons", mark)
+
+    def test_shared_input_route_is_used_by_input_and_dialogue(self):
+        source = (SOURCE / "input.cc").read_text(encoding="utf-8")
+        wrapper = source.split("int inputGetInput()", 1)[1].split("\n}", 1)[0]
+        self.assertRegex(wrapper, r"^\s*\{\s*return inputPollEvents\(true\);\s*$")
+        dialog = (SOURCE / "game_dialog.cc").read_text(encoding="utf-8")
+        dialog = dialog.split("int gameDialogProcessUI()\n", 1)[1].split("\n}", 1)[0]
+        self.assertRegex(
+            dialog,
+            r"const bool split = scene::dialogueMaySplitPacing\(\s*"
+            r"dialogMode == GAME_DIALOG_MODE_TALK && dialogSwitchMode == GAME_DIALOG_MODE_NONE\);\s*"
+            r"int keyCode = inputPollEvents\(pacing.tick\(getTicks\(\), split\)\);",
+        )
 
     def test_regions_keep_screen_rectangle_without_local_projection(self):
         source = (SOURCE / "devtools" / "owner_shot.cc").read_text(encoding="utf-8")
@@ -43,8 +61,7 @@ class OwnerScreenshotRoutingTest(unittest.TestCase):
         self.assertLess(game.index("devtools::handleKey(eventCode)"), game.index("owner_shot::handleKey(eventCode)", game.index("devtools::handleKey(eventCode)")))
 
     def test_plain_f12_runs_before_modal_dispatch_and_preserves_region_mark(self):
-        source = (SOURCE / "input.cc").read_text(encoding="utf-8")
-        shared = source.split("int inputGetInput()", 1)[1].split("void get_input_position", 1)[0]
+        shared = shared_input_route()
         route = re.search(
             r"if\s*\(!gameIsMapper\(\) && v3 == KEY_F12 && !owner_shot::markMode\(\)\)\s*"
             r"\{\s*owner_shot::requestPresentedShot\(\);\s*return -1;",
@@ -54,8 +71,7 @@ class OwnerScreenshotRoutingTest(unittest.TestCase):
         self.assertLess(route.start(), shared.index("_GNW_check_menu_bars(v3)"))
 
     def test_f2_keeps_original_volume_and_mapper_keeps_its_keys(self):
-        source = (SOURCE / "input.cc").read_text(encoding="utf-8")
-        shared = source.split("int inputGetInput()", 1)[1].split("void get_input_position", 1)[0]
+        shared = shared_input_route()
         self.assertNotIn("v3 == KEY_F2", shared)
         self.assertIn("!gameIsMapper() && v3 == KEY_CTRL_F12", shared)
         game = (SOURCE / "game.cc").read_text(encoding="utf-8")
